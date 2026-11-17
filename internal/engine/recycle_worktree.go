@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -86,9 +85,25 @@ func (op RecycleWorktree) Run(ctx context.Context, deps OpDeps) (Result, error) 
 	if top, err := deps.Repo.TopLevel(ctx); err == nil && samePath(target, top) {
 		return Result{}, fmt.Errorf("cannot recycle the worktree you are in (%s)", target)
 	}
+	// Another process's git (an IDE's or an agent's status) takes the
+	// target's lock for a moment, between any two of our steps: the lock
+	// checks below refuse only a lock that outlasts the wait, and every git
+	// step that needs the lock waits it out (lw.retry).
+	lw := &lockWaiter{deps: deps, where: target}
+	checkDeadline := time.Now().Add(lockWaitBudget)
 	if deps.Guards != nil {
-		rep, err := deps.Guards(ctx, wtguard.Target{Dir: target, CallerSession: op.CallerSession})
-		if err != nil {
+		var rep wtguard.Report
+		for {
+			r, err := deps.Guards(ctx, wtguard.Target{Dir: target, CallerSession: op.CallerSession})
+			if err != nil {
+				return Result{}, err
+			}
+			rep = r
+			if !onlyGitLock(rep.Hard()) || !time.Now().Before(checkDeadline) || !lw.clear(ctx, git.GitDirAt(target), checkDeadline) {
+				break
+			}
+		}
+		if err := ctx.Err(); err != nil {
 			return Result{}, err
 		}
 		if hard := rep.Hard(); len(hard) > 0 {
@@ -127,8 +142,13 @@ func (op RecycleWorktree) Run(ctx context.Context, deps OpDeps) (Result, error) 
 	}
 	// Per-worktree locks (index.lock, HEAD.lock) are what block a switch
 	// there; common-dir locks belong to whoever holds the reservation now.
-	if locks := git.LockFiles(gitDir); len(locks) > 0 {
-		return Result{}, fmt.Errorf("%s is locked (%s)", target, locks[0].Name)
+	if !lw.clear(ctx, gitDir, checkDeadline) {
+		if err := ctx.Err(); err != nil {
+			return Result{}, err
+		}
+		if locks := git.LockFiles(gitDir); len(locks) > 0 {
+			return Result{}, fmt.Errorf("%s is locked (%s)", target, locks[0].Name)
+		}
 	}
 
 	if op.RemoteRef != "" {
@@ -149,6 +169,7 @@ func (op RecycleWorktree) Run(ctx context.Context, deps OpDeps) (Result, error) 
 	}
 	c := st.Counts()
 	committed, shelved, discarded := "", "", false
+	didCommit := false // committed may stay "" when the sha read-back fails
 	if c.Staged+c.Unstaged+c.Conflicted+c.Untracked > 0 {
 		resp, err := deps.decide(ctx, PromptReq(RecycleDirtyDecisionID,
 			"%s has uncommitted changes on %s:\n\n%s", []string{"commit", "shelve", "discard", "abort"}, target, old, recycleDirtyOverview(st.Files)))
@@ -158,40 +179,41 @@ func (op RecycleWorktree) Run(ctx context.Context, deps OpDeps) (Result, error) 
 		switch resp.Option {
 		case "commit":
 			deps.emit(ctx, Progress{Step: "committing", Detail: target})
-			if err := wt.StageAll(ctx); err != nil {
+			if err := lw.retry(ctx, func() error { return wt.StageAll(ctx) }); err != nil {
 				return Result{}, err
 			}
 			now := op.Now
 			if now == nil {
 				now = time.Now
 			}
-			if err := wt.Commit(ctx, RecycleCommitMessage(now()), false, false); err != nil {
+			msg := RecycleCommitMessage(now())
+			if err := lw.retry(ctx, func() error { return wt.Commit(ctx, msg, false, false) }); err != nil {
 				return Result{}, err
 			}
 			sha := ""
 			if line, lerr := wt.CommitLine(ctx, "HEAD"); lerr == nil {
 				sha = line.Hash
 			}
-			committed = sha
+			committed, didCommit = sha, true
 		case "shelve":
 			deps.emit(ctx, Progress{Step: "shelving", Detail: target})
 			// Everything into the index first (untracked files too): the seam
 			// shelves the INDEX, the one place staged, unstaged and new work
 			// sit together. Nothing is discarded unless the set is stored.
-			if err := wt.StageAll(ctx); err != nil {
+			if err := lw.retry(ctx, func() error { return wt.StageAll(ctx) }); err != nil {
 				return Result{}, err
 			}
 			e, err := deps.shelveStaged(ctx, target, old)
 			if err != nil {
 				return Result{}, err
 			}
-			if err := discardAll(ctx, wt); err != nil {
-				return Result{}, err
+			if err := discardAll(ctx, lw, wt); err != nil {
+				return Result{}, fmt.Errorf("changes shelved as %q, but discarding them in %s failed: %w", e.Label, target, err)
 			}
 			shelved = e.Label
 		case "discard":
 			deps.emit(ctx, Progress{Step: "discarding", Detail: target})
-			if err := discardAll(ctx, wt); err != nil {
+			if err := discardAll(ctx, lw, wt); err != nil {
 				return Result{}, err
 			}
 			discarded = true
@@ -204,7 +226,17 @@ func (op RecycleWorktree) Run(ctx context.Context, deps OpDeps) (Result, error) 
 	}
 
 	deps.emit(ctx, Progress{Step: "switching", Detail: op.Branch})
-	if err := wt.Switch(ctx, op.Branch); err != nil {
+	if err := lw.retry(ctx, func() error { return wt.Switch(ctx, op.Branch) }); err != nil {
+		// The uncommitted work is already handled: say so, or a retry
+		// (clean tree, no prompt) reads as the first attempt having lied.
+		switch {
+		case didCommit:
+			return Result{}, fmt.Errorf("%w (changes already committed on %s; %s is still on %s)", err, old, target, old)
+		case shelved != "":
+			return Result{}, fmt.Errorf("%w (changes already shelved as %q; %s is still on %s)", err, shelved, target, old)
+		case discarded:
+			return Result{}, fmt.Errorf("%w (changes already discarded; %s is still on %s)", err, target, old)
+		}
 		return Result{}, err
 	}
 	// The remote rides with the branch pair, before the path: a status-bar
@@ -268,17 +300,28 @@ func recycleDirtyOverview(files []model.FileStatus) string {
 // NOT Discard{All}: its `restore --worktree` deliberately keeps staged hunks,
 // which `git switch` would then carry onto the target branch. A hard reset
 // drops index AND tree; clean on the repo-root pathspec (without -x) then
-// removes untracked files and keeps ignored ones. Both run even if the first
-// fails.
-func discardAll(ctx context.Context, wt GitOps) error {
-	var errs []error
-	if err := wt.Reset(ctx, "hard", "HEAD"); err != nil {
-		errs = append(errs, fmt.Errorf("reset: %w", err))
+// removes untracked files and keeps ignored ones. A failed reset stops it:
+// cleaning anyway would delete the untracked files and keep the modified
+// ones, a half-done discard. Both wait out another process's git lock.
+func discardAll(ctx context.Context, lw *lockWaiter, wt GitOps) error {
+	if err := lw.retry(ctx, func() error { return wt.Reset(ctx, "hard", "HEAD") }); err != nil {
+		return fmt.Errorf("reset: %w", err)
 	}
-	if err := wt.CleanUntracked(ctx, []string{":/"}); err != nil {
-		errs = append(errs, fmt.Errorf("clean: %w", err))
+	if err := lw.retry(ctx, func() error { return wt.CleanUntracked(ctx, []string{":/"}) }); err != nil {
+		return fmt.Errorf("clean (tracked changes already discarded): %w", err)
 	}
-	return errors.Join(errs...)
+	return nil
+}
+
+// onlyGitLock reports whether hard holds blockers and every one is a git
+// lock: the one hard reason that waiting can clear.
+func onlyGitLock(hard []wtguard.Blocker) bool {
+	for _, b := range hard {
+		if b.Reason != "git-lock" {
+			return false
+		}
+	}
+	return len(hard) > 0
 }
 
 // describeBlockers renders blockers as "reason (detail); …" — agent-facing
