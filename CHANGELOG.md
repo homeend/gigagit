@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Recycle a worktree waits out another program's git lock
+
+### Fixed
+- **Recycling a worktree with "discard" no longer fails halfway because
+  another program touched that worktree's git index.** An IDE, an agent or
+  a terminal running `git status` there holds `index.lock` for a moment.
+  When that moment fell between the discard and the branch switch, gg
+  reported "Unable to create … index.lock: File exists" although the changes
+  were already gone, and only a second recycle switched the branch. Now
+  every step of the recycle (and its up-front lock check) waits for such a
+  lock, up to 15 seconds, with "waiting for a git lock" on screen, and only
+  a lock still held after that is refused. The same applies to the commit
+  and shelve answers and to pull's discard/shelve answer.
+- A recycle whose reset is refused no longer deletes the untracked files
+  anyway (it left the worktree half-discarded), and a switch refused after
+  the changes were committed, shelved or discarded says so, naming the
+  branch the worktree is still on.
+
 ## gg web: a search box in every sidebar section
 
 ### Added

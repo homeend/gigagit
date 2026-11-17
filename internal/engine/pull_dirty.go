@@ -75,13 +75,13 @@ func pullClearingDirt(ctx context.Context, deps OpDeps, wt GitOps, branch string
 		if err != nil {
 			return d, err
 		}
-		if err := discardAll(ctx, wt); err != nil {
+		if err := discardAll(ctx, &lockWaiter{deps: deps, where: dir}, wt); err != nil {
 			return d, fmt.Errorf("%w (changes shelved as %q)", err, e.Label)
 		}
 		d.shelved = e.Label
 	case "discard":
 		deps.emit(ctx, Progress{Step: "discarding", Detail: dir})
-		if err := discardAll(ctx, wt); err != nil {
+		if err := discardAll(ctx, &lockWaiter{deps: deps, where: dir}, wt); err != nil {
 			return d, err
 		}
 		d.discarded = true

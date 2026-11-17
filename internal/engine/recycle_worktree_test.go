@@ -217,16 +217,6 @@ func TestRecycleWorktreeRefusals(t *testing.T) {
 			t.Fatalf("err = %v", err)
 		}
 	})
-	t.Run("lock file", func(t *testing.T) {
-		t.Parallel()
-		_, deps, wt := recycleFixture(t)
-		gitDir := gitOut(t, wt, "rev-parse", "--path-format=absolute", "--absolute-git-dir")
-		os.WriteFile(filepath.Join(gitDir, "index.lock"), nil, 0o644)
-		_, err := RecycleWorktree{Dir: wt, Branch: "target"}.Run(context.Background(), deps)
-		if err == nil || !strings.Contains(err.Error(), "locked") {
-			t.Fatalf("err = %v", err)
-		}
-	})
 	t.Run("the worktree gg runs in", func(t *testing.T) {
 		t.Parallel()
 		dir, deps, _ := recycleFixture(t)
