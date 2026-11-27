@@ -539,3 +539,27 @@ func TestSetWebToolbarOnCommentedTemplate(t *testing.T) {
 		t.Fatalf("toolbar = %q, err = %v", c.Web.Toolbar, err)
 	}
 }
+
+func TestSetGlobalDisableFetchOnStartRoundTrips(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("[refresh]\nenabled = true\nstatus = 30\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := SetGlobalDisableFetchOnStart(path, true); err != nil {
+		t.Fatalf("set true: %v", err)
+	}
+	c, err := Load(path, "")
+	if err != nil || !c.Refresh.DisableFetchOnStart {
+		t.Fatalf("true not persisted: %v", err)
+	}
+	if !c.Refresh.Enabled || c.Refresh.Status != 30 {
+		t.Fatalf("unrelated keys clobbered: %+v", c.Refresh)
+	}
+	if err := SetGlobalDisableFetchOnStart(path, false); err != nil {
+		t.Fatalf("set false: %v", err)
+	}
+	if c, _ = Load(path, ""); c.Refresh.DisableFetchOnStart {
+		t.Fatal("false not persisted")
+	}
+}

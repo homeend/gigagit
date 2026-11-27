@@ -22,6 +22,19 @@ func (r *Repo) FetchAll(ctx context.Context) error {
 	return err
 }
 
+// FetchAllUnattended is FetchAll for a fetch nobody asked for (on start, on
+// a timer). It must have no side effect a user would notice: no auto
+// maintenance (a repack of a very large repository can run for minutes), and
+// no credential helper opening a window — a missing credential fails instead.
+func (r *Repo) FetchAllUnattended(ctx context.Context) error {
+	argv := gitcmd.New("fetch").Arg("--all", "--no-write-fetch-head").
+		Config("credential.interactive=false").
+		Config("gc.auto=0").
+		Config("maintenance.auto=false").ToArgv()
+	_, err := r.Runner.Run(ctx, "git fetch --all", argv)
+	return err
+}
+
 // FetchBranches updates the remote-tracking refs for exactly the named
 // branches (`git fetch <remote> <branch>…`). Callers guarantee non-empty
 // branches (engine ops no-op before calling). --no-write-fetch-head matches

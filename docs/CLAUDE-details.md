@@ -8032,6 +8032,23 @@ tail (`memberWatchKick` → `memberWatchStarts`); an event re-runs
 closes when the member becomes live (`r.closeWatch()` in `switchRepo`),
 on drop/leave/`reRoot`; `watchGen` per member drops stale builds/events.
 
+**Fetch on start (`start_fetch.go`, `domain/unattended_fetch.go`; spec
+2026-11-27-fetch-on-start-design).** `domain.FetchUnattended` is THE way a
+frontend fetches without the user asking: `engine.Fetch{Unattended: true}`
+(`git.FetchAllUnattended`: `-c maintenance.auto=false -c gc.auto=0 -c
+credential.interactive=false`), one per repository at a time
+(`ErrFetchRunning`), and `Execute` cancels it before reserving for any mode
+but Read (`yieldUnattendedFetch` → `ErrFetchYielded`) — so no frontend needs
+its own "cancel the background fetch" step. `FetchOnStart` adds once per
+repository per PROCESS (a set keyed by the repo gate; a `FetchMayRetry` error
+leaves it unmarked). The TUI's `startFetchTick` rides the heartbeat after the
+`quiet` return, OUTSIDE the background lane (its own message, never
+`bgBusy`/`bgFetchGen`): the live repository first, then loaded sleeping
+members; `startFetchAsked` (by `*domain.Service`) only stops it asking every
+tick. A blocked terminal leaves the live repository to the page, whose
+`liveHub.fetchOnStart` does the same from `tickOnce` before the master
+switch. Tests that pin the ticker alone set `disable_fetch_on_start = true`.
+
 **Member fetches (`refresh.go`).** `refreshTick` adds `memberFetchesDue`:
 one `memberFetchItem(r.key)` (a `refreshItem` with `isFetch` + `member`)
 per loaded sleeping member whose OWN `r.cfg.Refresh` fetch interval

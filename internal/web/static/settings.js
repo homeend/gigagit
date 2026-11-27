@@ -491,6 +491,7 @@ function renderSettings(opts = {}) {
     <h3>refresh${sectionRepo(d, "refresh")}</h3>
     <div class="srow"><span class="slbl">auto-refresh</span>${toggleBtn("auto_refresh", d.auto_refresh)}<span class="snote">background refresh master switch (global)</span></div>
     <div class="srow"><span class="slbl">auto remote-tag refresh <span class="stui">(TUI)</span></span>${toggleBtn("remote_tags_auto", d.remote_tags_auto)}<span class="snote">▲ markers after each fetch (global)</span></div>
+    <div class="srow"><span class="slbl">fetch on start</span>${toggleBtn("fetch_on_start", d.fetch_on_start)}<span class="snote">fetch all remotes once when a repository is opened, in the background (global)</span></div>
     <div class="srow srates"><span class="slbl">intervals (s)</span><span class="sratewrap">${rates}</span></div>
     <div class="srow"><span class="snote">0 = off · min 10 · per repo · applies to the TUI and to this page · ${watchNote}</span></div>
     <h3>history &amp; logs${sectionRepo(d, "history")}</h3>

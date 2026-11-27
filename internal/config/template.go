@@ -72,6 +72,7 @@ var settingDocs = []settingDoc{
 	{"refresh", "prs", 300, "seconds between pull-request list reads (needs a usable forge CLI, e.g. gh); 0 = off; NOT gated by refresh.enabled"},
 	{"refresh", "min_seconds", 10, "floor on any auto-refresh interval; no source polls more often than this"},
 	{"refresh", "disable_remote_tags_auto", false, "disable auto remote-tag refresh on tag-list changes (default: on)"},
+	{"refresh", "disable_fetch_on_start", false, "disable the one background `git fetch` of all remotes when a repository is opened (default: on; it gives way to any operation and is independent of refresh.enabled and refresh.fetch)"},
 
 	{"refresh", "worktrees_watch", false, "refresh worktrees on .git file change (off → use interval); ignored on WSL2 9p mounts"},
 	{"refresh", "branches_watch", false, "refresh branches on ref change (off → use interval); ignored on WSL2 9p mounts"},

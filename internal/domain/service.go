@@ -480,8 +480,19 @@ type lockModer interface{ LockMode() repogate.Mode }
 // ctx while queued), run the op with fully assembled OpDeps, release, and
 // emit the "op <Name>" span. Execute is synchronous; frontends keep their
 // own goroutine and event-pumping structure around it.
+//
+// Anything that needs more than a read first cancels an unattended fetch of
+// this repository (FetchUnattended): a fetch nobody asked for never makes an
+// operation wait.
 func (s *Service) Execute(ctx context.Context, op engine.Operation,
 	events chan<- engine.Event, dec engine.Decider) (engine.Result, error) {
+	return s.execute(ctx, op, events, dec, true)
+}
+
+// execute is Execute; yield false is the unattended fetch itself, which must
+// not cancel its own registration.
+func (s *Service) execute(ctx context.Context, op engine.Operation,
+	events chan<- engine.Event, dec engine.Decider, yield bool) (engine.Result, error) {
 	mode := repogate.TreeWrite
 	if lm, ok := op.(lockModer); ok {
 		mode = lm.LockMode()
@@ -515,6 +526,9 @@ func (s *Service) Execute(ctx context.Context, op engine.Operation,
 	// long-lived: nobody queues behind it — an op that needs more than its
 	// Read allows is refused at once with a *repogate.BusyError naming it,
 	// which frontends turn into "X is running" (the TUI: a notice modal).
+	if yield && mode != repogate.Read {
+		yieldUnattendedFetch(s.gateFor(ctx))
+	}
 	acquire := s.gateFor(ctx).Acquire
 	if _, long := op.(engine.CaptureTask); long {
 		acquire = s.gateFor(ctx).AcquireLong

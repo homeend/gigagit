@@ -6,6 +6,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Fetch on start
+
+### Added
+- **gg fetches all remotes once when it opens a repository, in the
+  background, so a branch that is behind its remote says so.** The `(↓N)`
+  count on a branch row is measured against the local copy of the remote
+  branch, and until now nothing refreshed that copy unless you pulled or
+  pressed `f` on Remotes — `main` could be far behind `origin/main` with
+  nothing on screen. The fetch starts after the first screen is up, shows
+  `⟳ fetch…` in the status line, and re-reads Branches, Remotes and the
+  commit list when it lands. Once per repository per session; in a workspace
+  every loaded member gets its own, one after another, the one on screen
+  first. On by default: **Settings → Fetch on start** (TUI and gg web), or
+  `[refresh] disable_fetch_on_start = true`. Independent of the auto-refresh
+  master switch and of the `fetch` interval. gg web does the same for the
+  repository its page shows.
+- **A fetch nobody asked for never makes you wait.** Any operation that needs
+  more than a read — from the terminal, the web page, an agent tool, an AI
+  task — cancels a running background fetch of that repository and goes
+  first (`domain.FetchUnattended`); the start fetch is then tried again when
+  things are quiet. The interval fetch and the workspace member fetches yield
+  the same way, where before an operation started outside the TUI's own keys
+  could queue behind them. The start fetch also runs outside the TUI's single
+  background lane, so panels keep refreshing during a long fetch.
+
+### Changed
+- **Background fetches no longer trigger git's auto maintenance or a
+  credential window.** Every fetch gg starts on its own runs with
+  `maintenance.auto=false`, `gc.auto=0` and `credential.interactive=false`: on
+  a very large repository an unprompted fetch could otherwise start a repack
+  that runs for minutes. A fetch or pull you start is unchanged.
+
 ## Recycle a worktree waits out another program's git lock
 
 ### Fixed

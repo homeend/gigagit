@@ -8,16 +8,22 @@ import (
 
 // Fetch updates tracking refs for every configured remote. RefWrite: it changes
 // refs, not the working tree.
-type Fetch struct{}
+//
+// Unattended marks a fetch nobody asked for (on start, on a timer): it runs
+// without git's auto maintenance and without an interactive credential
+// helper (git.Repo.FetchAllUnattended).
+type Fetch struct{ Unattended bool }
 
 func (op Fetch) LockMode() repogate.Mode { return repogate.RefWrite }
 
 func (op Fetch) Run(ctx context.Context, deps OpDeps) (Result, error) {
 	deps.emit(ctx, Progress{Step: "fetching all remotes"})
-	if err := deps.Repo.FetchAll(ctx); err != nil {
-		if err = healStaleFetchMappings(ctx, deps, "", err, func(ctx context.Context) error {
-			return deps.Repo.FetchAll(ctx)
-		}); err != nil {
+	fetch := deps.Repo.FetchAll
+	if op.Unattended {
+		fetch = deps.Repo.FetchAllUnattended
+	}
+	if err := fetch(ctx); err != nil {
+		if err = healStaleFetchMappings(ctx, deps, "", err, fetch); err != nil {
 			return Result{}, err
 		}
 	}

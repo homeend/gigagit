@@ -200,6 +200,12 @@ type RefreshConfig struct {
 	// polarity: default false = auto-refresh ON. Independent of Enabled.
 	DisableRemoteTagsAuto bool `toml:"disable_remote_tags_auto"`
 
+	// DisableFetchOnStart turns OFF the one background `git fetch` of all
+	// remotes gg runs when it opens a repository (once per repository per
+	// session; it gives way to any operation). Inverted polarity: default
+	// false = fetch on start ON. Independent of Enabled and of Fetch.
+	DisableFetchOnStart bool `toml:"disable_fetch_on_start"`
+
 	// Per-source file-watch toggles (Phase D). When true AND the repo's fs
 	// supports inotify (not WSL2 9p drvfs), the source refreshes on .git file
 	// change instead of on its interval; otherwise it falls back to the interval.
@@ -576,6 +582,9 @@ func overlayRefresh(dst *RefreshConfig, src RefreshConfig) {
 	}
 	if src.DisableRemoteTagsAuto {
 		dst.DisableRemoteTagsAuto = true
+	}
+	if src.DisableFetchOnStart {
+		dst.DisableFetchOnStart = true
 	}
 	if src.WorktreesWatch {
 		dst.WorktreesWatch = true

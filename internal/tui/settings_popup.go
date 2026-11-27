@@ -60,6 +60,7 @@ const (
 	settingsMenuErrors        = "Session errors"
 	settingsMenuAutoRefresh   = "Auto-refresh"
 	settingsMenuRemoteTags    = "Auto remote-tag refresh"
+	settingsMenuFetchOnStart  = "Fetch on start"
 	settingsMenuRates         = "Refresh rates"
 	settingsMenuOpsHist       = "Operations history"
 	settingsMenuWeb           = "Web page"
@@ -74,7 +75,7 @@ const (
 )
 
 // settingsMenu is the top-level menu order.
-var settingsMenu = []string{settingsMenuTools, settingsMenuIdentity, settingsMenuPrefixes, settingsMenuBranchFilters, settingsMenuHook, settingsMenuOpLog, settingsMenuErrors, settingsMenuAutoRefresh, settingsMenuRemoteTags, settingsMenuRates, settingsMenuOpsHist, settingsMenuWeb, settingsMenuCommitSort, settingsMenuShowGraph, settingsMenuFileWidth, settingsMenuLanguage, settingsMenuTheme, settingsMenuThemeColours, settingsMenuRepoLoc, settingsMenuCommitGraph}
+var settingsMenu = []string{settingsMenuTools, settingsMenuIdentity, settingsMenuPrefixes, settingsMenuBranchFilters, settingsMenuHook, settingsMenuOpLog, settingsMenuErrors, settingsMenuAutoRefresh, settingsMenuRemoteTags, settingsMenuFetchOnStart, settingsMenuRates, settingsMenuOpsHist, settingsMenuWeb, settingsMenuCommitSort, settingsMenuShowGraph, settingsMenuFileWidth, settingsMenuLanguage, settingsMenuTheme, settingsMenuThemeColours, settingsMenuRepoLoc, settingsMenuCommitGraph}
 
 // commitSortModes is the cycle order for the "Commit sort" menu toggle:
 // date-order (default; git --date-order, perfect lanes) → plain (fast, git's
@@ -105,6 +106,8 @@ func settingsMenuTitle(entry string) string {
 		return i18n.T("Auto-refresh")
 	case settingsMenuRemoteTags:
 		return i18n.T("Auto remote-tag refresh")
+	case settingsMenuFetchOnStart:
+		return i18n.T("Fetch on start")
 	case settingsMenuRates:
 		return i18n.T("Refresh rates")
 	case settingsMenuOpsHist:
@@ -191,6 +194,8 @@ func settingsMenuLabel(m Model, i int) string {
 		return title + ": " + m.webStatusText()
 	case settingsMenuRemoteTags:
 		return title + ": " + onOff(!m.cfg.Refresh.DisableRemoteTagsAuto)
+	case settingsMenuFetchOnStart:
+		return title + ": " + onOff(!m.cfg.Refresh.DisableFetchOnStart)
 	case settingsMenuCommitSort:
 		return title + ": " + m.commitSort()
 	case settingsMenuShowGraph:
@@ -402,6 +407,24 @@ func (m Model) toggleAutoRefresh() Model {
 		m.statusMsg = i18n.T("auto-refresh on (per-source intervals from [refresh])")
 	} else {
 		m.statusMsg = i18n.T("auto-refresh off")
+	}
+	return m
+}
+
+// toggleFetchOnStart flips the fetch-on-start switch (inverted flag),
+// persisting to the global config. Switched on, a repository not fetched yet
+// this session is fetched on the next idle tick (start_fetch.go).
+func (m Model) toggleFetchOnStart() Model {
+	wantDisabled := !m.cfg.Refresh.DisableFetchOnStart
+	m.cfg.Refresh.DisableFetchOnStart = wantDisabled
+	if err := config.SetGlobalDisableFetchOnStart(config.DefaultGlobalPath(), wantDisabled); err != nil {
+		m.statusMsg = i18n.T("fetch on start toggled but not saved: %s", err.Error())
+		return m
+	}
+	if wantDisabled {
+		m.statusMsg = i18n.T("fetch on start off")
+	} else {
+		m.statusMsg = i18n.T("fetch on start on (all remotes, once per repository, in the background)")
 	}
 	return m
 }
@@ -619,6 +642,8 @@ func (p *settingsPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 				return m.toggleAutoRefresh(), nil // stays open so the state flip is visible
 			case settingsMenuRemoteTags:
 				return m.toggleAutoRemoteTags(), nil // stays open so the flip is visible
+			case settingsMenuFetchOnStart:
+				return m.toggleFetchOnStart(), nil // stays open so the flip is visible
 			case settingsMenuCommitSort:
 				return m.cycleCommitSort() // stays open; re-walks the feed in the new order
 			case settingsMenuFileWidth:
