@@ -8039,7 +8039,15 @@ frontend fetches without the user asking: `engine.Fetch{Unattended: true}`
 credential.interactive=false`), one per repository at a time
 (`ErrFetchRunning`), and `Execute` cancels it before reserving for any mode
 but Read (`yieldUnattendedFetch` → `ErrFetchYielded`) — so no frontend needs
-its own "cancel the background fetch" step. `FetchOnStart` adds once per
+its own "cancel the background fetch" step. It never QUEUES
+(`repogate.TryAcquire` → `errRepoBusy`, retryable: a queued writer stalls
+every later read), a 50 ms watch cancels it when anything waits behind it
+(an op that `Escalate`s mid-run never passes Execute's check), it runs under
+`gitexec.WithOwnGroup` (unix: own process group, cancel = SIGTERM to the
+group — without it Wait sits out the 2 s WaitDelay for a pipe an orphaned
+per-remote `git fetch` holds), gives up after 10 min, and never runs the
+stale-mapping heal. Windows still hard-kills (the stale-lock notice is the
+recovery there). TUI retries per service with a doubling pause (5 s → 2 min). `FetchOnStart` adds once per
 repository per PROCESS (a set keyed by the repo gate; a `FetchMayRetry` error
 leaves it unmarked). The TUI's `startFetchTick` rides the heartbeat after the
 `quiet` return, OUTSIDE the background lane (its own message, never

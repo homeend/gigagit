@@ -129,10 +129,16 @@ func TestStartFetchRetriesOnlyAYield(t *testing.T) {
 		t.Fatal("retried while the operation still runs")
 	}
 	m.running = false
+	// A second yield waits longer than the first: a fetch restarts from nothing.
+	m, cmd = m.startFetchTick(t0.Add(6 * time.Second))
+	m, _ = landStartFetch(t, m, cmd, t0.Add(6*time.Second))
+	if _, again := m.startFetchTick(t0.Add(6*time.Second + startFetchRetryPause + time.Second)); again != nil {
+		t.Fatal("the pause did not grow after a second yield")
+	}
 	stub.ran, stub.err = true, nil
 	m, cmd = m.startFetchTick(t0.Add(time.Minute))
 	m, _ = landStartFetch(t, m, cmd, t0.Add(time.Minute))
-	if len(stub.asked) != 2 || !hasItem(m.bgQueue, remoteMoveItems()[0]) {
+	if len(stub.asked) != 3 || !hasItem(m.bgQueue, remoteMoveItems()[0]) {
 		t.Fatalf("the retry did not run and land (asked %d×)", len(stub.asked))
 	}
 
@@ -161,6 +167,14 @@ func TestStartFetchRidesTheHeartbeat(t *testing.T) {
 	nm, _ = m.Update(startFetchDoneMsg{svc: m.startFetchSvc, ran: true})
 	if m = nm.(Model); m.startFetchSvc != nil || !m.startFetchAsked[m.svc] {
 		t.Fatal("the answer did not land through Update")
+	}
+	// Fetched already this session (through another worktree's service, or by
+	// the hosted page): nothing ran here, but the lists are still re-read.
+	fresh := withStartFetch(loadedModel(t), &stubStartFetch{ran: false})
+	fresh, cmd := fresh.startFetchTick(time.Unix(4_000_000, 0))
+	fresh, _ = landStartFetch(t, fresh, cmd, time.Unix(4_000_000, 0))
+	if !hasItem(fresh.bgQueue, remoteMoveItems()[0]) || !fresh.startFetchAsked[fresh.svc] {
+		t.Fatal("a repository fetched elsewhere was not re-read, or not settled")
 	}
 	// An answer for a fetch this model is not waiting for is ignored.
 	nm, _ = m.Update(startFetchDoneMsg{svc: nil, ran: true})
@@ -205,6 +219,20 @@ func TestStartFetchWalksWorkspaceMembers(t *testing.T) {
 		t.Fatal("a member without a watcher was not re-read after its fetch")
 	}
 
+	// B keeps giving way: C is not kept waiting behind it.
+	delete(m.startFetchAsked, b.svc)
+	stub.err = domain.ErrFetchYielded
+	m, cmd = m.startFetchTick(t0)
+	if m.startFetchSvc != b.svc {
+		t.Fatal("fixture: B should be asked again")
+	}
+	m, _ = landStartFetch(t, m, cmd, t0)
+	stub.err = nil
+	if nm, _ := m.startFetchTick(t0); nm.startFetchSvc != c.svc {
+		t.Fatal("a member that gave way kept the next member waiting")
+	}
+	m.startFetchAsked[b.svc] = true // settle B again for the rest
+
 	c.cfg.Refresh.DisableFetchOnStart = true
 	if _, off := m.startFetchTick(t0); off != nil {
 		t.Fatal("a member with the option off was fetched")
@@ -215,8 +243,8 @@ func TestStartFetchWalksWorkspaceMembers(t *testing.T) {
 		t.Fatal("the third member was not fetched")
 	}
 	m, _ = landStartFetch(t, m, cmd, t0)
-	if _, more := m.startFetchTick(t0.Add(time.Hour)); more != nil || len(stub.asked) != 3 {
-		t.Fatalf("asked %d×, want each of the three once", len(stub.asked))
+	if _, more := m.startFetchTick(t0.Add(time.Hour)); more != nil || len(stub.asked) != 4 {
+		t.Fatalf("asked %d×, want each of the three once plus B's retry", len(stub.asked))
 	}
 }
 

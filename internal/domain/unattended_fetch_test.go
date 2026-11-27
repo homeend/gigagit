@@ -83,7 +83,9 @@ func TestUnattendedFetchYieldsToAWritingOp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("op: %v", err)
 	}
-	if took > 3*time.Second {
+	// Well under gitexec's 2 s cancel grace: git AND the helper holding its
+	// pipes (the sleeping remote) must be terminated together.
+	if took > time.Second {
 		t.Fatalf("the op waited %v behind a background fetch", took)
 	}
 	select {
@@ -138,8 +140,11 @@ func TestFetchMayRetry(t *testing.T) {
 	if FetchMayRetry(errors.New("fatal: unable to access remote")) {
 		t.Fatal("a real failure must not be retried")
 	}
-	if !FetchMayRetry(&repogate.BusyError{Holder: "op ConflictAgent"}) {
-		t.Fatal("a refusal behind a long holder is retryable")
+	if !FetchMayRetry(errRepoBusy) {
+		t.Fatal("a fetch refused because the repository is busy is retryable")
+	}
+	if FetchMayRetry(context.DeadlineExceeded) {
+		t.Fatal("a remote that never answers must not be retried")
 	}
 }
 
@@ -181,4 +186,73 @@ func TestFetchOnStartRetriesOnlyWhatDidNotRun(t *testing.T) {
 	if ran, err := broken.FetchOnStart(context.Background()); ran || err != nil {
 		t.Fatalf("a genuine failure was repeated: %v, %v", ran, err)
 	}
+}
+
+// escalateProbe starts on a ref-write reservation and then needs the tree —
+// a background pull that turns out to need a merge. holding/release let a
+// test act while it holds the repository.
+type escalateProbe struct{ holding, release chan struct{} }
+
+func (escalateProbe) LockMode() repogate.Mode { return repogate.RefWrite }
+func (p escalateProbe) Run(ctx context.Context, deps engine.OpDeps) (engine.Result, error) {
+	close(p.holding)
+	<-p.release
+	return engine.Result{}, deps.Escalate(ctx)
+}
+
+// The fetch never queues: with the repository held it is refused at once
+// (a queued writer would stall every later read), retryably.
+func TestUnattendedFetchNeverQueues(t *testing.T) {
+	t.Parallel()
+	_, svc := slowFetchRepo(t)
+	p := escalateProbe{holding: make(chan struct{}), release: make(chan struct{})}
+	opDone := make(chan error, 1)
+	go func() { _, err := execProbe(svc, p); opDone <- err }()
+	<-p.holding
+
+	start := time.Now()
+	err := svc.FetchUnattended(context.Background())
+	if !FetchMayRetry(err) || errors.Is(err, ErrFetchYielded) || time.Since(start) > time.Second {
+		t.Fatalf("fetch behind a holder = %v after %v, want an immediate retryable refusal", err, time.Since(start))
+	}
+	if took, err := execProbe(svc, readProbe{}); err != nil || took > time.Second {
+		t.Fatalf("a read stalled behind the refused fetch: %v after %v", err, took)
+	}
+	close(p.release)
+	if err := <-opDone; err != nil {
+		t.Fatalf("op: %v", err)
+	}
+}
+
+// An operation that only needs the tree MID-RUN (Escalate) never passes
+// Execute's check; the fetch must still let it through, by noticing it wait.
+func TestUnattendedFetchYieldsToAnEscalatingOp(t *testing.T) {
+	t.Parallel()
+	_, svc := slowFetchRepo(t)
+	done := startUnattended(t, context.Background(), svc)
+	p := escalateWaiter{}
+	took, err := execProbe(svc, p)
+	if err != nil {
+		t.Fatalf("op: %v", err)
+	}
+	if took > time.Second {
+		t.Fatalf("an escalating op waited %v behind a background fetch", took)
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrFetchYielded) {
+			t.Fatalf("fetch = %v, want ErrFetchYielded", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the fetch was not cancelled")
+	}
+}
+
+// escalateWaiter reads, then needs the tree: Execute's check does not fire
+// for a read, so only the fetch's own watch can let it through.
+type escalateWaiter struct{}
+
+func (escalateWaiter) LockMode() repogate.Mode { return repogate.Read }
+func (escalateWaiter) Run(ctx context.Context, deps engine.OpDeps) (engine.Result, error) {
+	return engine.Result{}, deps.Escalate(ctx)
 }

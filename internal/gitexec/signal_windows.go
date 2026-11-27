@@ -2,7 +2,10 @@
 
 package gitexec
 
-import "os"
+import (
+	"os"
+	"os/exec"
+)
 
 // terminate kills the subprocess. Windows has no SIGTERM: os.Process.Signal
 // rejects every signal but Kill, and there is no portable way to raise a
@@ -15,3 +18,7 @@ func terminate(p *os.Process) error { return p.Kill() }
 // gracefulCancel reports whether cancellation gives git a chance to clean up
 // its lockfiles.
 const gracefulCancel = false
+
+// setOwnGroup is the unix sibling's process-group cancel; Windows has only
+// the hard kill of the one process.
+func setOwnGroup(*exec.Cmd) {}

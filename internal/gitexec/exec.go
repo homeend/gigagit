@@ -178,6 +178,17 @@ func (r *ExecRunner) Run(ctx context.Context, name string, argv []string) (Resul
 	return r.RunEnv(ctx, name, argv, nil)
 }
 
+type ownGroupKey struct{}
+
+// WithOwnGroup marks the git runs under ctx as cancellable as a GROUP: git
+// and every helper it started are terminated together, so a cancelled run
+// lets go of the repository at once instead of after WaitDelay. For a run
+// nobody watches (a background fetch): a process in its own group cannot
+// read the terminal. No effect on Windows.
+func WithOwnGroup(ctx context.Context) context.Context {
+	return context.WithValue(ctx, ownGroupKey{}, true)
+}
+
 func (r *ExecRunner) RunEnv(ctx context.Context, name string, argv, env []string) (Result, error) {
 	start := r.now()
 	ctx, id, cancel := trackProc(ctx, name, argv, start)
@@ -185,6 +196,9 @@ func (r *ExecRunner) RunEnv(ctx context.Context, name string, argv, env []string
 	defer untrackProc(id)
 	cmd := exec.CommandContext(ctx, resolveBinary(r.gitPath), argv...)
 	r.prepare(cmd, env)
+	if ctx.Value(ownGroupKey{}) != nil {
+		setOwnGroup(cmd)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

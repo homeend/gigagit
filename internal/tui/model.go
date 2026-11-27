@@ -333,7 +333,7 @@ type Model struct {
 	startFetchSvc       *domain.Service                                      // the fetch on start in flight (start_fetch.go); nil = none
 	startFetchCancel    context.CancelFunc                                   // cancels it (quit)
 	startFetchAsked     map[*domain.Service]bool                             // services whose fetch on start is settled for the session
-	startFetchRetryAt   time.Time                                            // a fetch that gave way is not retried before this
+	startFetchRetries   map[*domain.Service]startFetchRetry                  // per service: when a fetch that gave way may be tried again
 	startFetchRun       func(*domain.Service, context.Context) (bool, error) // test seam; nil = (*domain.Service).FetchOnStart
 	bgFetchGen          int                                                  // bumped per fetch launch; stale bgFetchDoneMsg are dropped
 	proc                process                                              // the single active long-running process; nil = none. IS the interface lock.

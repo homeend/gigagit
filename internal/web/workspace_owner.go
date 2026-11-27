@@ -626,7 +626,9 @@ func (o *workspaceOwner) fetchOnce(ctx context.Context, now time.Time) {
 			due = &cands[i]
 		}
 	}
+	var prev time.Time
 	if due != nil {
+		prev = o.lastRun[due.path]
 		o.lastRun[due.path] = now
 	}
 	o.mu.Unlock()
@@ -634,8 +636,15 @@ func (o *workspaceOwner) fetchOnce(ctx context.Context, now time.Time) {
 		return
 	}
 	// Remote-tracking refs are no watched source: the fetch itself tells the page.
-	if err := o.fetch(ctx, due.svc); err == nil {
+	err := o.fetch(ctx, due.svc)
+	if err == nil {
 		o.s.MemberChanged(due.path)
+	} else if domain.FetchMayRetry(err) {
+		// It gave way to an operation or found the repository busy: it did
+		// not run, so it stays due (the next tick, not a whole interval on).
+		o.mu.Lock()
+		o.lastRun[due.path] = prev
+		o.mu.Unlock()
 	}
 }
 

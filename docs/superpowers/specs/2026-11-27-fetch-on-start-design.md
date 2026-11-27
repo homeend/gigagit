@@ -25,7 +25,8 @@ is behind `origin/main`.
   behind counts move.
 - A failure (offline, no credentials) is silent and logged, and is not
   retried. A fetch cancelled because an operation started is retried once the
-  app is idle again.
+  app is idle again. A fetch restarts from nothing, so it completes in the
+  first quiet stretch as long as the fetch itself.
 - Independent of `[refresh] enabled` and of the `[refresh] fetch` interval
   (the `disable_remote_tags_auto` precedent).
 
@@ -38,6 +39,15 @@ overlap it; a writing operation would queue behind it. So:
   fetch of the same repository before it reserves** — in `domain.Execute`, so
   it holds for every frontend (TUI keys, the hosted page, MCP, AI tasks, PR
   fetches), not only for TUI key presses.
+- The fetch never queues for the repository (a queued writer stalls later
+  reads): it is granted at once or refused and retried.
+- It cancels itself as soon as anything waits behind it — an operation that
+  needs the tree only mid-run (`Escalate`) never passes the `Execute` check.
+- Cancelling terminates git and its helper processes as one process group, so
+  the repository frees at once, not after git's 2 s cancel grace (unix;
+  Windows has only the hard kill).
+- It gives up after 10 minutes; retries pause 5 s doubling to 2 min, per
+  repository.
 - The start fetch runs outside the TUI's single background refresh lane, so
   file-watch and timer refreshes of the panels keep running during a long
   fetch.

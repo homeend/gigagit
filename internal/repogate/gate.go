@@ -118,6 +118,21 @@ func (g *Gate) AcquireLong(ctx context.Context, mode Mode, label string) (*Reser
 	return g.acquire(ctx, mode, label, true)
 }
 
+// TryAcquire is Acquire for a caller that must never be a waiter: it is
+// granted at once or not at all (false). A queued writer stalls every later
+// read behind it, so background work nobody is waiting for — an unattended
+// fetch — asks this way and simply tries again later.
+func (g *Gate) TryAcquire(mode Mode, label string) (*Reservation, bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if len(g.waiters) != 0 || !g.holdersCompatibleWith(mode) {
+		return nil, false
+	}
+	h := &holder{mode: mode, label: label, since: time.Now()}
+	g.holders = append(g.holders, h)
+	return &Reservation{g: g, h: h}, true
+}
+
 func (g *Gate) acquire(ctx context.Context, mode Mode, label string, long bool) (*Reservation, error) {
 	start := time.Now()
 	g.mu.Lock()

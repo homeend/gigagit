@@ -25,8 +25,16 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
 - **A fetch nobody asked for never makes you wait.** Any operation that needs
   more than a read — from the terminal, the web page, an agent tool, an AI
   task — cancels a running background fetch of that repository and goes
-  first (`domain.FetchUnattended`); the start fetch is then tried again when
-  things are quiet. The interval fetch and the workspace member fetches yield
+  first (`domain.FetchUnattended`). The fetch also takes the repository only
+  when it is free (it never queues, so no read stalls behind it), gives way
+  the moment anything waits behind it (an operation that needs the working
+  tree only mid-run), and is terminated together with the helper processes
+  git started, so the repository frees at once rather than after git's 2 s
+  cancel grace. It is tried again when things are quiet, with a pause that
+  doubles per repository (5 s up to 2 min) — a fetch restarts from nothing,
+  so in a repository you are busy in it completes in the first quiet stretch
+  as long as the fetch itself. It gives up after 10 minutes on a remote that
+  never answers. The interval fetch and the workspace member fetches yield
   the same way, where before an operation started outside the TUI's own keys
   could queue behind them. The start fetch also runs outside the TUI's single
   background lane, so panels keep refreshing during a long fetch.
@@ -36,7 +44,9 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   credential window.** Every fetch gg starts on its own runs with
   `maintenance.auto=false`, `gc.auto=0` and `credential.interactive=false`: on
   a very large repository an unprompted fetch could otherwise start a repack
-  that runs for minutes. A fetch or pull you start is unchanged.
+  that runs for minutes. They also no longer offer the stale-fetch-mapping
+  repair (it asks a question nobody is there to answer). A fetch or pull you
+  start is unchanged.
 
 ## Recycle a worktree waits out another program's git lock
 
