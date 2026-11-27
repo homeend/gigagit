@@ -972,3 +972,30 @@ func TestLoadToolbarIsGlobalOnly(t *testing.T) {
 		t.Fatalf("repo alone: Toolbar = %q, want none", cfg.Web.Toolbar)
 	}
 }
+
+// Fetch on start is ON by default (inverted key); a true in any layer turns
+// it off and a layer without the key cannot turn it back on.
+func TestDisableFetchOnStartLayers(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	global := filepath.Join(dir, "global.toml")
+	repo := filepath.Join(dir, "repo.toml")
+	missing := filepath.Join(dir, "missing.toml")
+
+	if Defaults().Refresh.DisableFetchOnStart {
+		t.Fatal("default must be false (fetch on start on)")
+	}
+	writeFile(t, global, "[refresh]\ndisable_fetch_on_start = true\n")
+	cfg, err := Load(global, missing)
+	if err != nil || !cfg.Refresh.DisableFetchOnStart {
+		t.Fatalf("global true must propagate: %v %+v", err, cfg.Refresh)
+	}
+	writeFile(t, repo, "[refresh]\nstatus = 30\n")
+	if cfg, err = Load(global, repo); err != nil || !cfg.Refresh.DisableFetchOnStart {
+		t.Fatalf("a repo file without the key must not reset it: %v", err)
+	}
+	writeFile(t, repo, "[refresh]\ndisable_fetch_on_start = true\n")
+	if cfg, err = Load(missing, repo); err != nil || !cfg.Refresh.DisableFetchOnStart {
+		t.Fatalf("a repo file alone must be able to turn it off: %v", err)
+	}
+}

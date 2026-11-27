@@ -4,6 +4,7 @@ package gitexec
 
 import (
 	"os"
+	"os/exec"
 	"syscall"
 )
 
@@ -23,3 +24,16 @@ func terminate(p *os.Process) error { return p.Signal(syscall.SIGTERM) }
 // its lockfiles. False on Windows, where only a hard kill is available — the
 // stale-lock notice is the recovery path there.
 const gracefulCancel = true
+
+// setOwnGroup puts cmd in a process group of its own and makes cancellation
+// terminate the whole group (WithOwnGroup). git runs helpers — a `git fetch`
+// per remote, ssh, git-remote-https — that inherit its output pipes; with
+// only the parent signalled, Wait sits out the full WaitDelay for a pipe an
+// orphan still holds, and the orphan keeps working in the repository.
+func setOwnGroup(cmd *exec.Cmd) {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.Setpgid = true
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
+}

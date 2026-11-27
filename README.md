@@ -1044,6 +1044,7 @@ prs = 300            # re-read the pull-request list every 5 min (the default; 0
 min_seconds = 10     # floor on any interval (no source polls faster than this)
 
 # disable_remote_tags_auto = false  # set true to turn off the default auto-refresh (see below)
+# disable_fetch_on_start = false    # set true to turn off the one background fetch when a repository is opened (see below)
 
 # Phase D — file-watch: react to .git changes instead of polling
 worktrees_watch = false  # true = watch .git/worktrees; falls back to interval on 9p/drvfs
@@ -1099,6 +1100,24 @@ a silent background lookup that is independent of the `[refresh] enabled` master
 switch. To disable it: toggle **Settings (`,`) → "Auto remote-tag refresh"**
 (persists to the global config), or set `[refresh] disable_remote_tags_auto = true`
 in `.gg.toml` (a repo can disable independently of the global setting).
+
+**Fetch on start** (default on): when gg opens a repository it fetches all
+remotes **once, in the background**, so the `(↓N)` behind counts on the branch
+rows are true without pressing anything. It starts after the first screen is
+up and nothing waits for it: any operation you start — a commit, a switch, a
+pull, from the terminal or the web page — cancels it and goes first, and it is
+tried again once things are quiet. It is done once per repository per session
+(every loaded member of a workspace gets its own, one after another), shows the
+`⟳ fetch…` marker in the status line, and fails silently when offline. It is
+independent of `[refresh] enabled` and of the `fetch` interval. To disable it:
+**Settings (`,`) → "Fetch on start"** (also in gg web's Settings), or set
+`[refresh] disable_fetch_on_start = true`.
+
+Every fetch gg starts on its own (on start, on the `fetch` interval, for a
+workspace's other members) runs without git's auto maintenance and without an
+interactive credential helper: it can never start a repack of a large
+repository or open a login window. A fetch or pull you start keeps git's
+normal behaviour.
 
 **File-watch mode** (`worktrees_watch`, `reflog_watch`, `branches_watch`,
 `remotes_watch`): when enabled, gg watches the relevant `.git` layout paths with

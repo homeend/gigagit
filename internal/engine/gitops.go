@@ -43,6 +43,7 @@ type GitOps interface {
 	Fetch(ctx context.Context, remote string) error
 	FetchRefspec(ctx context.Context, remote, src, dst string) error
 	FetchAll(ctx context.Context) error
+	FetchAllUnattended(ctx context.Context) error
 	RemoteNames(ctx context.Context) ([]string, error)
 	ListRemoteHeads(ctx context.Context, remote string) ([]model.RemoteHead, error)
 	PruneRemotes(ctx context.Context, names ...string) error

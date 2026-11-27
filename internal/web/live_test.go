@@ -174,7 +174,7 @@ func TestLiveTickerEmitsDueSource(t *testing.T) {
 	clock := useFakeClock(t)
 	isolateGlobal(t)
 	dir := newRepoDir(t, 1)
-	writeRepoRefresh(t, dir, "enabled = true\nstatus = 10\n")
+	writeRepoRefresh(t, dir, "enabled = true\nstatus = 10\ndisable_fetch_on_start = true\n") // the ticker alone
 	srv := New(domain.Open(dir))
 	srv.startLive(context.Background())
 	t.Cleanup(srv.Close)
@@ -198,7 +198,7 @@ func TestLiveTickerSkipsWatchActiveAndDisabled(t *testing.T) {
 	isolateGlobal(t)
 	dir := newRepoDir(t, 1)
 	// branches is watch-active (when supported) → the ticker must not poll it.
-	writeRepoRefresh(t, dir, "enabled = true\nbranches = 10\nbranches_watch = true\n")
+	writeRepoRefresh(t, dir, "enabled = true\nbranches = 10\nbranches_watch = true\ndisable_fetch_on_start = true\n")
 	srv := New(domain.Open(dir))
 	srv.startLive(context.Background())
 	t.Cleanup(srv.Close)
@@ -214,7 +214,7 @@ func TestLiveTickerSkipsWatchActiveAndDisabled(t *testing.T) {
 	}
 
 	// Master switch off → no hub activity at all.
-	writeRepoRefresh(t, dir, "enabled = false\nstatus = 10\n")
+	writeRepoRefresh(t, dir, "enabled = false\nstatus = 10\ndisable_fetch_on_start = true\n")
 	srv.restartLive(context.Background())
 	ch2, cancel2 := srv.liveHubRef().subscribe()
 	defer cancel2()

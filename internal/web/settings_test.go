@@ -29,6 +29,7 @@ type settingsGet struct {
 	CommitSort         string          `json:"commit_sort"`
 	AutoRefresh        bool            `json:"auto_refresh"`
 	RemoteTagsAuto     bool            `json:"remote_tags_auto"`
+	FetchOnStart       bool            `json:"fetch_on_start"`
 	OpLog              bool            `json:"op_log"`
 	VersionsEnabled    bool            `json:"versions_enabled"`
 	VersionsMaxAgeDays int             `json:"versions_max_age_days"`
@@ -63,7 +64,7 @@ func TestSettingsGetDefaults(t *testing.T) {
 	if !got.VersionsEnabled || got.VersionsMaxAgeDays != 90 {
 		t.Errorf("versions defaults = %+v", got)
 	}
-	if !got.RemoteTagsAuto || got.AutoRefresh || got.OpLog {
+	if !got.RemoteTagsAuto || !got.FetchOnStart || got.AutoRefresh || got.OpLog {
 		t.Errorf("global defaults = %+v", got)
 	}
 	if got.GlobalConfigPath != global {
@@ -89,7 +90,7 @@ func TestSettingsSetRoutesFiles(t *testing.T) {
 	repoCfg := filepath.Join(dir, ".gg.toml")
 
 	body := `{"show_graph":"off","commit_sort":"plain","versions_enabled":false,"versions_max_age_days":30,` +
-		`"refresh":{"status":45},"hook":"echo hi","auto_refresh":true,"remote_tags_auto":false,"op_log":true}`
+		`"refresh":{"status":45},"hook":"echo hi","auto_refresh":true,"remote_tags_auto":false,"fetch_on_start":false,"op_log":true}`
 	if code := postJSON(t, ts, "/api/settings", body, "application/json", "", nil); code != http.StatusOK {
 		t.Fatalf("POST code = %d", code)
 	}
@@ -105,7 +106,7 @@ func TestSettingsSetRoutesFiles(t *testing.T) {
 			t.Errorf("repo config missing %q:\n%s", want, repo)
 		}
 	}
-	for _, wrong := range []string{"log_operations", "enabled = true", "disable_remote_tags_auto"} {
+	for _, wrong := range []string{"log_operations", "enabled = true", "disable_remote_tags_auto", "disable_fetch_on_start"} {
 		if strings.Contains(string(repo), wrong) {
 			t.Errorf("GLOBAL key %q leaked into the repo config:\n%s", wrong, repo)
 		}
@@ -115,7 +116,7 @@ func TestSettingsSetRoutesFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("global config not written: %v", err)
 	}
-	for _, want := range []string{"log_operations = true", "enabled = true", "disable_remote_tags_auto = true"} {
+	for _, want := range []string{"log_operations = true", "enabled = true", "disable_remote_tags_auto = true", "disable_fetch_on_start = true"} {
 		if !strings.Contains(string(glob), want) {
 			t.Errorf("global config missing %q:\n%s", want, glob)
 		}

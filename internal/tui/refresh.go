@@ -7,7 +7,6 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/homeend/gigagit/internal/config"
 	"github.com/homeend/gigagit/internal/domain"
-	"github.com/homeend/gigagit/internal/engine"
 	"github.com/homeend/gigagit/internal/i18n"
 	"github.com/homeend/gigagit/internal/model"
 )
@@ -534,9 +533,7 @@ func (m Model) sleepingMember(key model.CheckoutKey) *repoView {
 }
 
 // bgFetchCmd runs `git fetch` quietly — outside the foreground op slot, no
-// m.running, no modal — under the background context. Events are discarded;
-// fetch does not fork so an empty MapDecider (which errors on any unexpected
-// decision) is the correct belt-and-braces decider.
+// m.running, no modal — under the background context.
 func (m Model) bgFetchCmd(ctx context.Context, gen int) tea.Cmd {
 	if m.svc == nil {
 		return nil
@@ -549,13 +546,9 @@ func (m Model) bgFetchCmd(ctx context.Context, gen int) tea.Cmd {
 func fetchCmd(ctx context.Context, svc *domain.Service, gen int, member *domain.Service) tea.Cmd {
 	return func() tea.Msg {
 		start := time.Now()
-		events := make(chan engine.Event, 8)
-		go func() {
-			for range events {
-			}
-		}()
-		_, err := svc.Execute(ctx, engine.Fetch{}, events, engine.MapDecider{})
-		close(events)
+		// Unattended: no auto maintenance, no credential window, and any
+		// operation — from any frontend — cancels it rather than wait.
+		err := svc.FetchUnattended(ctx)
 		return bgFetchDoneMsg{gen: gen, svc: member, dur: time.Since(start), err: err}
 	}
 }
@@ -607,7 +600,7 @@ func prsDue(now time.Time, lastRun map[refreshItem]time.Time, cfg config.Refresh
 // know it's fast, and a slow first read is exactly when the hint helps).
 func (m Model) bgRefreshHint() string {
 	if !m.bgBusy {
-		return ""
+		return m.startFetchHint()
 	}
 	if samples := m.refreshDur[m.bgActiveItem]; len(samples) > 0 && meanDuration(samples) < time.Second {
 		return ""

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -465,5 +466,77 @@ func TestListRemoteHeads(t *testing.T) {
 		if len(byName[name]) != 40 {
 			t.Fatalf("head %q: hash %q, want full sha", name, byName[name])
 		}
+	}
+}
+
+func TestFetchAllUnattendedArgv(t *testing.T) {
+	t.Parallel()
+	f := gitexec.NewFakeRunner()
+	f.SetResponse("git fetch --all", gitexec.Result{})
+	r := &Repo{Runner: f}
+	if err := r.FetchAllUnattended(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	want := "-c maintenance.auto=false -c gc.auto=0 -c credential.interactive=false fetch --all --no-write-fetch-head"
+	if got := strings.Join(f.Calls[0].Argv, " "); got != want {
+		t.Fatalf("argv = %q, want %q", got, want)
+	}
+}
+
+// looseObjects is the number of loose objects (`git count-objects`) — what a
+// gc brings to zero when it packs.
+func looseObjects(t *testing.T, dir string) int {
+	t.Helper()
+	cmd := exec.Command("git", "count-objects")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := strconv.Atoi(strings.Fields(string(out))[0])
+	if err != nil {
+		t.Fatalf("count-objects %q: %v", out, err)
+	}
+	return n
+}
+
+// An unattended fetch must never start git's auto maintenance; a fetch the
+// user asked for still does. Both arms run on the same kind of clone, primed
+// so that ANY auto maintenance packs every loose object, in the foreground.
+func TestFetchAllUnattendedRunsNoMaintenance(t *testing.T) {
+	t.Parallel()
+	prime := func(t *testing.T) (string, *Repo) {
+		clone, runner := newClonePair(t)
+		for _, kv := range [][2]string{
+			{"gc.auto", "1"}, {"gc.autoDetach", "false"},
+			{"maintenance.auto", "true"}, {"maintenance.autoDetach", "false"},
+		} {
+			gitIn(t, clone, "config", kv[0], kv[1])
+		}
+		// gc.auto = 1 trips once objects/17 holds two loose objects: 2000
+		// reachable blobs make that certain (the chance of fewer is ~1 in 300).
+		for i := 0; i < 2000; i++ {
+			os.WriteFile(filepath.Join(clone, "l"+strconv.Itoa(i)+".txt"), []byte(strconv.Itoa(i)), 0o644)
+		}
+		gitIn(t, clone, "add", ".")
+		gitIn(t, clone, "-c", "gc.auto=0", "-c", "maintenance.auto=false", "commit", "-m", "local")
+		return clone, &Repo{Runner: runner}
+	}
+
+	clone, repo := prime(t)
+	if err := repo.FetchAll(context.Background()); err != nil {
+		t.Fatalf("FetchAll: %v", err)
+	}
+	if n := looseObjects(t, clone); n != 0 {
+		t.Fatalf("control arm: a plain fetch left %d loose objects — the fixture does not trigger maintenance", n)
+	}
+
+	clone, repo = prime(t)
+	before := looseObjects(t, clone)
+	if err := repo.FetchAllUnattended(context.Background()); err != nil {
+		t.Fatalf("FetchAllUnattended: %v", err)
+	}
+	if n := looseObjects(t, clone); n != before || n == 0 {
+		t.Fatalf("unattended fetch ran maintenance: loose objects %d → %d", before, n)
 	}
 }

@@ -38,6 +38,13 @@ func SetGlobalDisableRemoteTagsAuto(path string, disabled bool) error {
 	return setScalarLine(path, "refresh", "disable_remote_tags_auto", strconv.FormatBool(disabled))
 }
 
+// SetGlobalDisableFetchOnStart persists `[refresh] disable_fetch_on_start` to
+// the global config file (preserving comments), backing the Settings "Fetch
+// on start" toggle.
+func SetGlobalDisableFetchOnStart(path string, disabled bool) error {
+	return setScalarLine(path, "refresh", "disable_fetch_on_start", strconv.FormatBool(disabled))
+}
+
 // SetCommitSort persists `[ui] commit_sort` to the given config file (the repo
 // .gg.toml), preserving comments, backing the Settings "Commit sort" cycle. The
 // value is a quoted string ("plain"|"date-order"). Per-repo on purpose: ordering

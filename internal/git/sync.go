@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/homeend/gigagit/internal/gitcmd"
+	"github.com/homeend/gigagit/internal/gitexec"
 )
 
 // Fetch updates remote-tracking refs from remote. --no-write-fetch-head allows
@@ -19,6 +20,23 @@ func (r *Repo) Fetch(ctx context.Context, remote string) error {
 func (r *Repo) FetchAll(ctx context.Context) error {
 	argv := gitcmd.New("fetch").Arg("--all", "--no-write-fetch-head").ToArgv()
 	_, err := r.Runner.Run(ctx, "git fetch --all", argv)
+	return err
+}
+
+// FetchAllUnattended is FetchAll for a fetch nobody asked for (on start, on
+// a timer). It must have no side effect a user would notice: no auto
+// maintenance (a repack of a very large repository can run for minutes), and
+// no credential helper opening a window — a missing credential fails instead.
+// It is also the fetch that gets cancelled the moment anything else needs the
+// repository, so it must let go fast (see WithOwnGroup).
+func (r *Repo) FetchAllUnattended(ctx context.Context) error {
+	argv := gitcmd.New("fetch").Arg("--all", "--no-write-fetch-head").
+		Config("credential.interactive=false").
+		Config("gc.auto=0").
+		Config("maintenance.auto=false").ToArgv()
+	// Its own process group: cancelling it (an operation needs the repository)
+	// ends git AND the per-remote fetches and transports it started, at once.
+	_, err := r.Runner.Run(gitexec.WithOwnGroup(ctx), "git fetch --all", argv)
 	return err
 }
 

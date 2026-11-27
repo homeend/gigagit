@@ -14,7 +14,6 @@ import (
 
 	"github.com/homeend/gigagit/internal/config"
 	"github.com/homeend/gigagit/internal/domain"
-	"github.com/homeend/gigagit/internal/engine"
 	"github.com/homeend/gigagit/internal/gitwatch"
 	"github.com/homeend/gigagit/internal/model"
 	"github.com/homeend/gigagit/internal/workspace"
@@ -627,7 +626,9 @@ func (o *workspaceOwner) fetchOnce(ctx context.Context, now time.Time) {
 			due = &cands[i]
 		}
 	}
+	var prev time.Time
 	if due != nil {
+		prev = o.lastRun[due.path]
 		o.lastRun[due.path] = now
 	}
 	o.mu.Unlock()
@@ -635,8 +636,15 @@ func (o *workspaceOwner) fetchOnce(ctx context.Context, now time.Time) {
 		return
 	}
 	// Remote-tracking refs are no watched source: the fetch itself tells the page.
-	if err := o.fetch(ctx, due.svc); err == nil {
+	err := o.fetch(ctx, due.svc)
+	if err == nil {
 		o.s.MemberChanged(due.path)
+	} else if domain.FetchMayRetry(err) {
+		// It gave way to an operation or found the repository busy: it did
+		// not run, so it stays due (the next tick, not a whole interval on).
+		o.mu.Lock()
+		o.lastRun[due.path] = prev
+		o.mu.Unlock()
 	}
 }
 
@@ -1003,14 +1011,8 @@ func domainFetch(ctx context.Context, svc *domain.Service) error {
 	return runFetchQuietly(ctx, svc)
 }
 
-// runFetchQuietly is a background `git fetch`: no op slot, no decisions.
+// runFetchQuietly is a background `git fetch`: no op slot, no decisions, and
+// it gives way to any operation (domain.FetchUnattended).
 func runFetchQuietly(ctx context.Context, svc *domain.Service) error {
-	events := make(chan engine.Event, 8)
-	go func() {
-		for range events {
-		}
-	}()
-	_, err := svc.Execute(ctx, engine.Fetch{}, events, engine.MapDecider{})
-	close(events)
-	return err
+	return svc.FetchUnattended(ctx)
 }

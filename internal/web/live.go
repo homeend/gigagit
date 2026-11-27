@@ -11,7 +11,6 @@ import (
 
 	"github.com/homeend/gigagit/internal/config"
 	"github.com/homeend/gigagit/internal/domain"
-	"github.com/homeend/gigagit/internal/engine"
 	"github.com/homeend/gigagit/internal/gitwatch"
 )
 
@@ -122,6 +121,54 @@ type liveHub struct {
 	// onPRs runs the pull-request list lane when it is due (prs.go).
 	onPRs        func(svc *domain.Service)
 	onRemoteTags func(*domain.Service, map[string]bool)
+	// The fetch on start (fetchOnStart): in flight, settled for this hub's
+	// repository, and the seam (nil = (*domain.Service).FetchOnStart).
+	startFetching bool
+	startFetched  bool
+	startFetch    func(*domain.Service, context.Context) (bool, error)
+}
+
+// fetchOnStart gives the page's repository its one fetch of all remotes
+// ([refresh] disable_fetch_on_start, default on; independent of the master
+// switch). It runs on its own goroutine, so it delays no other lane, and the
+// domain makes it once per repository per process and lets any operation
+// cancel it (domain.FetchOnStart) — one that gave way is asked again on a
+// later tick. A fetch that ran tells the page what remote refs feed.
+func (h *liveHub) fetchOnStart(svc *domain.Service, cfg config.RefreshConfig) {
+	run := h.startFetch
+	if run == nil {
+		if svc == nil {
+			return
+		}
+		run = (*domain.Service).FetchOnStart
+	}
+	h.mu.Lock()
+	if cfg.DisableFetchOnStart || h.startFetching || h.startFetched || h.stopped {
+		h.mu.Unlock()
+		return
+	}
+	h.startFetching = true
+	h.mu.Unlock()
+	go func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		go func() { // a closed hub (repository switch, shutdown) ends its fetch
+			select {
+			case <-h.stop:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+		ran, err := run(svc, ctx)
+		cancel()
+		retry := err != nil && domain.FetchMayRetry(err)
+		h.mu.Lock()
+		h.startFetching = false
+		h.startFetched = !retry
+		h.mu.Unlock()
+		if ran && err == nil {
+			h.emit(liveMsg{Changed: []string{"remotes", "branches", "feed"}, Reason: "interval"})
+		}
+	}()
 }
 
 // livePausedSource is a paused op starting, stopping or ending in a worktree: the
@@ -559,6 +606,7 @@ func (h *liveHub) tickOnce(svc *domain.Service) {
 			onPRs(svc)
 		}
 	}
+	h.fetchOnStart(svc, cfg) // before the master switch: its own key
 	if !cfg.Enabled {
 		return
 	}
@@ -579,13 +627,7 @@ func (h *liveHub) tickOnce(svc *domain.Service) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		switch src {
 		case "fetch":
-			events := make(chan engine.Event, 8)
-			go func() {
-				for range events {
-				}
-			}()
-			_, _ = svc.Execute(ctx, engine.Fetch{}, events, engine.MapDecider{})
-			close(events)
+			_ = svc.FetchUnattended(ctx) // gives way to any operation; no maintenance
 			h.emit(liveMsg{Changed: []string{"remotes", "branches", "feed"}, Reason: "interval"})
 		case "remote_tags":
 			if names, err := svc.RemoteTagsFresh(ctx); err == nil && h.onRemoteTags != nil {

@@ -153,6 +153,9 @@ func Run(svc *domain.Service, opts RunOptions) (string, error) {
 	domain.Sessions().KillAll(killCtx)
 	killCancel()
 	if fm, ok := final.(Model); ok {
+		if fm.startFetchCancel != nil {
+			fm.startFetchCancel() // a fetch on start must not outlive the UI
+		}
 		if fm.opCancel != nil {
 			fm.opCancel()
 		}

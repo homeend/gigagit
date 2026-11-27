@@ -331,3 +331,45 @@ func TestAllSnapshotsBusyGates(t *testing.T) {
 		t.Fatal("an idle gate must not be listed")
 	}
 }
+
+// TryAcquire is granted at once or not at all: it never joins the queue, so
+// it can never stall a later read behind itself.
+func TestTryAcquireNeverQueues(t *testing.T) {
+	t.Parallel()
+	g := &Gate{}
+	r, ok := g.TryAcquire(RefWrite, "fetch")
+	if !ok {
+		t.Fatal("a free gate refused")
+	}
+	if _, ok := g.TryAcquire(RefWrite, "second"); ok {
+		t.Fatal("granted beside an incompatible holder")
+	}
+	if rd, ok := g.TryAcquire(Read, "read"); !ok {
+		t.Fatal("a read beside a ref-write was refused")
+	} else {
+		rd.Release()
+	}
+	if len(g.Queue()) != 1 {
+		t.Fatalf("a refused TryAcquire left something behind: %+v", g.Queue())
+	}
+	r.Release()
+
+	// Behind a waiter it is refused even when the holder would be compatible.
+	hold, _ := g.TryAcquire(TreeWrite, "op")
+	waiting := make(chan struct{})
+	go func() {
+		w, err := g.Acquire(context.Background(), Read, "queued read")
+		if err == nil {
+			w.Release()
+		}
+		close(waiting)
+	}()
+	for len(g.Queue()) < 2 {
+		time.Sleep(time.Millisecond)
+	}
+	if _, ok := g.TryAcquire(Read, "late"); ok {
+		t.Fatal("jumped the queue")
+	}
+	hold.Release()
+	<-waiting
+}

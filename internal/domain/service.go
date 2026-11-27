@@ -480,8 +480,21 @@ type lockModer interface{ LockMode() repogate.Mode }
 // ctx while queued), run the op with fully assembled OpDeps, release, and
 // emit the "op <Name>" span. Execute is synchronous; frontends keep their
 // own goroutine and event-pumping structure around it.
+//
+// Anything that needs more than a read first cancels an unattended fetch of
+// this repository (FetchUnattended): a fetch nobody asked for never makes an
+// operation wait.
 func (s *Service) Execute(ctx context.Context, op engine.Operation,
 	events chan<- engine.Event, dec engine.Decider) (engine.Result, error) {
+	return s.execute(ctx, op, events, dec, false)
+}
+
+// execute is Execute; unattended is the unattended fetch itself: it must not
+// cancel its own registration, and it never QUEUES for the repository — a
+// queued writer stalls every later read behind it, so it is granted at once
+// or refused (errRepoBusy).
+func (s *Service) execute(ctx context.Context, op engine.Operation,
+	events chan<- engine.Event, dec engine.Decider, unattended bool) (engine.Result, error) {
 	mode := repogate.TreeWrite
 	if lm, ok := op.(lockModer); ok {
 		mode = lm.LockMode()
@@ -515,13 +528,27 @@ func (s *Service) Execute(ctx context.Context, op engine.Operation,
 	// long-lived: nobody queues behind it — an op that needs more than its
 	// Read allows is refused at once with a *repogate.BusyError naming it,
 	// which frontends turn into "X is running" (the TUI: a notice modal).
-	acquire := s.gateFor(ctx).Acquire
-	if _, long := op.(engine.CaptureTask); long {
-		acquire = s.gateFor(ctx).AcquireLong
-	}
-	res, err := acquire(ctx, mode, label)
-	if err != nil {
-		return engine.Result{}, err
+	gate := s.gateFor(ctx)
+	var res *repogate.Reservation
+	if unattended {
+		got, ok := gate.TryAcquire(mode, label)
+		if !ok {
+			return engine.Result{}, errRepoBusy
+		}
+		res = got
+	} else {
+		if mode != repogate.Read {
+			yieldUnattendedFetch(gate)
+		}
+		acquire := gate.Acquire
+		if _, long := op.(engine.CaptureTask); long {
+			acquire = gate.AcquireLong
+		}
+		got, err := acquire(ctx, mode, label)
+		if err != nil {
+			return engine.Result{}, err
+		}
+		res = got
 	}
 	// A failed Escalate releases without re-acquiring, so the reservation
 	// may already be gone by the time the op returns.
