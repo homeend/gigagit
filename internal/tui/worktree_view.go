@@ -464,6 +464,25 @@ func (m Model) markHead(branch string) Model {
 	return m
 }
 
+// headMarkedOn reports whether the shared lists already carry the head
+// marks markHead(branch) would set — the worktree-list arrival's cheap
+// "nothing moved" check before it rebuilds the graph.
+func (m Model) headMarkedOn(branch string) bool {
+	for _, b := range m.branches {
+		if b.IsHead != (branch != "" && b.Name == branch) {
+			return false
+		}
+	}
+	for _, c := range m.commits {
+		for _, r := range c.Refs {
+			if r.Kind == model.RefLocal && r.Head != (branch != "" && r.Name == branch) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // homeWorktree is gg's own worktree: home once the slots are seeded, the
 // current worktree before (a test literal, the first load).
 func (m Model) homeWorktree() string {

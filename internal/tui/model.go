@@ -2312,7 +2312,11 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// repository's, the `*` is the VIEWED worktree's — when the
 			// worktree list can say which branch that is (on the startup
 			// fan-out it may land later: the read's own `%(HEAD)` stands).
-			if branch, listed := m.listedBranch(m.currentWorktree); listed {
+			// A read that ran through the viewed worktree stands too: its
+			// `%(HEAD)` is newer than the worktree list after a switch, whose
+			// reload may land later (the list then moves the mark itself).
+			readHere := msg.wt != "" && model.SamePath(msg.wt, m.currentWorktree)
+			if branch, listed := m.listedBranch(m.currentWorktree); listed && !readHere {
 				m = m.markHead(branch)
 			}
 			m.identWValid = false // tracked upstreams feed the ident width; rescan in rebuild
@@ -2393,6 +2397,12 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.worktreeMarks = m.mergedWorktreeMarks(p.marks)
 			m.bfMemo.invalidate() // worktree checkouts are exemptions (see the dataLoadedMsg site)
 			m.headTimes = m.mergedHeadTimes(p.headTimes)
+			// The list says which branch the viewed worktree holds: the `*`
+			// follows it, or a branch list marked from the older list stays
+			// wrong until the next reload.
+			if branch, listed := m.listedBranch(m.currentWorktree); listed && !m.headMarkedOn(branch) {
+				m = m.markHead(branch).rebuildCommitGraph()
+			}
 			m = m.restorePanelSel(panelWorktrees, keyWT)
 			m = m.restorePanelSel(panelBranches, keyBr)
 		case srcFeed:

@@ -60,6 +60,7 @@ type dataAvailableMsg struct {
 	source  sourceKey
 	gen     int
 	value   any
+	wt      string // the worktree the read ran through ("" = not known); srcBranches reads its `%(HEAD)` by it
 	manual  bool
 	startup bool          // part of the app-start fan-out; its duration is NOT measured (parallel/contended)
 	dur     time.Duration // wall-clock of the domain read (Phase C measurement)
@@ -161,9 +162,10 @@ func (m Model) readSourceCmd(ctx context.Context, s sourceKey, opts reloadOpts) 
 	feed := m.feed
 	reflogLimit := m.cfg.UI.ReflogLimit
 	gen := m.srcGen[s]
+	wt := m.currentWorktree // m.svc is this worktree's: the swap sets both
 	return func() tea.Msg {
 		start := time.Now()
-		out := dataAvailableMsg{source: s, gen: gen, manual: opts.manual, startup: opts.startup}
+		out := dataAvailableMsg{source: s, gen: gen, manual: opts.manual, startup: opts.startup, wt: wt}
 		switch s {
 		case srcStatus:
 			st, err := svc.Status(ctx)
