@@ -510,6 +510,10 @@ func TestFetchAllUnattendedRunsNoMaintenance(t *testing.T) {
 		for _, kv := range [][2]string{
 			{"gc.auto", "1"}, {"gc.autoDetach", "false"},
 			{"maintenance.auto", "true"}, {"maintenance.autoDetach", "false"},
+			// Newer git (seen in 2.56) no longer runs gc as auto maintenance
+			// but a geometric repack, which waits for 6700 loose objects by
+			// default: one is enough here. Older git ignores the key.
+			{"maintenance.geometric-repack.auto", "1"},
 		} {
 			gitIn(t, clone, "config", kv[0], kv[1])
 		}
