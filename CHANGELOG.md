@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Branch `*` after a switch
+
+### Fixed
+- **The `*` in Branches moves with a branch switch at once.** After `s` on
+  a branch (and after a merge or rebase that paused and resumed) the `*`
+  could stay on the branch you left until the next refresh, and so did the
+  `*name` in Commits; gg then refused to delete the branch you had left and
+  offered the actions meant for other branches on the one you were on.
+  The mark was re-derived from the worktree list, which is re-read at the
+  same moment and often landed later. A branch list read through the
+  worktree on screen now keeps git's own mark, and the worktree list moves
+  the mark when it arrives.
+
 ## Fetch on start
 
 ### Added
