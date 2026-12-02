@@ -4,7 +4,8 @@ name = "tui: M shows a markdown file's diff rendered, in two columns or one"
 # change once rendered), a bullet is edited, a bullet and a paragraph are
 # added, a table cell changes. M renders both versions side by side; tab
 # shows one column (old rows -, new rows +); f keeps the changed rows only;
-# esc returns to the diff.
+# / searches the rendered text, v selects it to copy; esc returns to the
+# diff.
 [input]
 steps = [
   { write = "spec.md", content = "# Rendered diff\n\nThis paragraph is written on one long line in the old version and is only re-wrapped in the new one, so it is no change.\n\n## Goals\n\n- Show the **rendered** text\n- Hide formatting noise\n- Keep it fast\n\n| Mode | Columns |\n|------|---------|\n| side | 2 |\n| single | 1 |\n\nFiller one.\n\nFiller two.\n\nFiller three.\n\nFiller four.\n\nFiller five.\n\nClosing paragraph.\n" },
@@ -38,8 +39,22 @@ keys = ["f"]
 screen_contains = ["unchanged lines", "+ • Respect the reading width"]
 screen_excludes = ["Filler five."]
 
+# The whole file again, then a search: the header carries the query and the
+# hit count. v selects rendered text (the footer becomes the selection's).
+[[tui.step]]
+name = "search"
+keys = ["f", "/", "C", "l", "o", "s", "i", "n", "g", "enter"]
+screen_contains = ["/Closing  1/1", "Closing paragraph.", "[/] search  [v] select"]
+
+[[tui.step]]
+name = "select"
+keys = ["v"]
+screen_contains = ["[w b] word", "[space] start"]
+screen_excludes = ["[/] search"]
+
+# esc backs out one thing at a time: the selection, the query, the view.
 [[tui.step]]
 name = "back"
-keys = ["esc"]
+keys = ["esc", "esc", "esc"]
 screen_contains = ["diff: spec.md"]
 screen_excludes = ["rendered: spec.md"]

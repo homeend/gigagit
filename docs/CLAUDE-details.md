@@ -8267,5 +8267,19 @@ One column regroups a changed run as its old rows then its new rows; `starts`
 maps each change to its first display row for `n`/`p`. The three choices
 (`promptstate.MdDiff`) are read on open and written on each flip. `M` is
 help-and-menu-only (`mdDiffRow`, id `diff-rendered`): the diff footer is
-full. Not there yet, by design: a cursor, search, copy, notes (blocks carry
-no source lines — the link notes will need), word-level marks.
+full.
+
+`md_diff_nav.go` makes the layer a host of the shared in-view search
+(`textSearch`) and character selection (`textSel`), blame-style: both work in
+DISPLAY-row space (`searchLine.row` / `charRow` index = index into `disp`;
+two columns: side 0 old, 1 new), so every layout rebuild re-finds a kept
+query and ends a selection (the selection is modal, so only a resize can
+rebuild under it). The selection is locked to one column (`csSide`); `tab`
+while selecting re-enters on the other. `mdLine.na/nb` are the sides' row
+numbers (0 = absent → a dead selection row, no search line); `ea/eb` are a
+changed pair's word marks (`textdiff.WordSpans` on the rows' text, or the
+class difference when the text is equal), shown via `wordMask` (two columns:
+only with marks on). The view covers the status bar, so `statusMsg` (a copy,
+a selection notice) rides the header. Not there yet, by design: review notes
+and go-to-line (blocks carry no source lines — the link both need), a line
+cursor.

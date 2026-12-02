@@ -214,9 +214,9 @@ func TestMdDiffMarksOffThenOn(t *testing.T) {
 		t.Fatalf("row = %+v", row)
 	}
 	l.pref.Marks = false
-	off := l.paint(row, 100)
+	off := l.paint(0, row, 100)
 	l.pref.Marks = true
-	on := l.paint(row, 100)
+	on := l.paint(0, row, 100)
 	if ansi.Strip(off) != ansi.Strip(on) {
 		t.Fatal("marks changed the text")
 	}
