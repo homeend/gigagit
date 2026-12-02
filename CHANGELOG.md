@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Rendered markdown diff
+
+### Added
+- **`M` in a diff shows a markdown file rendered** (`.md`, `.markdown`,
+  `.mdown`): the old and the new version as formatted text instead of
+  source, with the changes marked. The two versions are compared by what
+  they RENDER to, so a change that only touches the formatting — a
+  re-wrapped paragraph — is no change. `tab` switches between two rendered
+  columns (old │ new) and one column (a changed stretch shows its old rows
+  `-`, then its new rows `+`); each column is at most `[ui] reading_width`
+  wide, like an overview. `m` tints the changed rows in two columns, `f`
+  keeps only the changed rows with three around each, `n`/`p` step change
+  to change, the wheel scrolls, `esc` (or `M`) returns to the diff where it
+  was. tab, m and f are remembered per machine. In a stacked diff it shows
+  the file the cursor is in. Also the `.` menu's **Rendered markdown** row
+  (the diff footer has no room for the key). A file over 256 KB, or one
+  whose diff skipped alignment, is refused with a notice.
+- `markdown.Options.SoftBreaks`: the parser's file mode — a newline inside
+  a paragraph is a space, and only two trailing spaces or a trailing
+  backslash break the line. Forge text (`Parse`) is read as before.
+
+Not in this step: a cursor, search, copy and review notes in the rendered
+view, word-level marks, gg web, HTML files and diagrams.
+
 ## Branch `*` after a switch
 
 ### Fixed
