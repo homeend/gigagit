@@ -1287,12 +1287,10 @@ func (m Model) updateDiffViewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.openNotePopup(noteAdd)
 	case "E":
 		return m.openNotePopup(noteEdit)
-	case "M": // SPIKE: the rendered view of a markdown file's diff (md_diff_spike.go)
-		if nm, ok := m.openMdDiffSpike(); ok {
-			return nm, nil
-		}
-		m.diffNotice = "rendered view: markdown files only"
-		return m, nil
+	case "M": // a markdown file rendered, old and new (md_diff.go)
+		nm, why := m.openMdDiff()
+		nm.diffNotice = why
+		return nm, nil
 	case "R":
 		return m.openNotePopup(noteReply)
 	case "L":
