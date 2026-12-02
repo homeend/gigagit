@@ -76,7 +76,7 @@ func parseBlocks(lines []string, depth int, o Options) []Block {
 	flush := func() {
 		if len(para) > 0 {
 			// A paragraph of nothing but HTML comments shows nothing.
-			if in := parseInline(strings.Join(para, "\n"), o); len(in) > 0 {
+			if in := parseInline(strings.TrimRight(strings.Join(para, "\n"), " "), o); len(in) > 0 {
 				out = append(out, Block{Kind: KindPara, Inline: in})
 			}
 			para = nil
@@ -141,7 +141,7 @@ func parseBlocks(lines []string, depth int, o Options) []Block {
 				continue
 			}
 		}
-		para = append(para, strings.TrimSpace(ln))
+		para = append(para, trimLine(ln, o))
 		i++
 	}
 	flush()
@@ -451,7 +451,7 @@ func parseList(lines []string, i int, first marker, depth int, o Options) (Block
 	m := first
 	for {
 		var item []string
-		item, i = gatherItem(lines, i, m)
+		item, i = gatherItem(lines, i, m, o)
 		it := Item{}
 		if len(item) > 0 {
 			it.Task, item[0] = taskMarker(item[0])
@@ -479,7 +479,7 @@ func parseList(lines []string, i int, first marker, depth int, o Options) (Block
 }
 
 // gatherItem collects one item's lines with the content indent stripped.
-func gatherItem(lines []string, i int, m marker) ([]string, int) {
+func gatherItem(lines []string, i int, m marker, o Options) ([]string, int) {
 	first := ""
 	if !m.empty && m.content <= len(lines[i]) {
 		first = lines[i][m.content:]
@@ -508,7 +508,7 @@ func gatherItem(lines []string, i int, m marker) ([]string, int) {
 		if _, ok := listMarker(item[len(item)-1]); ok && len(item) > 1 {
 			break // the previous line opened a nested item; do not glue onto it
 		}
-		item = append(item, strings.TrimSpace(ln))
+		item = append(item, trimLine(ln, o))
 	}
 	for len(item) > 0 && item[len(item)-1] == "" {
 		item = item[:len(item)-1]
@@ -628,4 +628,15 @@ func delimiterRow(ln string) ([]string, bool) {
 		}
 	}
 	return align, true
+}
+
+// trimLine is a text line without its surrounding blanks. In file mode
+// (Options.SoftBreaks) two or more trailing spaces are a hard break, so they
+// are kept as exactly two for the inline pass to see.
+func trimLine(ln string, o Options) string {
+	t := strings.TrimSpace(ln)
+	if o.SoftBreaks && t != "" && strings.HasSuffix(strings.TrimRight(ln, "\r\n\t"), "  ") {
+		return t + "  "
+	}
+	return t
 }

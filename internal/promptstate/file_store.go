@@ -28,6 +28,8 @@ type records struct {
 	StackedDiff bool `toml:"tui_stacked_diff,omitempty"`
 	// StackedReviewFiles is the review overview split's stacked mode (see stacked.go).
 	StackedReviewFiles bool `toml:"tui_stacked_review_files,omitempty"`
+	// MdDiff is the rendered markdown diff's remembered choices (see mddiff.go).
+	MdDiff MdDiff `toml:"tui_md_diff,omitempty"`
 	// RepoGrouped is the TUI repo switcher's ctrl+g grouping (see repogrouped.go).
 	RepoGrouped bool `toml:"tui_repo_grouped,omitempty"`
 	// TaskLaunch is the AI-task launch dialog's last choice per kind.

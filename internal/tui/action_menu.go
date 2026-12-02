@@ -147,6 +147,9 @@ func availableActions(m Model) []actionRow {
 		if r, ok := m.diffPartialRow(); ok {
 			rows = append(rows, r)
 		}
+		if r, ok := m.mdDiffRow(); ok {
+			rows = append(rows, r)
+		}
 		rows = append(rows, m.noteMenuRows()...)
 		rows = append(rows, m.noteCopyLinkRows()...)
 		rows = append(rows, m.noteLinkRows()...)

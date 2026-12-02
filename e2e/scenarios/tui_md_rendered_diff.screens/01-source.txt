@@ -1,0 +1,40 @@
+diff: spec.md  index → working tree                                                                                             line 3  change 1/5  rows 1–31/31
+  1 # Rendered diff                                                            │  1 # Rendered diff
+  2                                                                            │  2
+  3 This paragraph is written on one long line in the old version and is only ›│  3 This paragraph is written on one long line in the old version
+···············································································│  4 and is only re-wrapped in the new one,
+···············································································│  5 so it is no change.
+  4                                                                            │  6
+  5 ## Goals                                                                   │  7 ## Goals
+  6                                                                            │  8
+  7 - Show the **rendered** text                                               │  9 - Show the **rendered** text
+  8 - Hide formatting noise                                                    │ 10 - Hide formatting noise in *markdown*
+  9 - Keep it fast                                                             │ 11 - Keep it fast
+···············································································│ 12 - Respect the reading width
+ 10                                                                            │ 13
+···············································································│ 14 A new paragraph.
+···············································································│ 15
+ 11 | Mode | Columns |                                                         │ 16 | Mode | Columns |
+ 12 |------|---------|                                                         │ 17 |------|---------|
+ 13 | side | 2 |                                                               │ 18 | side | two |
+ 14 | single | 1 |                                                             │ 19 | single | 1 |
+ 15                                                                            │ 20
+ 16 Filler one.                                                                │ 21 Filler one.
+ 17                                                                            │ 22
+ 18 Filler two.                                                                │ 23 Filler two.
+ 19                                                                            │ 24
+ 20 Filler three.                                                              │ 25 Filler three.
+ 21                                                                            │ 26
+ 22 Filler four.                                                               │ 27 Filler four.
+ 23                                                                            │ 28
+ 24 Filler five.                                                               │ 29 Filler five.
+ 25                                                                            │ 30
+ 26 Closing paragraph.                                                         │ 31 Closing paragraph.
+
+
+
+
+  ╭─────────────╮
+  │▸ pp → bottom│
+  ╰─────────────╯
+[↑↓/jk] scroll  [/] find  [spc] mark  [alt↔] side  [n/p] chg  [c}{] note  [S] stack  [:] line  [^w] scroll  [←→] pan  [H] hunks  [esc] back

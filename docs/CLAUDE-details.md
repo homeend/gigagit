@@ -8250,3 +8250,22 @@ with `takeRecords()`, so a re-fit never paints. `gg:workspace-question` re-rende
 buttons, since a workspace changes availability; unchanged buttons are left alone. The
 `has-custom` class gates all layout changes, so no custom button means today's row.
 
+
+### Rendered markdown diff (2026-12-02)
+
+`M` in a diff pushes `mdDiffLayer` (`internal/tui/md_diff.go`), a full-screen
+layer over the diff view — a second look at the SAME two versions, rebuilt
+from `diffView.full` (no extra read; in a stack, the cursor file's own
+`diffView`). Both sides are parsed with `markdown.Options{SoftBreaks: true}`
+(the parser's file mode: `Parse` reads a newline as a break, which is right
+for forge text only), laid out with `mdRows` at the column width, and the two
+ROW lists are aligned with `textdiff.Compare` — so the alignment is of the
+rendered text and depends on the column width (the layout is cached per
+width / layout / fold and rebuilt on a resize, keeping the focused change in
+view). `mdLine` rows are kept unpainted; only the rows on screen are styled.
+One column regroups a changed run as its old rows then its new rows; `starts`
+maps each change to its first display row for `n`/`p`. The three choices
+(`promptstate.MdDiff`) are read on open and written on each flip. `M` is
+help-and-menu-only (`mdDiffRow`, id `diff-rendered`): the diff footer is
+full. Not there yet, by design: a cursor, search, copy, notes (blocks carry
+no source lines — the link notes will need), word-level marks.

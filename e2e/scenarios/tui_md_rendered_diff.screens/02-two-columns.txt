@@ -1,0 +1,40 @@
+rendered: spec.md  index → working tree                                                                                                 change 1/4  rows 1–30/30
+Rendered diff                                                                  │ Rendered diff
+                                                                               │
+This paragraph is written on one long line in the old version and is only      │ This paragraph is written on one long line in the old version and is only
+re-wrapped in the new one, so it is no change.                                 │ re-wrapped in the new one, so it is no change.
+                                                                               │
+Goals                                                                          │ Goals
+                                                                               │
+• Show the rendered text                                                       │ • Show the rendered text
+• Hide formatting noise                                                        │ • Hide formatting noise in markdown
+• Keep it fast                                                                 │ • Keep it fast
+                                                                               │ • Respect the reading width
+                                                                               │
+                                                                               │ A new paragraph.
+                                                                               │
+Mode   │ Columns                                                               │ Mode   │ Columns
+───────┼────────                                                               │ ───────┼────────
+side   │ 2                                                                     │ side   │ two
+single │ 1                                                                     │ single │ 1
+                                                                               │
+Filler one.                                                                    │ Filler one.
+                                                                               │
+Filler two.                                                                    │ Filler two.
+                                                                               │
+Filler three.                                                                  │ Filler three.
+                                                                               │
+Filler four.                                                                   │ Filler four.
+                                                                               │
+Filler five.                                                                   │ Filler five.
+                                                                               │
+Closing paragraph.                                                             │ Closing paragraph.
+
+
+
+
+
+
+
+
+[tab] one column / two columns  [m] marks  [f] changes only  [n/p] change  [esc] back

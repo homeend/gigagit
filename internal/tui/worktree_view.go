@@ -1029,7 +1029,7 @@ func (m Model) closeWindows() Model {
 		case *historyView:
 			v.stop()
 			m = m.popLayer()
-		case *diffView, *blameView:
+		case *diffView, *blameView, *mdDiffLayer:
 			m = m.popLayer()
 		case *fileViewer:
 			if v.openFile != nil {

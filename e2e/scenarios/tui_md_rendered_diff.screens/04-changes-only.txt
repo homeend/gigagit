@@ -1,0 +1,40 @@
+rendered: spec.md  index → working tree                                                                                                 change 1/4  rows 1–19/19
+                   ⋯ 4 unchanged lines
+                     Goals
+
+                     • Show the rendered text
+                   - • Hide formatting noise
+                   + • Hide formatting noise in markdown
+                     • Keep it fast
+                   + • Respect the reading width
+
+                   + A new paragraph.
+                   +
+                     Mode   │ Columns
+                     ───────┼────────
+                   - side   │ 2
+                   + side   │ two
+                     single │ 1
+
+                     Filler one.
+                   ⋯ 10 unchanged lines
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[tab] one column / two columns  [m] marks  [f] changes only  [n/p] change  [esc] back

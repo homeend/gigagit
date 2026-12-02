@@ -28,6 +28,7 @@ type inliner struct {
 	s     string
 	depth int
 	o     Options
+	hard  bool // the newline that follows is a hard break (a backslash came before it)
 	out   []Inline
 	text  strings.Builder
 	// Failed searches, remembered: whether a closer exists depends on the
@@ -86,7 +87,12 @@ func (p *inliner) run() []Inline {
 		case c == '\\':
 			i = p.escape(i)
 		case c == '\n':
-			p.lineBreak()
+			if p.o.SoftBreaks && !p.hard && !strings.HasSuffix(p.text.String(), "  ") {
+				p.softBreak()
+			} else {
+				p.lineBreak()
+			}
+			p.hard = false
 			i++
 			for i < len(s) && s[i] == ' ' {
 				i++
@@ -118,6 +124,17 @@ func (p *inliner) run() []Inline {
 	return p.out
 }
 
+// softBreak joins two source lines of one paragraph with a single space
+// (Options.SoftBreaks).
+func (p *inliner) softBreak() {
+	if strings.HasSuffix(p.text.String(), " ") { // rare: the copy is paid only then
+		t := strings.TrimRight(p.text.String(), " ")
+		p.text.Reset()
+		p.text.WriteString(t)
+	}
+	p.text.WriteByte(' ')
+}
+
 func (p *inliner) lineBreak() {
 	t := strings.TrimRight(p.text.String(), " ")
 	p.text.Reset()
@@ -133,7 +150,8 @@ func (p *inliner) escape(i int) int {
 	}
 	n := s[i+1]
 	if n == '\n' {
-		return i + 1 // the newline itself makes the break
+		p.hard = true // a backslash before the newline: a hard break in any mode
+		return i + 1  // the newline itself makes the break
 	}
 	if n < utf8.RuneSelf && isPunct(n) {
 		p.text.WriteByte(n)
