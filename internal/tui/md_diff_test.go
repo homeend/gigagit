@@ -154,7 +154,7 @@ func TestMdDiffFold(t *testing.T) {
 	if len(l.disp) >= full {
 		t.Fatalf("fold kept %d of %d rows", len(l.disp), full)
 	}
-	if s := strings.Join(mdScreen(m, l), "\n"); !strings.Contains(s, "unchanged rows") || !strings.Contains(s, "Last line new.") {
+	if s := strings.Join(mdScreen(m, l), "\n"); !strings.Contains(s, "unchanged lines") || !strings.Contains(s, "Last line new.") {
 		t.Fatalf("folded screen:\n%s", s)
 	}
 	mdKey(m, l, "f")

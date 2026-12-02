@@ -93,6 +93,19 @@ func (m Model) mdDiffOffered() bool {
 	return ok && isMarkdownPath(path)
 }
 
+// mdDiffRow is M in the . menu (the diff footer has no room for it): the
+// same open the key runs.
+func (m Model) mdDiffRow() (actionRow, bool) {
+	if _, ok := m.topLayer().(*diffView); !ok || !m.mdDiffOffered() {
+		return actionRow{}, false
+	}
+	return actionRow{id: "diff-rendered", key: "M", label: i18n.T("Rendered markdown"), run: func(m Model) (tea.Model, tea.Cmd) {
+		nm, why := m.openMdDiff()
+		nm.diffNotice = why
+		return nm, nil
+	}}, true
+}
+
 // openMdDiff pushes the rendered view over the diff being read, or returns
 // why it cannot (a translated notice).
 func (m Model) openMdDiff() (Model, string) {
@@ -329,7 +342,7 @@ func (l *mdDiffLayer) paint(ln mdLine, w int) string {
 	lead := strings.Repeat(" ", l.margin)
 	switch ln.kind {
 	case mdLineFold:
-		return s.diffFold.Render(padRight(truncate(lead+i18n.T("⋯ %d unchanged rows", ln.fold), w), w))
+		return s.diffFold.Render(padRight(truncate(lead+i18n.T("⋯ %d unchanged lines", ln.fold), w), w))
 	case mdLinePair:
 		ls, rs := plain, plain
 		if l.pref.Marks {

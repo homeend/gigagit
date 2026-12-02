@@ -176,6 +176,9 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		if te, ok := l.(*themeEditorPopup); ok && wheel != 0 && !te.editing && !te.confirming {
 			te.move(wheel)
 		}
+		if ml, ok := l.(*mdDiffLayer); ok && wheel != 0 {
+			ml.scroll(m, wheel)
+		}
 		if dv, ok := l.(*diffView); ok {
 			if wheel != 0 {
 				dv.scrollBy(wheel, m.diffBodyRows())
