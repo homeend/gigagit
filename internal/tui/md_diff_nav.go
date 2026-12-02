@@ -17,7 +17,7 @@ import (
 // has one side; a fold line and a pair's absent side have none.
 func (l *mdDiffLayer) cell(d mdLine, side int) (mdRow, bool) {
 	switch d.kind {
-	case mdLineFold:
+	case mdLineFold, mdLineNote:
 		return mdRow{}, false
 	case mdLinePair:
 		if side == 0 {
@@ -204,11 +204,18 @@ func (l *mdDiffLayer) goToHit(i, body int) {
 		return
 	}
 	l.search.cur = i
-	if row := l.search.hits[i].row; row < l.offset || row >= l.offset+body {
+	h := l.search.hits[i]
+	if row := h.row; row < l.offset || row >= l.offset+body {
 		l.offset = row - min(mdDiffContext, max(body-1, 0))
 	}
 	l.clamp(body)
 	l.follow()
+	if l.cursorable(h.row) { // the cursor goes where the hit is
+		l.row = h.row
+		if !l.pref.Single {
+			l.side = h.side
+		}
+	}
 }
 
 // searchKey gives the search first refusal on a key (the shape every host
@@ -226,6 +233,7 @@ func (l *mdDiffLayer) searchKey(m Model, msg tea.KeyMsg, body int) (Model, tea.C
 		}
 		l.clamp(body)
 		l.follow()
+		l.cursorIntoView(body)
 		return nm, cmd, true
 	}
 	switch searchCommandKey(&l.search, msg) {
@@ -302,13 +310,11 @@ func (l *mdDiffLayer) charKey(m Model, msg tea.KeyMsg, body int) (Model, tea.Cmd
 		if msg.String() != "v" || l.search.typing {
 			return m, nil, false
 		}
-		// Where the text on screen is: the current hit's row and column, else
-		// the top row — in the new column when it has text there.
-		at, side := l.offset, 1
-		if at < len(l.disp) {
-			if _, ok := l.cell(l.disp[at], 1); !ok {
-				side = 0
-			}
+		// Where the reader is: the current hit's row and column while it is
+		// on screen, else the cursor's.
+		at, side := l.row, 1
+		if at >= 0 && at < len(l.disp) && !l.pref.Single {
+			side = l.cursorSide(l.disp[at])
 		}
 		if c := l.search.cur; c >= 0 && c < len(l.search.hits) {
 			if h := l.search.hits[c]; h.row >= l.offset && h.row < l.offset+body {
@@ -336,12 +342,15 @@ func (l *mdDiffLayer) charKey(m Model, msg tea.KeyMsg, body int) (Model, tea.Cmd
 		}
 		return m, nil, true
 	}
+	last := l.cs.cur.row
 	res := charSelKey(&l.cs, l, msg)
 	if !res.handled {
 		return m, nil, false
 	}
 	if l.cs.on {
 		l.charFollow(body)
+	} else if l.cursorable(last) { // the cursor stays where the selection ended
+		l.row = last
 	}
 	if res.notice != "" {
 		m.statusMsg = res.notice

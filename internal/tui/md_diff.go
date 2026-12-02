@@ -35,6 +35,7 @@ const (
 	mdLineDel                    // one column: an old row of a change
 	mdLineAdd                    // one column: a new row of a change
 	mdLineFold                   // fold unchanged rows stand here
+	mdLineNote                   // one row of a note's box, under its block's last row
 )
 
 // mdLine is one display row, kept unpainted: only the rows on screen are
@@ -49,6 +50,11 @@ type mdLine struct {
 	// is the row's own).
 	na, nb int
 	ea, eb []emphLevel
+	// note is a box row and nside the column it sits in (mdLineNote); noted
+	// marks a fold that hides a row carrying a note.
+	note  noteLine
+	nside int
+	noted bool
 }
 
 type mdDiffLayer struct {
@@ -75,6 +81,23 @@ type mdDiffLayer struct {
 	csRows []charRow
 	csSide int
 	csPage int
+
+	// The line cursor: a display row and, in two columns, the column asked
+	// for (0 old, 1 new; a row with nothing there shows it on the other).
+	row, side int
+	// rows are the two full layouts (old, new) the display rows number into;
+	// threads the diff's notes placed on them (md_diff_notes.go).
+	rows    [2][]mdRow
+	threads []mdThread
+	// srcAt / srcLen name the diff rows the texts were read from: when the
+	// diff below reloads, the texts are read again (gen counts the changes).
+	srcAt  *textdiff.Row
+	srcLen int
+	gen    int
+	// unfolded opens the folds for a landing (: or a note step) without
+	// touching the remembered f choice.
+	unfolded bool
+	jump     lineJump
 }
 
 // isMarkdownPath reports whether path names a markdown file.
@@ -150,16 +173,11 @@ func (m Model) openMdDiff() (Model, string) {
 	case d.tooLarge || d.truncated:
 		return m, i18n.T("rendered view: the file is too large")
 	}
-	var o, n []string
-	for _, r := range d.full {
-		if r.LeftNo > 0 {
-			o = append(o, strings.TrimSuffix(r.Left, "\r"))
-		}
-		if r.RightNo > 0 {
-			n = append(n, strings.TrimSuffix(r.Right, "\r"))
-		}
+	l := &mdDiffLayer{title: path, context: v.context, side: 1}
+	l.old, l.new = mdDiffTexts(d.full)
+	if len(d.full) > 0 {
+		l.srcAt, l.srcLen = &d.full[0], len(d.full)
 	}
-	l := &mdDiffLayer{title: path, context: v.context, old: strings.Join(o, "\n"), new: strings.Join(n, "\n")}
 	if len(l.old) > markdown.MaxInput || len(l.new) > markdown.MaxInput {
 		return m, i18n.T("rendered view: the file is too large")
 	}
@@ -167,6 +185,45 @@ func (m Model) openMdDiff() (Model, string) {
 		l.pref = m.promptStore.MdDiff()
 	}
 	return m.pushLayer(l), ""
+}
+
+// mdDiffTexts is the two whole texts of a diff's rows, line N of each being
+// source line N of its side: a line's own \r goes, and a bare one inside a
+// line shows as a space — the parser would read it as a line end and shift
+// every later line number.
+func mdDiffTexts(full []textdiff.Row) (old, new string) {
+	clean := func(s string) string {
+		return strings.ReplaceAll(strings.TrimSuffix(s, "\r"), "\r", " ")
+	}
+	var o, n []string
+	for _, r := range full {
+		if r.LeftNo > 0 {
+			o = append(o, clean(r.Left))
+		}
+		if r.RightNo > 0 {
+			n = append(n, clean(r.Right))
+		}
+	}
+	return strings.Join(o, "\n"), strings.Join(n, "\n")
+}
+
+// refresh reads the texts again when the diff below was reloaded, so a line
+// number here is never one of an older text.
+func (l *mdDiffLayer) refresh(m Model) {
+	d, _, ok := m.mdDiffSource()
+	if !ok || d == nil || d.loading || len(d.full) == 0 {
+		return
+	}
+	if &d.full[0] == l.srcAt && len(d.full) == l.srcLen {
+		return
+	}
+	l.srcAt, l.srcLen = &d.full[0], len(d.full)
+	o, n := mdDiffTexts(d.full)
+	if (o == l.old && n == l.new) || len(o) > markdown.MaxInput || len(n) > markdown.MaxInput {
+		return
+	}
+	l.old, l.new = o, n
+	l.gen++
 }
 
 // geometry is one column's text width and the left margin that centres the
@@ -183,14 +240,22 @@ func (l *mdDiffLayer) geometry(m Model, w int) (colW, margin int) {
 // layout (re)builds the display rows for width w when the width, the layout
 // or the fold changed. A rebuild keeps the focused change in view.
 func (l *mdDiffLayer) layout(m Model, w, body int) {
+	l.refresh(m)
 	colW, margin := l.geometry(m, w)
-	key := fmt.Sprintf("%d/%d/%v/%v", w, colW, l.pref.Single, l.pref.Partial)
+	partial := l.pref.Partial && !l.unfolded
+	key := fmt.Sprintf("%d/%d/%v/%v/%d/%s", w, colW, l.pref.Single, partial, l.gen, l.noteSig(m))
 	if key == l.key {
 		return
 	}
 	first := l.key == ""
+	// The cursor's rows, its source line, and where it sat on screen.
+	ca, cb, rel, wasW := 0, 0, l.row-l.offset, l.colW
+	cside, cline, _, _ := l.cursorLines()
+	if l.row >= 0 && l.row < len(l.disp) {
+		ca, cb = l.disp[l.row].na, l.disp[l.row].nb
+	}
 	l.key, l.colW, l.margin = key, colW, margin
-	opts := markdown.Options{SoftBreaks: true}
+	opts := markdown.Options{SoftBreaks: true, Lines: true}
 	oldR := mdRows(markdown.ParseWith(l.old, opts), colW)
 	newR := mdRows(markdown.ParseWith(l.new, opts), colW)
 	if strings.TrimSpace(l.old) == "" { // an added file has no old rows, not one blank one
@@ -202,8 +267,20 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 	res := textdiff.Compare(mdRowsText(oldR), mdRowsText(newR), textdiff.Options{})
 	l.truncated = res.Truncated
 	lines, blocks := textdiff.Expand(res.Rows), res.Blocks
-	if l.pref.Partial {
+	if partial {
 		lines, blocks = textdiff.Collapse(res.Rows, res.Blocks, mdDiffContext)
+	}
+	l.rows = [2][]mdRow{oldR, newR}
+	boxes := l.placeNotes(m, colW)
+	// with is a display row and, under it, the boxes of the notes on it.
+	with := func(d mdLine) []mdLine {
+		out := []mdLine{d}
+		for side, no := range [2]int{d.na, d.nb} {
+			for _, nl := range boxes[[2]int{side, no}] {
+				out = append(out, mdLine{kind: mdLineNote, note: nl, nside: side})
+			}
+		}
+		return out
 	}
 	row := func(rows []mdRow, no int) mdRow {
 		if no < 1 || no > len(rows) {
@@ -228,18 +305,18 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 			lineAt[i] = len(l.disp)
 			l.disp = append(l.disp, mdLine{kind: mdLineFold, fold: ln.Fold})
 		case !l.pref.Single:
-			l.disp = append(l.disp, mdLine{kind: mdLinePair, a: row(oldR, r.LeftNo), b: row(newR, r.RightNo), rk: r.Kind,
-				na: r.LeftNo, nb: r.RightNo, ea: eo[r.LeftNo], eb: en[r.RightNo]})
+			l.disp = append(l.disp, with(mdLine{kind: mdLinePair, a: row(oldR, r.LeftNo), b: row(newR, r.RightNo), rk: r.Kind,
+				na: r.LeftNo, nb: r.RightNo, ea: eo[r.LeftNo], eb: en[r.RightNo]})...)
 		case r.Kind == textdiff.Same:
 			flush()
 			lineAt[i] = len(l.disp)
-			l.disp = append(l.disp, mdLine{kind: mdLineSame, b: row(newR, r.RightNo), na: r.LeftNo, nb: r.RightNo})
+			l.disp = append(l.disp, with(mdLine{kind: mdLineSame, b: row(newR, r.RightNo), na: r.LeftNo, nb: r.RightNo})...)
 		default: // a changed run: every old row first, then every new one
 			if r.LeftNo > 0 {
-				dels = append(dels, mdLine{kind: mdLineDel, b: row(oldR, r.LeftNo), na: r.LeftNo, eb: eo[r.LeftNo]})
+				dels = append(dels, with(mdLine{kind: mdLineDel, b: row(oldR, r.LeftNo), na: r.LeftNo, eb: eo[r.LeftNo]})...)
 			}
 			if r.RightNo > 0 {
-				adds = append(adds, mdLine{kind: mdLineAdd, b: row(newR, r.RightNo), nb: r.RightNo, eb: en[r.RightNo]})
+				adds = append(adds, with(mdLine{kind: mdLineAdd, b: row(newR, r.RightNo), nb: r.RightNo, eb: en[r.RightNo]})...)
 			}
 		}
 	}
@@ -251,8 +328,22 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 		}
 	}
 	l.cur = max(min(l.cur, len(l.starts)-1), 0)
-	if !first {
-		l.land(body)
+	l.markNotedFolds(boxes)
+	if first {
+		l.row = l.snap(0, 1)
+	} else { // the cursor stays on its row, and where it was on screen
+		if colW != wasW && cline > 0 { // the rows were laid out anew: only the source line still names the place
+			ca, cb = 0, 0
+			if no := mdRowAt(l.rows[cside], cline); cside == 0 {
+				ca = no
+			} else {
+				cb = no
+			}
+		}
+		l.row = l.rowNear(ca, cb)
+		l.offset = l.row - rel
+		l.clamp(body)
+		l.follow()
 	}
 	// The rows moved: a selection over them is gone, a kept query is found
 	// again from the top row.
@@ -316,12 +407,13 @@ func (l *mdDiffLayer) scroll(m Model, delta int) {
 	w, h := m.overlayDims()
 	body := max(h-2, 1)
 	l.layout(m, w, body)
-	if l.cs.on || l.search.typing {
+	if l.cs.on || l.search.typing || l.jump.typing {
 		return
 	}
 	l.offset += delta
 	l.clamp(body)
 	l.follow()
+	l.cursorIntoView(body)
 }
 
 // step moves the focus to the next (dir > 0) or previous change. The focused
@@ -343,6 +435,7 @@ func (l *mdDiffLayer) step(dir, body int) {
 		l.cur--
 	}
 	l.land(body)
+	l.row = l.snap(l.starts[l.cur], 1)
 }
 
 func (l *mdDiffLayer) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
@@ -352,10 +445,16 @@ func (l *mdDiffLayer) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 	if msg.Type == tea.KeyCtrlC {
 		return m, tea.Quit
 	}
+	if nm, cmd, done := l.jumpKey(m, msg, w, body); done {
+		return nm, cmd
+	}
 	if nm, cmd, done := l.charKey(m, msg, body); done {
 		return nm, cmd
 	}
 	if nm, cmd, done := l.searchKey(m, msg, body); done {
+		return nm, cmd
+	}
+	if nm, cmd, done := l.noteKey(m, msg, w, body); done {
 		return nm, cmd
 	}
 	save := false
@@ -369,23 +468,33 @@ func (l *mdDiffLayer) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 	case "m":
 		l.pref.Marks, save = !l.pref.Marks, true
 	case "f":
+		if l.unfolded && l.pref.Partial { // a landing opened the folds: f closes them again
+			l.unfolded = false
+			l.layout(m, w, body)
+			break
+		}
+		l.unfolded = false
 		l.pref.Partial, save = !l.pref.Partial, true
 	case "n":
 		l.step(1, body)
 	case "p":
 		l.step(-1, body)
+	case "alt+left":
+		l.side = 0
+	case "alt+right":
+		l.side = 1
 	case "up", "k":
-		l.scroll(m, -1)
+		l.move(-1, body)
 	case "down", "j":
-		l.scroll(m, 1)
+		l.move(1, body)
 	case "pgup":
-		l.scroll(m, -body)
+		l.move(-body, body)
 	case "pgdown", " ":
-		l.scroll(m, body)
+		l.move(body, body)
 	case "home":
-		l.scroll(m, -len(l.disp))
+		l.move(-len(l.disp), body)
 	case "end":
-		l.scroll(m, len(l.disp))
+		l.move(len(l.disp), body)
 	}
 	if save {
 		l.layout(m, w, body)
@@ -398,7 +507,7 @@ func (l *mdDiffLayer) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 
 // mdDiffHint is the view's key line.
 func mdDiffHint() string {
-	return i18n.T("[tab] 1/2 columns  [m] marks  [f] changes only  [n/p] change  [/] search  [v] select  [esc] back")
+	return i18n.T("[tab] columns  [f] changes only  [n/p] change  [/] search  [v] copy  [c] note  [:] line  [esc] back")
 }
 
 // paint styles display row i at width w.
@@ -408,7 +517,25 @@ func (l *mdDiffLayer) paint(i int, ln mdLine, w int) string {
 	lead := strings.Repeat(" ", l.margin)
 	switch ln.kind {
 	case mdLineFold:
-		return s.diffFold.Render(padRight(truncate(lead+i18n.T("⋯ %d unchanged lines", ln.fold), w), w))
+		text := i18n.T("⋯ %d unchanged lines", ln.fold)
+		if ln.noted {
+			text += " ◆"
+		}
+		return s.diffFold.Render(padRight(truncate(lead+text, w), w))
+	case mdLineNote:
+		box := noteBoxCell(ln.note, l.colW)
+		box += strings.Repeat(" ", max(l.colW-lipgloss.Width(box), 0))
+		blank := strings.Repeat(" ", l.colW)
+		var out string
+		switch {
+		case l.pref.Single:
+			out = lead + "  " + box
+		case ln.nside == 0:
+			out = lead + box + s.diffFold.Render(" │ ") + blank
+		default:
+			out = lead + blank + s.diffFold.Render(" │ ") + box
+		}
+		return out + strings.Repeat(" ", max(w-lipgloss.Width(out), 0))
 	case mdLinePair:
 		ls, rs := plain, plain
 		if l.pref.Marks {
@@ -417,6 +544,13 @@ func (l *mdDiffLayer) paint(i int, ln mdLine, w int) string {
 			}
 			if ln.rk == textdiff.Add || ln.rk == textdiff.Changed {
 				rs = s.diffAddCell
+			}
+		}
+		if i == l.row && !l.cs.on { // the cursor: its column's whole row
+			if l.cursorSide(ln) == 0 {
+				ls = s.diffCursorRow
+			} else {
+				rs = s.diffCursorRow
 			}
 		}
 		used := l.margin + 2*l.colW + 3
@@ -432,6 +566,9 @@ func (l *mdDiffLayer) paint(i int, ln mdLine, w int) string {
 		sign, style = "- ", s.diffDelCell
 	case mdLineAdd:
 		sign, style = "+ ", s.diffAddCell
+	}
+	if i == l.row && !l.cs.on {
+		style = s.diffCursorRow
 	}
 	used := l.margin + l.colW + 2
 	text, emph := l.emph(i, ln, l.csSide)
@@ -453,7 +590,13 @@ func (l *mdDiffLayer) render(m Model, below string) string {
 	if n := len(l.disp); n > 0 {
 		right += "  " + i18n.T("rows %d–%d/%d", l.offset+1, min(l.offset+body, n), n)
 	}
-	if bd := l.search.badge(); bd != "" {
+	if at := l.cursorLabel(); at != "" {
+		right = at + "  " + right
+	}
+	if bd := l.search.badge(); bd != "" && !l.jump.typing {
+		right = bd + "  " + right
+	}
+	if bd := l.jump.badge(); bd != "" {
 		right = bd + "  " + right
 	}
 	if m.statusMsg != "" && !m.running && m.statusMsg != m.stickyMsg {
