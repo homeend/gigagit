@@ -42,6 +42,10 @@ type Store interface {
 	StackedReviewFiles() bool
 	// SetStackedReviewFiles persists it.
 	SetStackedReviewFiles(on bool) error
+	// MdDiff returns the rendered markdown diff's remembered choices.
+	MdDiff() MdDiff
+	// SetMdDiff persists them.
+	SetMdDiff(v MdDiff) error
 	// RepoGrouped reports whether the TUI repo switcher opens grouped (ctrl+g).
 	RepoGrouped() bool
 	// SetRepoGrouped persists it.
