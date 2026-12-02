@@ -48,8 +48,11 @@ passage, and see WHAT changed inside a changed row.
   1 = new; one column: side 0). Rows hidden by `f` are not searched — the
   search covers what is shown. A hit off screen scrolls into view a few rows
   under the header. A rebuild (`tab`, `f`, resize) re-finds from the top row.
-- **Selection** is locked to one column, as in the diff: `v` selects in the
-  new column (the old one when the new side is empty); in two columns `tab`
+- **Selection** is locked to one column in two columns, as in the diff (one
+  column selects the rows as shown, so a copy across a changed stretch holds
+  its old rows, then its new ones): `v` starts where the text on screen is —
+  the current hit's row and column, else the top row, in the new column when
+  it has text there; in two columns `tab`
   switches the column while selecting (the selection restarts on the same
   row). A fold line and an absent cell are stepped over. A resize while
   selecting leaves the mode (the rows moved under it). The view scrolls

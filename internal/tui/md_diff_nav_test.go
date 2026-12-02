@@ -292,3 +292,123 @@ func TestMdDiffWordMarksSkipARewrite(t *testing.T) {
 		t.Fatalf("changes = %d, want 1", len(l.starts))
 	}
 }
+
+// Review findings (2026-12-02).
+
+// A row that is its layout lead alone (a blockquote's blank row) still shows
+// the selection's cursor.
+func TestMdDiffSelectCursorOnALeadOnlyRow(t *testing.T) {
+	t.Parallel()
+	doc := "> one\n>\n> two\n"
+	m, l := mdLayerFor(t, doc, doc+"\nAdded.\n", 120, 20)
+	row := -1
+	for i, d := range l.disp {
+		if t := []rune(d.b.text); d.b.lead > 0 && d.b.lead >= len(t) {
+			row = i
+		}
+	}
+	if row < 0 {
+		t.Skip("no lead-only row in this layout")
+	}
+	mdKey(m, l, "v")
+	l.cs.cur = pos{row: row}
+	text, mask := l.emph(row, l.disp[row], 1)
+	seen := false
+	for _, e := range mask {
+		seen = seen || e == emphCur || e == emphSelCur
+	}
+	if !seen || len(mask) != len([]rune(text)) {
+		t.Fatalf("no cursor on a lead-only row: %q %v", text, mask)
+	}
+}
+
+// A hard wrap (a break inside a word: CJK prose) joins with nothing, so one
+// inserted rune marks itself, not the paragraph.
+func TestMdDiffWordMarksAcrossAHardWrap(t *testing.T) {
+	t.Parallel()
+	body := strings.Repeat("字", 150)
+	_, l := mdLayerFor(t, body+"\n", "新"+body+"\n", 120, 20)
+	n := 0
+	for _, d := range l.disp {
+		n += len([]rune(mdMaskText(d.a.text, d.ea))) + len([]rune(mdMaskText(d.b.text, d.eb)))
+	}
+	if n > 2*151 { // one token each side at most; never more with phantom spaces
+		t.Fatalf("%d runes marked", n)
+	}
+	for _, d := range l.disp {
+		for _, e := range d.ea {
+			if e == emphWord && strings.Contains(d.a.text, " ") {
+				t.Fatal("a joining space reached a row")
+			}
+		}
+	}
+	a := mdJoinRows([]mdRow{{text: "ab"}, {text: "cd", cont: true, hard: true}, {text: "ef", cont: true}}, []int{1, 2, 3})
+	if string(a.text) != "abcd ef" {
+		t.Fatalf("joined %q, want %q", string(a.text), "abcd ef")
+	}
+}
+
+// v starts where the text on screen is: the old column when the top row has
+// nothing in the new one, or when the current hit is in the old one.
+func TestMdDiffSelectStartsOnTheSideWithText(t *testing.T) {
+	t.Parallel()
+	gone := paras(40)
+	m, l := mdLayerFor(t, "# T\n\n"+gone+"End.\n", "# T\n\nEnd.\n", 120, 20)
+	m = mdKey(m, l, "home", "pgdown")
+	at := l.offset
+	mdKey(m, l, "v")
+	if l.csSide != 0 || l.offset != at {
+		t.Fatalf("v over a deleted stretch: side=%d offset=%d (was %d)", l.csSide, l.offset, at)
+	}
+	m, l = mdLayerFor(t, "# T\n\nold needle\n", "# T\n\nnew text\n", 120, 20)
+	m = mdTypeKeys(m, l, "/needle")
+	mdKey(m, l, "enter", "v")
+	if l.csSide != 0 {
+		t.Fatal("v did not start on the current hit's column")
+	}
+}
+
+// The wheel and a resize while a query is typed leave no stale scroll.
+func TestMdDiffSearchTypingKeepsItsOrigin(t *testing.T) {
+	t.Parallel()
+	doc := paras(60)
+	m, l := mdLayerFor(t, doc, doc+"\nAdded.\n", 120, 20)
+	m = mdKey(m, l, "home")
+	m = mdTypeKeys(m, l, "/zzz")
+	l.scroll(m, 5)
+	if l.offset != 0 {
+		t.Fatal("the wheel scrolled while a query is typed")
+	}
+	m = mdKey(m, l, "esc", "end")
+	m = mdTypeKeys(m, l, "/zzz")
+	m.width = 60
+	m = mdKey(m, l)
+	at := l.offset
+	mdKey(m, l, "esc")
+	if l.offset != at {
+		t.Fatalf("esc after a resize jumped from %d to %d", at, l.offset)
+	}
+}
+
+// A middle-click never discards a typed query or a selection.
+func TestMdDiffMiddleClickKeepsTypedInput(t *testing.T) {
+	t.Parallel()
+	doc := paras(10)
+	m, l := mdLayerFor(t, doc, doc+"\nAdded.\n", 120, 20)
+	m = mdTypeKeys(m, l, "/para")
+	mid := tea.MouseMsg{Button: tea.MouseButtonMiddle, Action: tea.MouseActionPress, X: 5, Y: 5}
+	nm, _ := m.Update(mid)
+	if !l.search.typing || l.search.query != "para" {
+		t.Fatal("a middle-click dropped the typed query")
+	}
+	m = mdKey(nm.(Model), l, "enter", "v", "space")
+	nm, _ = m.Update(mid)
+	if !l.cs.on || !l.cs.fixed {
+		t.Fatal("a middle-click dropped the selection")
+	}
+	m = mdKey(nm.(Model), l, "esc", "esc", "esc")
+	nm, _ = m.Update(mid)
+	if _, ok := nm.(Model).topLayer().(*mdDiffLayer); ok {
+		t.Fatal("a middle-click with nothing typed did not close the view")
+	}
+}

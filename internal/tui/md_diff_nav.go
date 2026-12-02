@@ -96,10 +96,10 @@ type mdJoined struct {
 func mdJoinRows(rows []mdRow, nos []int) mdJoined {
 	j := mdJoined{rows: rows}
 	for i, no := range nos {
-		if i > 0 {
+		r := rows[no-1]
+		if i > 0 && !(r.cont && r.hard) { // a hard wrap split a word: no space was there
 			j.text, j.cls, j.at = append(j.text, ' '), append(j.cls, 0), append(j.at, pos{})
 		}
-		r := rows[no-1]
 		t := []rune(r.text)
 		for k := min(max(r.lead, 0), len(t)); k < len(t); k++ {
 			var c syntax.Class
@@ -157,10 +157,10 @@ func (l *mdDiffLayer) emph(i int, d mdLine, side int) (string, []emphLevel) {
 	if !l.cs.on || (!l.pref.Single && side != l.csSide) || !l.cs.touches(i) {
 		return text, mask
 	}
-	if n == 0 {
-		text, n = " ", 1
-	}
 	lead := min(max(row.lead, 0), n)
+	if lead == n { // nothing after the layout lead: one cell for the cursor
+		text, n = text+" ", n+1
+	}
 	spans := charSelSpans(l.cs, i)
 	for k := range spans {
 		spans[k].start += lead
@@ -302,14 +302,23 @@ func (l *mdDiffLayer) charKey(m Model, msg tea.KeyMsg, body int) (Model, tea.Cmd
 		if msg.String() != "v" || l.search.typing {
 			return m, nil, false
 		}
-		at := l.offset
-		if c := l.search.cur; c >= 0 && c < len(l.search.hits) {
-			if r := l.search.hits[c].row; r >= l.offset && r < l.offset+body {
-				at = r
+		// Where the text on screen is: the current hit's row and column, else
+		// the top row — in the new column when it has text there.
+		at, side := l.offset, 1
+		if at < len(l.disp) {
+			if _, ok := l.cell(l.disp[at], 1); !ok {
+				side = 0
 			}
 		}
-		// The new column; the old one when the new side is empty.
-		if !l.charEnter(1, at) && !l.charEnter(0, at) {
+		if c := l.search.cur; c >= 0 && c < len(l.search.hits) {
+			if h := l.search.hits[c]; h.row >= l.offset && h.row < l.offset+body {
+				at, side = h.row, h.side
+				if l.pref.Single {
+					side = 1
+				}
+			}
+		}
+		if !l.charEnter(side, at) && !l.charEnter(1-side, at) {
 			m.statusMsg = i18n.T("▸ nothing to select")
 			return m, nil, true
 		}

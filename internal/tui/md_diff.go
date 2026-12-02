@@ -260,7 +260,11 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 	l.csRows = nil
 	if l.search.query != "" {
 		l.clamp(body)
-		l.search.refindFrom(l.searchLines(), searchPos{row: l.offset, col: -1})
+		top := searchPos{row: l.offset, col: -1}
+		if l.search.typing { // what esc restores and the next rune measures from
+			l.searchOrig, l.search.origin = l.offset, top
+		}
+		l.search.refindFrom(l.searchLines(), top)
 	}
 }
 
@@ -312,7 +316,7 @@ func (l *mdDiffLayer) scroll(m Model, delta int) {
 	w, h := m.overlayDims()
 	body := max(h-2, 1)
 	l.layout(m, w, body)
-	if l.cs.on {
+	if l.cs.on || l.search.typing {
 		return
 	}
 	l.offset += delta
