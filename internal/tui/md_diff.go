@@ -75,6 +75,8 @@ type mdDiffLayer struct {
 	// scroll esc restores while a query is typed.
 	search     textSearch
 	searchOrig int
+	searchRow  int // the cursor a cancelled search restores
+	searchSide int
 	// The character selection (charsel.go): locked to one column (csSide:
 	// 0 old, 1 new), its rows one per display row.
 	cs     textSel
@@ -98,6 +100,10 @@ type mdDiffLayer struct {
 	// touching the remembered f choice.
 	unfolded bool
 	jump     lineJump
+	// geo / builtGen are what the rows on screen were laid out for (the
+	// geometry part of key, the text generation).
+	geo      string
+	builtGen int
 }
 
 // isMarkdownPath reports whether path names a markdown file.
@@ -210,8 +216,8 @@ func mdDiffTexts(full []textdiff.Row) (old, new string) {
 // refresh reads the texts again when the diff below was reloaded, so a line
 // number here is never one of an older text.
 func (l *mdDiffLayer) refresh(m Model) {
-	d, _, ok := m.mdDiffSource()
-	if !ok || d == nil || d.loading || len(d.full) == 0 {
+	_, d, ok := l.noteSource(m)
+	if !ok || d.loading || len(d.full) == 0 {
 		return
 	}
 	if &d.full[0] == l.srcAt && len(d.full) == l.srcLen {
@@ -240,14 +246,19 @@ func (l *mdDiffLayer) geometry(m Model, w int) (colW, margin int) {
 // layout (re)builds the display rows for width w when the width, the layout
 // or the fold changed. A rebuild keeps the focused change in view.
 func (l *mdDiffLayer) layout(m Model, w, body int) {
-	l.refresh(m)
 	colW, margin := l.geometry(m, w)
 	partial := l.pref.Partial && !l.unfolded
-	key := fmt.Sprintf("%d/%d/%v/%v/%d/%s", w, colW, l.pref.Single, partial, l.gen, l.noteSig(m))
+	geo := fmt.Sprintf("%d/%d/%v/%v", w, colW, l.pref.Single, partial)
+	if l.cs.on && geo == l.geo {
+		return // a reload under a selection waits: a rebuild would end it
+	}
+	l.refresh(m)
+	key := fmt.Sprintf("%s/%d/%s", geo, l.gen, l.noteSig(m))
 	if key == l.key {
 		return
 	}
 	first := l.key == ""
+	l.geo = geo
 	// The cursor's rows, its source line, and where it sat on screen.
 	ca, cb, rel, wasW := 0, 0, l.row-l.offset, l.colW
 	cside, cline, _, _ := l.cursorLines()
@@ -332,7 +343,7 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 	if first {
 		l.row = l.snap(0, 1)
 	} else { // the cursor stays on its row, and where it was on screen
-		if colW != wasW && cline > 0 { // the rows were laid out anew: only the source line still names the place
+		if (colW != wasW || l.gen != l.builtGen) && cline > 0 { // the rows were laid out anew: only the source line still names the place
 			ca, cb = 0, 0
 			if no := mdRowAt(l.rows[cside], cline); cside == 0 {
 				ca = no
@@ -341,10 +352,14 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 			}
 		}
 		l.row = l.rowNear(ca, cb)
+		if !l.pref.Single && cline > 0 {
+			l.side = cside
+		}
 		l.offset = l.row - rel
 		l.clamp(body)
 		l.follow()
 	}
+	l.builtGen = l.gen
 	// The rows moved: a selection over them is gone, a kept query is found
 	// again from the top row.
 	l.cs.leave()

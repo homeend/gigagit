@@ -284,3 +284,169 @@ func TestMdDiffHintNamesTheNewKeys(t *testing.T) {
 		}
 	}
 }
+
+// In a stack the rendered view is the cursor's file: its notes, its address —
+// never the first file's, though both have a line 3.
+func TestMdDiffNotesInAStackAreTheCursorFiles(t *testing.T) {
+	t.Parallel()
+	rows := func(old, new string) []textdiff.Row {
+		return textdiff.Compare([]byte(old), []byte(new), textdiff.Options{}).Rows
+	}
+	v := stackViewOf(t, rows("# A\n\nalpha\n", "# A\n\nalpha two\n"), rows("# B\n\nbeta\n", "# B\n\nbeta two\n"))
+	for i, p := range []string{"a.md", "b.md"} {
+		v.stk.files[i].path = p
+		v.stk.files[i].d.noteAddr = model.FileAddress{State: model.StateCommitted, Commit: "deadbeef", Path: p}
+	}
+	noteOnStackFile(v, 0, 3, "about alpha")
+	noteOnStackFile(v, 1, 3, "about beta")
+	m := diffModel()
+	m.height, m.width = 24, 120
+	m = m.pushLayer(v)
+	v.relayout(v.width)
+	lo, _ := v.fileLineRange(1)
+	v.setCursorLine(lo+2, m.diffBodyRows()) // inside b.md
+	m, why := m.openMdDiff()
+	l, ok := m.topLayer().(*mdDiffLayer)
+	if !ok {
+		t.Fatalf("no rendered view: %q", why)
+	}
+	s := strings.Join(mdScreen(m, l), "\n")
+	if !strings.Contains(s, "about beta") || strings.Contains(s, "about alpha") || !strings.Contains(s, "b.md") {
+		t.Fatalf("the rendered view of b.md shows:\n%s", s)
+	}
+	m = mdKey(m, l, "}")
+	if ts := l.targets(m); len(ts) != 1 || ts[0].note.Summary != "about beta" {
+		t.Fatalf("targets = %+v", ts)
+	}
+	nm, _ := l.update(m, keyMsg("c"))
+	if p, ok := nm.topLayer().(*notePopup); !ok || p.addr.Path != "b.md" || p.line != 3 {
+		t.Fatalf("c opened %T %+v", nm.topLayer(), p)
+	}
+}
+
+// The view is of ONE file: when the stack under it moves its cursor to
+// another file (a status refresh dropped ours), the text stays, the notes go
+// and nothing is written to the other file.
+func TestMdDiffStaysOnItsFileWhenTheStackMoves(t *testing.T) {
+	t.Parallel()
+	rows := func(old, new string) []textdiff.Row {
+		return textdiff.Compare([]byte(old), []byte(new), textdiff.Options{}).Rows
+	}
+	v := stackViewOf(t, rows("# A\n\nalpha\n", "# A\n\nalpha two\n"), rows("# B\n\nbeta\n", "# B\n\nbeta two\n"))
+	for i, p := range []string{"a.md", "b.md"} {
+		v.stk.files[i].path = p
+		v.stk.files[i].d.noteAddr = model.FileAddress{State: model.StateUnstaged, Path: p}
+	}
+	noteOnStackFile(v, 0, 3, "about alpha")
+	m := diffModel()
+	m.height, m.width = 24, 120
+	m = m.pushLayer(v)
+	v.relayout(v.width)
+	lo, _ := v.fileLineRange(1)
+	v.setCursorLine(lo+2, m.diffBodyRows())
+	m, _ = m.openMdDiff()
+	l := m.topLayer().(*mdDiffLayer)
+	l.render(m, "")
+	v.setCursorLine(2, m.diffBodyRows()) // the stack's cursor is now in a.md
+	s := strings.Join(mdScreen(m, l), "\n")
+	if !strings.Contains(s, "beta two") || strings.Contains(s, "alpha") {
+		t.Fatalf("the view left its file:\n%s", s)
+	}
+	nm, _ := l.update(m, keyMsg("c"))
+	if _, ok := nm.topLayer().(*notePopup); ok || nm.statusMsg == "" {
+		t.Fatalf("c wrote into another file: top %T, status %q", nm.topLayer(), nm.statusMsg)
+	}
+}
+
+func TestMdDiffTabKeepsTheCursorOnADeletedRow(t *testing.T) {
+	t.Parallel()
+	var long strings.Builder
+	for i := 0; i < 12; i++ {
+		long.WriteString("Paragraph that is long enough to wrap differently at the two widths of the two layouts, number " + itoa(i) + ".\n\n")
+	}
+	old := long.String() + "DELETED BLOCK HERE.\n\n" + long.String()
+	m, l := mdLayerFor(t, old, long.String()+long.String(), 200, 30)
+	m = mdKey(m, l, "n", "alt+left")
+	if mdCursorText(l) != "DELETED BLOCK HERE." {
+		t.Fatalf("n landed %q", mdCursorText(l))
+	}
+	m = mdKey(m, l, "tab")
+	if mdCursorText(l) != "DELETED BLOCK HERE." {
+		t.Fatalf("tab moved the cursor to %q", mdCursorText(l))
+	}
+	_ = m
+}
+
+func TestMdDiffNoteCarriesItsLinesFingerprint(t *testing.T) {
+	t.Parallel()
+	m, l := mdLayerFor(t, mdNotesDoc("Old words."), mdNotesDoc("New words."), 160, 30)
+	m.diffLayer().noteAddr = model.FileAddress{Path: "spec.md", State: model.StateUnstaged}
+	m = mdKey(m, l, "n")
+	nm, _ := l.update(m, keyMsg("c"))
+	p, ok := nm.topLayer().(*notePopup)
+	if !ok || p.line != 11 || p.hash != model.NoteContextHash([]string{"New words."}) {
+		t.Fatalf("c opened %T %+v", nm.topLayer(), p)
+	}
+}
+
+func TestMdDiffSelectionSurvivesANotesReload(t *testing.T) {
+	t.Parallel()
+	m, l := mdLayerFor(t, mdNotesDoc("Old words."), mdNotesDoc("New words."), 160, 30)
+	m = mdKey(m, l, "v", " ", "right", "right")
+	if !l.cs.on {
+		t.Fatal("no selection")
+	}
+	m.diffLayer().notes = []domain.ResolvedNote{mdNote("n1", model.NoteSideNew, 3, "arrived meanwhile")}
+	l.render(m, "")
+	if !l.cs.on {
+		t.Fatal("a notes reload ended the selection")
+	}
+	m = mdKey(m, l, "esc", "esc") // the fixed start, then the mode
+	if s := strings.Join(mdScreen(m, l), "\n"); l.cs.on || !strings.Contains(s, "arrived meanwhile") {
+		t.Fatalf("the note is not shown once the selection ended:\n%s", s)
+	}
+}
+
+func TestMdDiffReloadKeepsTheCursorOnItsLine(t *testing.T) {
+	t.Parallel()
+	doc := mdNotesDoc("New words.")
+	m, l := mdLayerFor(t, mdNotesDoc("Old words."), doc, 160, 30)
+	m = mdKey(m, l, ":", "7", "enter")
+	grown := strings.Replace(doc, "# Title\n", "# Title\n\nA new opening paragraph.\n\nAnd another.\n", 1)
+	m.diffLayer().full = textdiff.Compare([]byte(mdNotesDoc("Old words.")), []byte(grown), textdiff.Options{}).Rows
+	l.render(m, "")
+	if _, from, _, _ := l.cursorLines(); from != 7 {
+		t.Fatalf("after the reload the cursor is on line %d (%q), want line 7", from, mdCursorText(l))
+	}
+}
+
+func TestMdDiffNotePastTheEndIsNotDrawn(t *testing.T) {
+	t.Parallel()
+	m, l := mdLayerFor(t, "one\n", "two\n", 120, 20)
+	m.diffLayer().notes = []domain.ResolvedNote{mdNote("n1", model.NoteSideNew, 40, "about a gone line")}
+	if s := strings.Join(mdScreen(m, l), "\n"); strings.Contains(s, "about a gone line") {
+		t.Fatalf("a note on a line the text does not have is drawn:\n%s", s)
+	}
+}
+
+func TestMdDiffSearchCancelRestoresTheCursor(t *testing.T) {
+	t.Parallel()
+	m, l := mdLayerFor(t, mdNotesDoc("Old words."), mdNotesDoc("New words."), 160, 30)
+	m = mdKey(m, l, "/", "y", " ", ":", "esc")
+	if mdCursorText(l) != "Title" {
+		t.Fatalf("a cancelled search left the cursor on %q", mdCursorText(l))
+	}
+	_ = m
+}
+
+func TestMdDiffNoteMetaChangeRedraws(t *testing.T) {
+	t.Parallel()
+	m, l := mdLayerFor(t, mdNotesDoc("Old words."), mdNotesDoc("New words."), 160, 30)
+	v := m.diffLayer()
+	v.notes = []domain.ResolvedNote{mdNote("n1", model.NoteSideNew, 3, "first wording")}
+	l.render(m, "")
+	v.notes[0].Note.Summary = "second wording" // the same id and Updated stamp
+	if s := strings.Join(mdScreen(m, l), "\n"); !strings.Contains(s, "second wording") {
+		t.Fatalf("a changed note is not redrawn:\n%s", s)
+	}
+}

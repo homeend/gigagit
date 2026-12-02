@@ -163,7 +163,7 @@ func (l *mdDiffLayer) rowNear(ca, cb int) int {
 // asked for, the other when d has nothing there. One column: a deleted row
 // is the old side, every other the new one.
 func (l *mdDiffLayer) cursorSide(d mdLine) int {
-	if l.pref.Single {
+	if d.kind != mdLinePair { // by the ROW's kind: the rows may be an older layout's (layout re-anchors)
 		if d.kind == mdLineDel {
 			return 0
 		}
@@ -345,12 +345,14 @@ func (l *mdDiffLayer) landRow(m Model, side, no, w, body int) bool {
 // --- notes ----------------------------------------------------------------
 
 // noteSource is the diff below: v the view on the stack (its fold map and
-// agent filter), d the file's own view (its notes and stamps — v itself
-// unless stacked).
+// agent filter), d the file's own view (its text, notes and stamps — v
+// itself unless stacked). Only while that diff is still on THIS view's file:
+// a stack's cursor can leave it under the view (a status refresh dropped the
+// file), and the cursor's file is what every note gate of the diff reads.
 func (l *mdDiffLayer) noteSource(m Model) (v, d *diffView, ok bool) {
 	v = m.diffLayer()
-	d, _, ok = m.mdDiffSource()
-	return v, d, ok && v != nil && d != nil
+	d, path, ok := m.mdDiffSource()
+	return v, d, ok && v != nil && d != nil && path == l.title
 }
 
 // noteSig changes whenever the notes drawn here would: the layout is rebuilt
@@ -362,8 +364,8 @@ func (l *mdDiffLayer) noteSig(m Model) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%v", v.hideAgent)
-	one := func(r domain.ResolvedNote) {
-		fmt.Fprintf(&b, "|%s %d %v %v %v %v", r.Note.ID, r.Note.Updated.UnixNano(), r.Status, r.Range, r.Resolution != nil, r.Sync)
+	one := func(r domain.ResolvedNote) { // all a box draws: the note whole, and how it resolved
+		fmt.Fprintf(&b, "|%v %v %v %v %v %q %q", r.Note, r.Status, r.Range, r.Resolution != nil, r.Sync, r.SendErr, r.Group)
 	}
 	for _, r := range d.notes {
 		one(r)
@@ -405,7 +407,7 @@ func (l *mdDiffLayer) placeNotes(m Model, paneW int) map[[2]int][]noteLine {
 		switch {
 		case isFileLevelNote(r): // a forge comment on the whole file: the first row
 			no = mdRowAt(l.rows[side], 1)
-		case r.Range[1] > 0:
+		case r.Range[1] > 0 && r.Range[1] <= l.lineCount(side): // a line the text has
 			no = mdRowHolding(l.rows[side], r.Range[1])
 		}
 		if no == 0 {
@@ -452,7 +454,7 @@ func (l *mdDiffLayer) markNotedFolds(boxes map[[2]int][]noteLine) {
 func (l *mdDiffLayer) targets(m Model) []noteTarget {
 	v, _, ok := l.noteSource(m)
 	if !ok || !l.cursorable(l.row) {
-		return nil
+		return nil // also: the stack's cursor left this file — nothing is in reach
 	}
 	var out []noteTarget
 	for _, th := range l.threads {
@@ -470,9 +472,13 @@ func (l *mdDiffLayer) targets(m Model) []noteTarget {
 
 // noteKey handles the note keys: the diff's own, on the cursor's block.
 func (l *mdDiffLayer) noteKey(m Model, msg tea.KeyMsg, w, body int) (Model, tea.Cmd, bool) {
+	review := false // E found a review's remark: its own refusal
 	open := func(mode noteFormMode, ts []noteTarget, all int) (Model, tea.Cmd, bool) {
 		if len(ts) == 0 && all > 0 {
 			m.statusMsg = i18n.T("forge comments are read-only")
+			if mode == noteEdit && review {
+				m.statusMsg = m.reviewReadOnlyNotice()
+			}
 			return m, nil, true
 		}
 		nm, cmd := m.withNoteTargetIn(ts, func(m Model, t noteTarget) (tea.Model, tea.Cmd) {
@@ -486,6 +492,7 @@ func (l *mdDiffLayer) noteKey(m Model, msg tea.KeyMsg, w, body int) (Model, tea.
 		return nm, cmd, true
 	case "E":
 		all := l.targets(m)
+		review = len(all) > 0 && model.IsReviewNoteID(all[0].note.ID)
 		return open(noteEdit, editableNoteTargets(all), len(all))
 	case "R":
 		all := l.targets(m)
@@ -530,22 +537,34 @@ func (l *mdDiffLayer) addNote(m Model) (Model, tea.Cmd) {
 		m.statusMsg = m.reviewReadOnlyNotice()
 		return m, nil
 	}
-	addr, has := m.diffNoteAddress()
 	side, _, _, at := l.cursorLines()
-	if !ok || !has || !at {
+	if !ok || d.noteAddr.Path == "" || !at {
 		m.statusMsg = i18n.T("▸ this diff takes no notes")
 		return m, nil
 	}
-	set := m.previewNoteSet()
+	addr, set := d.noteAddr, d.previewSet
+	// hash is the fingerprint of the line AS SHOWN (the diff's rule): a file
+	// that changes before the save must not re-pin the note to other text.
+	hash := func(old bool, no int) string {
+		for _, r := range d.full {
+			if old && r.LeftNo == no {
+				return model.NoteContextHash([]string{r.Left})
+			}
+			if !old && r.RightNo == no {
+				return model.NoteContextHash([]string{r.Right})
+			}
+		}
+		return ""
+	}
 	var anchors []noteAnchor
 	for _, s := range [2]int{side, 1 - side} { // the cursor's side first
 		_, to := l.srcOf(l.disp[l.row], s)
 		switch {
 		case to == 0:
 		case s == 0 && set == nil:
-			anchors = append(anchors, noteAnchor{side: model.NoteSideOld, line: to})
+			anchors = append(anchors, noteAnchor{side: model.NoteSideOld, line: to, hash: hash(true, to)})
 		case s == 1:
-			anchors = append(anchors, noteAnchor{side: model.NoteSideNew, line: to})
+			anchors = append(anchors, noteAnchor{side: model.NoteSideNew, line: to, hash: hash(false, to)})
 		}
 	}
 	if len(anchors) == 0 { // an old-only row of a preview: its old side is the merge base

@@ -99,11 +99,27 @@ source line (what a compiler, a link or a colleague names).
   file step.
 
 ### Hint
-`[tab] 1/2 columns  [f] changes only  [n/p] change  [/] search  [v] select
-[c] note  [:] line  [esc] back` — `m` (marks) moves to the help only.
+`[tab] columns  [f] changes only  [n/p] change  [/] search  [v] copy
+[c] note  [:] line  [esc] back` (99 columns; under 100 in every language)
+— `m` (marks) moves to the help only.
 
 ## Calls I made
 - A paragraph note anchors its last source line, not the paragraph's range:
   a one-line anchor survives an edit elsewhere in the paragraph.
 - `up`/`down` now move a cursor instead of scrolling by one row.
 - Opening the folds for `:` / `}` does not change the remembered `f` choice.
+- The view is of ONE file: when a stack's cursor leaves it under the view (a
+  status refresh dropped the file), the text stays as it was, the notes go
+  and the note keys refuse — nothing is ever written to another file.
+- A reload under a selection waits until the selection ends.
+
+## Left for later (review, 2026-12-02)
+- A note box taller than the screen is read with the wheel only (the cursor
+  steps over boxes).
+- An empty list item and a suggestion's caption row have no source line: no
+  cursor, no `c` there.
+- `x` on a GitHub thread outside its PR sets the diff's notice, which shows
+  only after `esc`.
+- Older than this step: when a status refresh empties a stack's section,
+  `reconcileStatusStack` pops the top layer — the rendered view, not the
+  diff.

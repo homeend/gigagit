@@ -230,6 +230,9 @@ func (l *mdDiffLayer) searchKey(m Model, msg tea.KeyMsg, body int) (Model, tea.C
 			l.goToHit(l.search.cur, body)
 		case searchCancelled:
 			l.offset = l.searchOrig
+			if l.cursorable(l.searchRow) {
+				l.row, l.side = l.searchRow, l.searchSide
+			}
 		}
 		l.clamp(body)
 		l.follow()
@@ -238,7 +241,7 @@ func (l *mdDiffLayer) searchKey(m Model, msg tea.KeyMsg, body int) (Model, tea.C
 	}
 	switch searchCommandKey(&l.search, msg) {
 	case searchOpenFwd, searchOpenBack:
-		l.searchOrig = l.offset
+		l.searchOrig, l.searchRow, l.searchSide = l.offset, l.row, l.side
 		l.search.open(msg.String() == "@", l.searchPos(body))
 		return m.recallReset(), nil, true
 	case searchNext:
