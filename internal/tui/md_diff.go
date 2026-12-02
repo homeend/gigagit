@@ -44,6 +44,11 @@ type mdLine struct {
 	a, b mdRow         // pair: old and new; otherwise b is the row
 	rk   textdiff.Kind // pair: how the two sides differ
 	fold int
+	// na / nb are the rows' numbers in the old / new layout (0: no row on
+	// that side); ea / eb the word marks of a changed pair (one column: eb
+	// is the row's own).
+	na, nb int
+	ea, eb []emphLevel
 }
 
 type mdDiffLayer struct {
@@ -59,6 +64,17 @@ type mdDiffLayer struct {
 	disp      []mdLine
 	starts    []int // each change's first display row
 	truncated bool  // the aligner skipped the alignment (size guard)
+
+	// The in-view search (textsearch.go) over the display rows, and the
+	// scroll esc restores while a query is typed.
+	search     textSearch
+	searchOrig int
+	// The character selection (charsel.go): locked to one column (csSide:
+	// 0 old, 1 new), its rows one per display row.
+	cs     textSel
+	csRows []charRow
+	csSide int
+	csPage int
 }
 
 // isMarkdownPath reports whether path names a markdown file.
@@ -195,6 +211,7 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 		}
 		return rows[no-1]
 	}
+	eo, en := mdWordMarks(res.Rows, oldR, newR)
 	l.disp = l.disp[:0]
 	lineAt := make([]int, len(lines)) // line index → its display row (a change's first line: the change's first row)
 	var dels, adds []mdLine
@@ -211,17 +228,18 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 			lineAt[i] = len(l.disp)
 			l.disp = append(l.disp, mdLine{kind: mdLineFold, fold: ln.Fold})
 		case !l.pref.Single:
-			l.disp = append(l.disp, mdLine{kind: mdLinePair, a: row(oldR, r.LeftNo), b: row(newR, r.RightNo), rk: r.Kind})
+			l.disp = append(l.disp, mdLine{kind: mdLinePair, a: row(oldR, r.LeftNo), b: row(newR, r.RightNo), rk: r.Kind,
+				na: r.LeftNo, nb: r.RightNo, ea: eo[r.LeftNo], eb: en[r.RightNo]})
 		case r.Kind == textdiff.Same:
 			flush()
 			lineAt[i] = len(l.disp)
-			l.disp = append(l.disp, mdLine{kind: mdLineSame, b: row(newR, r.RightNo)})
+			l.disp = append(l.disp, mdLine{kind: mdLineSame, b: row(newR, r.RightNo), na: r.LeftNo, nb: r.RightNo})
 		default: // a changed run: every old row first, then every new one
 			if r.LeftNo > 0 {
-				dels = append(dels, mdLine{kind: mdLineDel, b: row(oldR, r.LeftNo)})
+				dels = append(dels, mdLine{kind: mdLineDel, b: row(oldR, r.LeftNo), na: r.LeftNo, eb: eo[r.LeftNo]})
 			}
 			if r.RightNo > 0 {
-				adds = append(adds, mdLine{kind: mdLineAdd, b: row(newR, r.RightNo)})
+				adds = append(adds, mdLine{kind: mdLineAdd, b: row(newR, r.RightNo), nb: r.RightNo, eb: en[r.RightNo]})
 			}
 		}
 	}
@@ -235,6 +253,14 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 	l.cur = max(min(l.cur, len(l.starts)-1), 0)
 	if !first {
 		l.land(body)
+	}
+	// The rows moved: a selection over them is gone, a kept query is found
+	// again from the top row.
+	l.cs.leave()
+	l.csRows = nil
+	if l.search.query != "" {
+		l.clamp(body)
+		l.search.refindFrom(l.searchLines(), searchPos{row: l.offset, col: -1})
 	}
 }
 
@@ -280,11 +306,15 @@ func (l *mdDiffLayer) follow() {
 	l.cur = max(len(l.starts)-1, 0)
 }
 
-// scroll moves the view by delta rows (keys and the mouse wheel).
+// scroll moves the view by delta rows (keys and the mouse wheel). While the
+// selection is on the view follows its cursor: the wheel does nothing.
 func (l *mdDiffLayer) scroll(m Model, delta int) {
 	w, h := m.overlayDims()
 	body := max(h-2, 1)
 	l.layout(m, w, body)
+	if l.cs.on {
+		return
+	}
 	l.offset += delta
 	l.clamp(body)
 	l.follow()
@@ -315,10 +345,17 @@ func (l *mdDiffLayer) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 	w, h := m.overlayDims()
 	body := max(h-2, 1)
 	l.layout(m, w, body)
+	if msg.Type == tea.KeyCtrlC {
+		return m, tea.Quit
+	}
+	if nm, cmd, done := l.charKey(m, msg, body); done {
+		return nm, cmd
+	}
+	if nm, cmd, done := l.searchKey(m, msg, body); done {
+		return nm, cmd
+	}
 	save := false
 	switch msg.String() {
-	case "ctrl+c":
-		return m, tea.Quit
 	case "esc", "M":
 		return m.popLayer(), nil
 	case "?":
@@ -357,11 +394,11 @@ func (l *mdDiffLayer) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 
 // mdDiffHint is the view's key line.
 func mdDiffHint() string {
-	return i18n.T("[tab] one column / two columns  [m] marks  [f] changes only  [n/p] change  [esc] back")
+	return i18n.T("[tab] 1/2 columns  [m] marks  [f] changes only  [n/p] change  [/] search  [v] select  [esc] back")
 }
 
-// paint styles one display row at width w.
-func (l *mdDiffLayer) paint(ln mdLine, w int) string {
+// paint styles display row i at width w.
+func (l *mdDiffLayer) paint(i int, ln mdLine, w int) string {
 	s := st()
 	plain := lipgloss.NewStyle()
 	lead := strings.Repeat(" ", l.margin)
@@ -379,8 +416,10 @@ func (l *mdDiffLayer) paint(ln mdLine, w int) string {
 			}
 		}
 		used := l.margin + 2*l.colW + 3
-		return lead + colouredLine("", ln.a.text, ln.a.cls, nil, ls, nil, l.colW) +
-			s.diffFold.Render(" │ ") + colouredLine("", ln.b.text, ln.b.cls, nil, rs, nil, l.colW) +
+		at, ae := l.emph(i, ln, 0)
+		bt, be := l.emph(i, ln, 1)
+		return lead + colouredLine("", at, ln.a.cls, ae, ls, nil, l.colW) +
+			s.diffFold.Render(" │ ") + colouredLine("", bt, ln.b.cls, be, rs, nil, l.colW) +
 			strings.Repeat(" ", max(w-used, 0))
 	}
 	sign, style := "  ", plain
@@ -391,7 +430,8 @@ func (l *mdDiffLayer) paint(ln mdLine, w int) string {
 		sign, style = "+ ", s.diffAddCell
 	}
 	used := l.margin + l.colW + 2
-	return lead + colouredLine(sign, ln.b.text, ln.b.cls, nil, style, nil, l.colW+2) + strings.Repeat(" ", max(w-used, 0))
+	text, emph := l.emph(i, ln, l.csSide)
+	return lead + colouredLine(sign, text, ln.b.cls, emph, style, nil, l.colW+2) + strings.Repeat(" ", max(w-used, 0))
 }
 
 func (l *mdDiffLayer) render(m Model, below string) string {
@@ -409,6 +449,14 @@ func (l *mdDiffLayer) render(m Model, below string) string {
 	if n := len(l.disp); n > 0 {
 		right += "  " + i18n.T("rows %d–%d/%d", l.offset+1, min(l.offset+body, n), n)
 	}
+	if bd := l.search.badge(); bd != "" {
+		right = bd + "  " + right
+	}
+	if m.statusMsg != "" && !m.running && m.statusMsg != m.stickyMsg {
+		// The view covers the status bar: a copy's message and the
+		// selection's notices sit on the header until the next key.
+		right = m.statusMsg + "  " + right
+	}
 	note := ""
 	if l.truncated {
 		note = i18n.T("  (alignment skipped: large file)")
@@ -424,11 +472,18 @@ func (l *mdDiffLayer) render(m Model, below string) string {
 	out = append(out, padRight(header, w))
 	for i := 0; i < body; i++ {
 		if j := l.offset + i; j < len(l.disp) {
-			out = append(out, l.paint(l.disp[j], w))
+			out = append(out, l.paint(j, l.disp[j], w))
 		} else {
 			out = append(out, strings.Repeat(" ", w))
 		}
 	}
-	out = append(out, st().diffFold.Render(padRight(truncate(mdDiffHint(), w), w)))
+	hint := mdDiffHint()
+	if l.cs.on {
+		hint = charSelHint(l.cs, l.csRows)
+		if !l.pref.Single {
+			hint += "  " + i18n.T("[tab] other column")
+		}
+	}
+	out = append(out, st().diffFold.Render(padRight(truncate(hint, w), w)))
 	return strings.Join(out, "\n")
 }

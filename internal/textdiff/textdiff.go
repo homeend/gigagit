@@ -442,6 +442,13 @@ func tokenize(s string) []token {
 	return toks
 }
 
+// WordSpans is the intraline difference of two lines on their own: the rune
+// ranges that differ on each side (what Options.Enhanced fills on a Changed
+// row), for a caller that aligned its rows itself.
+func WordSpans(left, right string) (leftSpans, rightSpans []Span) {
+	return wordSpans(left, right)
+}
+
 // wordSpans word-diffs left vs right and returns the differing rune ranges on
 // each side, adjacent differing tokens merged into one span.
 func wordSpans(left, right string) (leftSpans, rightSpans []Span) {

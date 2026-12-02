@@ -27,8 +27,19 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   a paragraph is a space, and only two trailing spaces or a trailing
   backslash break the line. Forge text (`Parse`) is read as before.
 
-Not in this step: a cursor, search, copy and review notes in the rendered
-view, word-level marks, gg web, HTML files and diagrams.
+- **Search, copy and word marks in the rendered view.** `/` and `@` find
+  text in the rendered rows, `]` / `[` step the hits, the header shows the
+  query and `i/N` (rows hidden by `f` are not searched). `v` selects
+  rendered text to copy — the same selection mode as every other view: a
+  wrapped paragraph copies as one line, a list's hang indent is left out;
+  it stays in one column (the new one; `tab` switches while selecting).
+  Inside a changed row the words that differ are emphasised — always in one
+  column, with `m` in two; text that only changed its look (bold → plain)
+  marks the runes that look different. `esc` backs out one thing at a time:
+  a typed search, the selection, a kept query, the view.
+
+Not in this step: review notes and go-to-line in the rendered view, gg web,
+HTML files and diagrams.
 
 ## Branch `*` after a switch
 

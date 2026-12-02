@@ -37,4 +37,4 @@ rendered: spec.md  index → working tree                                       
 
 
 
-[tab] one column / two columns  [m] marks  [f] changes only  [n/p] change  [esc] back
+[tab] 1/2 columns  [m] marks  [f] changes only  [n/p] change  [/] search  [v] select  [esc] back
