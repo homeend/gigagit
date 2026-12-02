@@ -51,6 +51,10 @@ type Options struct {
 	// Anchor is asked about every link destination that is not http(s) and
 	// not a dropped scheme; a destination it accepts becomes an InAnchor.
 	Anchor func(dest string) bool
+	// SoftBreaks reads the text as a FILE, not a forge comment: a newline
+	// inside a paragraph is a space, and only a hard break — two or more
+	// trailing spaces, or a trailing backslash — is an InBreak.
+	SoftBreaks bool
 }
 
 // Task states of a list item.
