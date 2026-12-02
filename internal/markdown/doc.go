@@ -55,6 +55,9 @@ type Options struct {
 	// inside a paragraph is a space, and only a hard break — two or more
 	// trailing spaces, or a trailing backslash — is an InBreak.
 	SoftBreaks bool
+	// Lines stamps every block with the source lines it was read from
+	// (Block.Line / End) — the link a reader of a FILE needs to name a line.
+	Lines bool
 }
 
 // Task states of a list item.
@@ -91,6 +94,11 @@ type Block struct {
 	Head    [][]Inline   `json:"head,omitempty"`    // table
 	Rows    [][][]Inline `json:"rows,omitempty"`    // table
 	Align   []string     `json:"align,omitempty"`   // table: "" | left | center | right
+	// Line / End are the block's source lines, 1-based and inclusive, in the
+	// text given to ParseWith — set only with Options.Lines. A container's
+	// range holds its children's.
+	Line int `json:"l,omitempty"`
+	End  int `json:"e,omitempty"`
 }
 
 // Item is one list item.

@@ -31,6 +31,7 @@ func FuzzParse(f *testing.F) {
 			t.Fatalf("marshal: %v", err)
 		}
 		Summary(src)
+		checkLines(t, ParseWith(src, withLines).Blocks, 1, len(strings.Split(normalise(src), "\n")))
 		if strings.ContainsAny(src, "[`~|") || strings.Contains(src, "<!--") || !utf8Valid(src) {
 			return
 		}

@@ -17,7 +17,7 @@ func ParseWith(src string, o Options) Doc {
 	if len(src) > MaxInput {
 		return Doc{Blocks: plainParagraphs(src)}
 	}
-	return Doc{Blocks: parseBlocks(strings.Split(src, "\n"), 0, o)}
+	return Doc{Blocks: parseBlocks(strings.Split(src, "\n"), 1, 0, o)}
 }
 
 // normalise folds line endings to \n, drops NULs and expands each line's
@@ -69,15 +69,25 @@ func indentOf(ln string) int {
 
 // parseBlocks parses one container's lines. depth counts the containers
 // (quotes and list items) above it; at MaxDepth no further container opens
-// and their markers stay literal text.
-func parseBlocks(lines []string, depth int, o Options) []Block {
+// and their markers stay literal text. base is the source line number of
+// lines[0]: every container hands its children CONSECUTIVE lines, so one
+// offset names each block's lines (Options.Lines).
+func parseBlocks(lines []string, base, depth int, o Options) []Block {
 	var out []Block
 	var para []string
+	paraAt := 0 // the index of para[0] in lines
+	// add appends b, read from lines[from..to].
+	add := func(b Block, from, to int) {
+		if o.Lines {
+			b.Line, b.End = base+from, base+max(to, from)
+		}
+		out = append(out, b)
+	}
 	flush := func() {
 		if len(para) > 0 {
 			// A paragraph of nothing but HTML comments shows nothing.
 			if in := parseInline(strings.TrimRight(strings.Join(para, "\n"), " "), o); len(in) > 0 {
-				out = append(out, Block{Kind: KindPara, Inline: in})
+				add(Block{Kind: KindPara, Inline: in}, paraAt, paraAt+len(para)-1)
 			}
 			para = nil
 		}
@@ -92,7 +102,7 @@ func parseBlocks(lines []string, depth int, o Options) []Block {
 		if next, after, ok := htmlComment(lines, i); ok {
 			flush()
 			if after != "" {
-				para = append(para, after)
+				para, paraAt = append(para, after), next-1
 				flush()
 			}
 			i = next
@@ -101,19 +111,20 @@ func parseBlocks(lines []string, depth int, o Options) []Block {
 		if f, ok := fenceOpen(ln); ok {
 			flush()
 			var b Block
+			at := i
 			b, i = parseFence(lines, i, f)
-			out = append(out, b)
+			add(b, at, i-1)
 			continue
 		}
 		if level, text, ok := atxHeading(ln); ok {
 			flush()
-			out = append(out, Block{Kind: KindHeading, Level: level, Inline: parseInline(text, o)})
+			add(Block{Kind: KindHeading, Level: level, Inline: parseInline(text, o)}, i, i)
 			i++
 			continue
 		}
 		if isRule(ln) {
 			flush()
-			out = append(out, Block{Kind: KindRule})
+			add(Block{Kind: KindRule}, i, i)
 			i++
 			continue
 		}
@@ -121,25 +132,30 @@ func parseBlocks(lines []string, depth int, o Options) []Block {
 			if isQuote(ln) {
 				flush()
 				var inner []string
+				at := i
 				inner, i = gatherQuote(lines, i)
-				out = append(out, Block{Kind: KindQuote, Blocks: parseBlocks(inner, depth+1, o)})
+				add(Block{Kind: KindQuote, Blocks: parseBlocks(inner, base+at, depth+1, o)}, at, i-1)
 				continue
 			}
 			if m, ok := listMarker(ln); ok && (len(para) == 0 || m.interrupts()) {
 				flush()
 				var b Block
-				b, i = parseList(lines, i, m, depth, o)
-				out = append(out, b)
+				at, last := i, 0
+				b, i, last = parseList(lines, i, m, base, depth, o)
+				add(b, at, last)
 				continue
 			}
 		}
 		if i+1 < len(lines) && strings.Contains(ln, "|") {
 			if b, next, ok := parseTable(lines, i, o); ok {
 				flush()
-				out = append(out, b)
+				add(b, i, next-1)
 				i = next
 				continue
 			}
+		}
+		if len(para) == 0 {
+			paraAt = i
 		}
 		para = append(para, trimLine(ln, o))
 		i++
@@ -442,21 +458,24 @@ func listMarker(ln string) (marker, bool) {
 	return m, true
 }
 
-// parseList consumes the list whose first marker is at lines[i].
-func parseList(lines []string, i int, first marker, depth int, o Options) (Block, int) {
-	b := Block{Kind: KindList, Ordered: first.ordered}
+// parseList consumes the list whose first marker is at lines[i]; last is the
+// index of the list's last line (blank lines after it are not the list's).
+func parseList(lines []string, i int, first marker, base, depth int, o Options) (b Block, next, last int) {
+	b = Block{Kind: KindList, Ordered: first.ordered}
 	if first.ordered {
 		b.Start = first.num
 	}
 	m := first
 	for {
 		var item []string
+		at := i
 		item, i = gatherItem(lines, i, m, o)
+		last = at + max(len(item)-1, 0)
 		it := Item{}
 		if len(item) > 0 {
 			it.Task, item[0] = taskMarker(item[0])
 		}
-		it.Blocks = parseBlocks(item, depth+1, o)
+		it.Blocks = parseBlocks(item, base+at, depth+1, o)
 		if it.Blocks == nil {
 			it.Blocks = []Block{}
 		}
@@ -468,13 +487,13 @@ func parseList(lines []string, i int, first marker, depth int, o Options) (Block
 			j++
 		}
 		if j >= len(lines) {
-			return b, i
+			return b, i, last
 		}
-		next, ok := listMarker(lines[j])
-		if !ok || !first.sibling(next) || isRule(lines[j]) {
-			return b, i
+		nm, ok := listMarker(lines[j])
+		if !ok || !first.sibling(nm) || isRule(lines[j]) {
+			return b, i, last
 		}
-		m, i = next, j
+		m, i = nm, j
 	}
 }
 
