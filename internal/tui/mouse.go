@@ -230,7 +230,7 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		// Middle-click = esc, on the same safe set: closing a reader or a
 		// list popup loses nothing. Text-entry popups and the editors stay
 		// inert — an accidental wheel-press must never discard typed input.
-		if msg.Button == tea.MouseButtonMiddle && (clickEnterLayer(l) || rightClickMenuLayer(l)) {
+		if _, md := l.(*mdDiffLayer); msg.Button == tea.MouseButtonMiddle && (clickEnterLayer(l) || rightClickMenuLayer(l) || md) {
 			nm, cmd := l.update(m, synthKey("esc"))
 			return nm, cmd
 		}

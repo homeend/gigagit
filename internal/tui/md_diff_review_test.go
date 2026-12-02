@@ -1,0 +1,101 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+)
+
+// Review finding: after a scroll past the last change, p is the change just
+// above — never the one before it.
+func TestMdDiffPrevAfterScrollingPastTheLast(t *testing.T) {
+	t.Parallel()
+	old := "First old.\n\n" + paras(30) + "Second old.\n\n" + paras(30) + "Third old.\n\n" + paras(60)
+	new := "First new.\n\n" + paras(30) + "Second new.\n\n" + paras(30) + "Third new.\n\n" + paras(60)
+	m, l := mdLayerFor(t, old, new, 100, 20)
+	m = mdKey(m, l, "end", "p")
+	s := strings.Join(mdScreen(m, l), "\n")
+	if !strings.Contains(s, "change 3/3") || !strings.Contains(s, "Third new.") {
+		t.Fatalf("end, p:\n%s", s)
+	}
+	m = mdKey(m, l, "home", "end", "n")
+	if s := strings.Join(mdScreen(m, l), "\n"); !strings.Contains(s, "change 3/3") {
+		t.Fatalf("end, n:\n%s", s)
+	}
+}
+
+// Review finding: on a very short terminal n still steps.
+func TestMdDiffNextOnAShortTerminal(t *testing.T) {
+	t.Parallel()
+	old := "First old.\n\n" + paras(10) + "Second old.\n"
+	new := "First new.\n\n" + paras(10) + "Second new.\n"
+	m, l := mdLayerFor(t, old, new, 100, 4)
+	m = mdKey(m, l, "n")
+	if s := strings.Join(mdScreen(m, l), "\n"); !strings.Contains(s, "change 2/2") || !strings.Contains(s, "Second new.") {
+		t.Fatalf("n at height 4:\n%s", s)
+	}
+}
+
+// Review finding: a rendered alignment the size guard skipped says so.
+func TestMdDiffSaysWhenAlignmentWasSkipped(t *testing.T) {
+	t.Parallel()
+	var o, n strings.Builder
+	for i := 0; i < 2600; i++ {
+		fmt.Fprintf(&o, "Old paragraph %d.\n\n", i)
+		fmt.Fprintf(&n, "New paragraph %d.\n\n", i)
+	}
+	m, l := mdLayerFor(t, o.String(), n.String(), 100, 20)
+	if !l.truncated {
+		t.Skip("the aligner aligned it: the guard did not fire at this size")
+	}
+	if head := mdScreen(m, l)[0]; !strings.Contains(head, "alignment skipped") {
+		t.Fatalf("header: %q", head)
+	}
+}
+
+// Review finding: text that only changes how it LOOKS (bold → plain) is a
+// change in the rendered view.
+func TestMdDiffEmphasisChangeIsAChange(t *testing.T) {
+	t.Parallel()
+	_, l := mdLayerFor(t, "Some **bold** text.\n", "Some bold text.\n", 100, 20)
+	if len(l.starts) != 1 {
+		t.Fatalf("changes = %d, want 1", len(l.starts))
+	}
+}
+
+// Review finding: a comparison is refused as what it is, not as "not markdown".
+func TestMdDiffRefusesAComparisonByName(t *testing.T) {
+	t.Parallel()
+	m := mdModelFor("a.md ↔ b.md", "old\n", "new\n", 100, 30)
+	m.diffLayer().compare = true
+	_, why := m.openMdDiff()
+	if why == "" || strings.Contains(why, "markdown files only") {
+		t.Fatalf("why = %q", why)
+	}
+}
+
+// Review finding: the view goes with the diff under it.
+func TestMdDiffClosesWithItsDiff(t *testing.T) {
+	t.Parallel()
+	m, _ := mdLayerFor(t, "old\n", "new\n", 100, 30)
+	if got := m.closeWindows(); got.topLayer() != nil {
+		t.Fatalf("closeWindows left %T", got.topLayer())
+	}
+	nm, _ := m.Update(tea.WindowSizeMsg{Width: 50, Height: 30})
+	if top := nm.(Model).topLayer(); top != nil {
+		t.Fatalf("a narrow resize left %T", top)
+	}
+}
+
+// Review finding: a path that does not fit keeps its file name.
+func TestMdDiffHeaderKeepsTheFileName(t *testing.T) {
+	t.Parallel()
+	m := mdModelFor("docs/superpowers/specs/a/very/long/directory/chain/of/names/design.md", "old\n", "new\n", 70, 20)
+	m, _ = m.openMdDiff()
+	l := m.topLayer().(*mdDiffLayer)
+	if head := mdScreen(m, l)[0]; !strings.Contains(head, "design.md") {
+		t.Fatalf("header: %q", head)
+	}
+}

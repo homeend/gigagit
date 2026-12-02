@@ -127,9 +127,11 @@ func (p *inliner) run() []Inline {
 // softBreak joins two source lines of one paragraph with a single space
 // (Options.SoftBreaks).
 func (p *inliner) softBreak() {
-	t := strings.TrimRight(p.text.String(), " ")
-	p.text.Reset()
-	p.text.WriteString(t)
+	if strings.HasSuffix(p.text.String(), " ") { // rare: the copy is paid only then
+		t := strings.TrimRight(p.text.String(), " ")
+		p.text.Reset()
+		p.text.WriteString(t)
+	}
 	p.text.WriteByte(' ')
 }
 

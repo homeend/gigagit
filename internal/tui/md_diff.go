@@ -53,11 +53,12 @@ type mdDiffLayer struct {
 	offset         int // top visible display row
 	cur            int // the focused change (index into starts)
 
-	key    string // what the layout below was built for
-	colW   int
-	margin int
-	disp   []mdLine
-	starts []int // each change's first display row
+	key       string // what the layout below was built for
+	colW      int
+	margin    int
+	disp      []mdLine
+	starts    []int // each change's first display row
+	truncated bool  // the aligner skipped the alignment (size guard)
 }
 
 // isMarkdownPath reports whether path names a markdown file.
@@ -77,7 +78,7 @@ func (m Model) mdDiffSource() (d *diffView, path string, ok bool) {
 		return nil, "", false
 	}
 	if v.stk == nil {
-		return v, v.title, !v.compare
+		return v, v.title, true
 	}
 	i := v.curFile()
 	if i < 0 || i >= len(v.stk.files) || v.stk.files[i].summary {
@@ -89,8 +90,9 @@ func (m Model) mdDiffSource() (d *diffView, path string, ok bool) {
 // mdDiffOffered reports whether the diff being read is a markdown file's —
 // what the . menu asks before it lists the row.
 func (m Model) mdDiffOffered() bool {
+	v := m.diffLayer()
 	_, path, ok := m.mdDiffSource()
-	return ok && isMarkdownPath(path)
+	return ok && isMarkdownPath(path) && !(v.stk == nil && v.compare)
 }
 
 // mdDiffRow is M in the . menu (the diff footer has no room for it): the
@@ -109,11 +111,23 @@ func (m Model) mdDiffRow() (actionRow, bool) {
 // openMdDiff pushes the rendered view over the diff being read, or returns
 // why it cannot (a translated notice).
 func (m Model) openMdDiff() (Model, string) {
+	v := m.diffLayer()
+	if v == nil {
+		return m, i18n.T("rendered view: not available for this diff")
+	}
+	if v.stk == nil && v.compare {
+		return m, i18n.T("rendered view: not available for this diff")
+	}
 	d, path, ok := m.mdDiffSource()
 	switch {
 	case !ok || !isMarkdownPath(path):
 		return m, i18n.T("rendered view: markdown files only")
-	case d == nil || d.loading:
+	case d == nil:
+		if f := v.stk.files[v.curFile()]; f.conflict || f.load == stackLoaded {
+			return m, i18n.T("rendered view: not available for this diff")
+		}
+		return m, i18n.T("rendered view: the diff is still loading")
+	case d.loading:
 		return m, i18n.T("rendered view: the diff is still loading")
 	case d.binary || d.err != nil:
 		return m, i18n.T("rendered view: not a text file")
@@ -129,7 +143,7 @@ func (m Model) openMdDiff() (Model, string) {
 			n = append(n, strings.TrimSuffix(r.Right, "\r"))
 		}
 	}
-	l := &mdDiffLayer{title: path, context: m.diffLayer().context, old: strings.Join(o, "\n"), new: strings.Join(n, "\n")}
+	l := &mdDiffLayer{title: path, context: v.context, old: strings.Join(o, "\n"), new: strings.Join(n, "\n")}
 	if len(l.old) > markdown.MaxInput || len(l.new) > markdown.MaxInput {
 		return m, i18n.T("rendered view: the file is too large")
 	}
@@ -170,6 +184,7 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 		newR = nil
 	}
 	res := textdiff.Compare(mdRowsText(oldR), mdRowsText(newR), textdiff.Options{})
+	l.truncated = res.Truncated
 	lines, blocks := textdiff.Expand(res.Rows), res.Blocks
 	if l.pref.Partial {
 		lines, blocks = textdiff.Collapse(res.Rows, res.Blocks, mdDiffContext)
@@ -223,7 +238,9 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 	}
 }
 
-// mdRowsText is the rows' text, one per line — what the aligner compares.
+// mdRowsText is what the aligner compares, one row per line: the row's text
+// and how each rune is drawn — so text that only changes its look (bold to
+// plain) is a change, and markup that renders the same is not.
 func mdRowsText(rows []mdRow) []byte {
 	var b strings.Builder
 	for i, r := range rows {
@@ -231,6 +248,10 @@ func mdRowsText(rows []mdRow) []byte {
 			b.WriteByte('\n')
 		}
 		b.WriteString(r.text)
+		b.WriteByte(0x1f)
+		for _, c := range r.cls {
+			b.WriteByte('a' + byte(c)%26)
+		}
 	}
 	return []byte(b.String())
 }
@@ -242,7 +263,7 @@ func (l *mdDiffLayer) clamp(body int) {
 // land scrolls the focused change a few rows under the header.
 func (l *mdDiffLayer) land(body int) {
 	if l.cur >= 0 && l.cur < len(l.starts) {
-		l.offset = l.starts[l.cur] - mdDiffContext
+		l.offset = l.starts[l.cur] - min(mdDiffContext, max(body-1, 0))
 	}
 	l.clamp(body)
 }
@@ -269,18 +290,22 @@ func (l *mdDiffLayer) scroll(m Model, delta int) {
 	l.follow()
 }
 
-// step moves the focus to the next (dir > 0) or previous change. A focused
-// change that is not on screen is landed on first.
+// step moves the focus to the next (dir > 0) or previous change. The focused
+// change is the first one at or under the top row (follow), or the last one
+// when the view is past them all — so a focused change that lies off screen
+// in the direction asked for is itself the answer.
 func (l *mdDiffLayer) step(dir, body int) {
 	if len(l.starts) == 0 {
 		return
 	}
 	s := l.starts[l.cur]
-	onScreen := s >= l.offset && s < l.offset+body
+	above, under := s < l.offset, s >= l.offset+body
 	switch {
-	case dir > 0 && onScreen && l.cur < len(l.starts)-1:
+	case dir > 0 && above: // past the last change: nothing further down
+		return
+	case dir > 0 && !under && l.cur < len(l.starts)-1:
 		l.cur++
-	case dir < 0 && l.cur > 0:
+	case dir < 0 && !above && l.cur > 0:
 		l.cur--
 	}
 	l.land(body)
@@ -384,8 +409,15 @@ func (l *mdDiffLayer) render(m Model, below string) string {
 	if n := len(l.disp); n > 0 {
 		right += "  " + i18n.T("rows %d–%d/%d", l.offset+1, min(l.offset+body, n), n)
 	}
-	head := i18n.T("rendered: %s", l.title) + "  " + l.context
+	note := ""
+	if l.truncated {
+		note = i18n.T("  (alignment skipped: large file)")
+	}
 	avail := max(w-lipgloss.Width(right)-2, 1)
+	tail := "  " + l.context + note
+	// A path that does not fit is cut in the middle: the file name stays.
+	title := elidePath(l.title, max(avail-lipgloss.Width(i18n.T("rendered: %s", ""))-lipgloss.Width(tail), 12))
+	head := i18n.T("rendered: %s", title) + tail
 	header := truncate(padRight(truncate(head, avail), avail)+"  "+right, w)
 
 	out := make([]string, 0, h)

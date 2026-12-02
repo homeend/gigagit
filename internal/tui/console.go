@@ -223,7 +223,7 @@ func (m Model) captureReturn() (Model, *consoleReturn) {
 	}
 	cp := &consoleParked{stashView: m.stashView, filesView: m.filesView, filesPreview: m.filesPreview}
 	switch m.topLayer().(type) {
-	case *diffView, *historyView, *blameView, *fileViewer:
+	case *diffView, *historyView, *blameView, *fileViewer, *mdDiffLayer:
 		cp.layers = m.layers.entries
 		m.layers.entries = nil
 		r.full = true
@@ -251,7 +251,7 @@ func (m Model) displaceUnderConsole() Model {
 	}
 	if m.layers != nil && len(m.layers.entries) > 0 {
 		switch m.topLayer().(type) {
-		case *diffView, *historyView, *blameView, *fileViewer:
+		case *diffView, *historyView, *blameView, *fileViewer, *mdDiffLayer:
 			if r := m.console.ret; r != nil && !r.full {
 				r.full = true
 				m.console.maximized = true
