@@ -57,10 +57,13 @@ passage, and see WHAT changed inside a changed row.
   row). A fold line and an absent cell are stepped over. A resize while
   selecting leaves the mode (the rows moved under it). The view scrolls
   with the cursor.
-- **Word marks**: `textdiff.WordSpans` (exported) on the two rows' text;
-  equal text → the runes whose class differs. Computed at layout for
-  changed pairs only.
-- The mouse wheel does nothing while selecting.
+- **Word marks**: each changed STRETCH is compared as one text — its old
+  rows joined against its new rows (`textdiff.WordSpans`, exported) — so a
+  word the wrap moved to another row is no change; equal text → the runes
+  whose class differs. A stretch with one side only, or a rewrite past
+  textdiff's edit-distance guard, has none.
+- The mouse wheel does nothing while selecting or typing a query; a
+  middle-click (esc) is ignored then.
 - Hint: `[tab] 1/2 columns  [m] marks  [f] changes only  [n/p] change
   [/] search  [v] select  [esc] back` (fits 100 columns); while selecting,
   the shared selection hint (plus `[tab] other column` in two columns).

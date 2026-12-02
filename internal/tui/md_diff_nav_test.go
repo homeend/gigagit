@@ -379,7 +379,9 @@ func TestMdDiffSearchTypingKeepsItsOrigin(t *testing.T) {
 	if l.offset != 0 {
 		t.Fatal("the wheel scrolled while a query is typed")
 	}
-	m = mdKey(m, l, "esc", "end")
+	long := strings.Repeat(strings.Repeat("word ", 30)+"\n\n", 40)
+	m, l = mdLayerFor(t, long, long+"\nAdded.\n", 120, 20)
+	m = mdKey(m, l, "home", "down", "down")
 	m = mdTypeKeys(m, l, "/zzz")
 	m.width = 60
 	m = mdKey(m, l)
