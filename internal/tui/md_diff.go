@@ -321,6 +321,7 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 	l.dgWaiting, l.dgNotes, l.dgCut = false, [2][]diagram.Drawn{}, false
 	oldR := mdRows(l.drawn(mddiff.Parse(l.kind, l.old), colW, 0), colW)
 	newR := mdRows(l.drawn(mddiff.Parse(l.kind, l.new), colW, 1), colW)
+	l.dgCut = mdArtCut(oldR) || mdArtCut(newR)
 	if strings.TrimSpace(l.old) == "" { // an added file has no old rows, not one blank one
 		oldR = nil
 	}

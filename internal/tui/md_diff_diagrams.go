@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 
 	"github.com/homeend/gigagit/internal/diagram"
 	"github.com/homeend/gigagit/internal/engine"
@@ -81,15 +80,7 @@ func (l *mdDiffLayer) drawn(doc markdown.Doc, colW int, side int) markdown.Doc {
 	}
 	p := &diagram.Picked{Options: mdDiagramOptions(colW)}
 	out := diagram.Replace(doc, func(f diagram.Fence) (diagram.Drawn, bool) {
-		d, ok := p.Pick(f)
-		if ok && d.OK() {
-			for _, ln := range d.Lines {
-				if lipgloss.Width(ln)+mdArtIndent > colW {
-					l.dgCut = true
-				}
-			}
-		}
-		return d, ok
+		return p.Pick(f)
 	})
 	// Missing with no pass in flight means the pass could not draw it (cut
 	// short, or the cache had no room): it stays source rather than
@@ -97,6 +88,17 @@ func (l *mdDiffLayer) drawn(doc markdown.Doc, colW int, side int) markdown.Doc {
 	l.dgWaiting = l.dgWaiting || (p.Missed > 0 && l.dgBusy)
 	l.dgNotes[side] = p.Notes
 	return out
+}
+
+// mdArtCut reports whether the layout cut a drawing's row: wider than the
+// room it had — the column, less what a list or a quote around it takes.
+func mdArtCut(rows []mdRow) bool {
+	for _, r := range rows {
+		if r.art != "" && r.cut {
+			return true
+		}
+	}
+	return false
 }
 
 // mdDiagramWhy is one refusal as the reader's line.

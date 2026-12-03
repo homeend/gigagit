@@ -112,6 +112,8 @@ type mdRow struct {
 	// md_diff_diagrams.go mdArtID): such rows are compared whole, never
 	// word by word.
 	art string
+	// cut: the row was wider than its room and lost its end (mdClip).
+	cut bool
 }
 
 // mdRun is a stretch of runes of one class, the unit inline layout works in.
@@ -275,7 +277,7 @@ func mdPrefix(rows []mdRow, first, rest string, c syntax.Class) []mdRow {
 		if i > 0 { // a continuation's prefix is layout; the first row's marker is text
 			extra = len([]rune(lead.text))
 		}
-		rows[i] = mdRow{text: lead.text + rows[i].text, cls: append(lead.cls, rows[i].cls...), pre: rows[i].pre, cont: rows[i].cont, hard: rows[i].hard, lead: rows[i].lead + extra, src: rows[i].src, srcEnd: rows[i].srcEnd}
+		rows[i] = mdRow{text: lead.text + rows[i].text, cls: append(lead.cls, rows[i].cls...), pre: rows[i].pre, cont: rows[i].cont, hard: rows[i].hard, lead: rows[i].lead + extra, src: rows[i].src, srcEnd: rows[i].srcEnd, art: rows[i].art, cut: rows[i].cut}
 	}
 	return rows
 }
@@ -381,7 +383,7 @@ func mdClip(row mdRow, width int) mdRow {
 		w += cw
 		n++
 	}
-	return mdRow{text: string(r[:n]), cls: row.cls[:n], pre: row.pre, src: row.src, srcEnd: row.srcEnd}
+	return mdRow{text: string(r[:n]), cls: row.cls[:n], pre: row.pre, src: row.src, srcEnd: row.srcEnd, art: row.art, cut: true}
 }
 
 // mdTable lays a table out in aligned columns sized to their widest cell.
