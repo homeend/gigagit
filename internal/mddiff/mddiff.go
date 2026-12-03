@@ -80,6 +80,9 @@ type Unit struct {
 	// and inclusive; 0 when it has none (an empty list item).
 	Line int `json:"l,omitempty"`
 	End  int `json:"e,omitempty"`
+	// Col is the byte column the unit starts at on Line, when the line alone
+	// does not name its place (markdown.Block.Col: a minified HTML page).
+	Col int `json:"c,omitempty"`
 	// Marks are the changed rune ranges of a code line's text. A paragraph's,
 	// heading's or cell's changed text is wrapped in InMark nodes instead.
 	Marks []Span `json:"marks,omitempty"`
@@ -248,7 +251,7 @@ func (f *flattener) blocks(blocks []markdown.Block) {
 	for _, b := range blocks {
 		switch b.Kind {
 		case markdown.KindHeading:
-			f.emit(Unit{Kind: UnitHeading, Level: b.Level, Inline: b.Inline, Line: b.Line, End: b.End})
+			f.emit(Unit{Kind: UnitHeading, Level: b.Level, Inline: b.Inline, Line: b.Line, End: b.End, Col: b.Col})
 		case markdown.KindQuote:
 			f.lead = append(f.lead, Lead{Kind: LeadQuote})
 			if len(b.Blocks) == 0 {
@@ -293,7 +296,7 @@ func (f *flattener) blocks(blocks []markdown.Block) {
 				if len(b.RowLines) == len(lines) { // a source that names each line (HTML)
 					sp = b.RowLines[i]
 				}
-				f.emit(Unit{Kind: UnitCode, Lang: b.Lang, Code: &lines[i], Pos: posOf(i, len(lines)), Line: sp.Line, End: sp.End})
+				f.emit(Unit{Kind: UnitCode, Lang: b.Lang, Code: &lines[i], Pos: posOf(i, len(lines)), Line: sp.Line, End: sp.End, Col: sp.Col})
 			}
 		case markdown.KindTable:
 			named := len(b.RowLines) == len(b.Rows)+1 // a source that names each row (HTML)
@@ -307,19 +310,19 @@ func (f *flattener) blocks(blocks []markdown.Block) {
 				if named {
 					sp = b.RowLines[0]
 				}
-				f.emit(Unit{Kind: UnitRow, Head: true, Cells: cellsOf(b.Head), Align: b.Align, Pos: posOf(0, n), Line: sp.Line, End: sp.End})
+				f.emit(Unit{Kind: UnitRow, Head: true, Cells: cellsOf(b.Head), Align: b.Align, Pos: posOf(0, n), Line: sp.Line, End: sp.End, Col: sp.Col})
 			}
 			for i, r := range b.Rows { // markdown: the delimiter row sits between the header and the first row
 				sp := markdown.LineSpan{Line: within(b, b.Line+2+i), End: within(b, b.Line+2+i)}
 				if named {
 					sp = b.RowLines[i+1]
 				}
-				f.emit(Unit{Kind: UnitRow, Cells: cellsOf(r), Align: b.Align, Pos: posOf(i+head, n), Line: sp.Line, End: sp.End})
+				f.emit(Unit{Kind: UnitRow, Cells: cellsOf(r), Align: b.Align, Pos: posOf(i+head, n), Line: sp.Line, End: sp.End, Col: sp.Col})
 			}
 		case markdown.KindRule:
-			f.emit(Unit{Kind: UnitRule, Line: b.Line, End: b.End})
+			f.emit(Unit{Kind: UnitRule, Line: b.Line, End: b.End, Col: b.Col})
 		default:
-			f.emit(Unit{Kind: UnitPara, Inline: b.Inline, Line: b.Line, End: b.End})
+			f.emit(Unit{Kind: UnitPara, Inline: b.Inline, Line: b.Line, End: b.End, Col: b.Col})
 		}
 	}
 }

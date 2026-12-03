@@ -34,7 +34,7 @@ import { openGotoLine } from "./gotoline.js";
 import { Search } from "./inviewsearch.js";
 import { bindSearchBar } from "./searchbar.js";
 import { docSearchHost } from "./docsearch.js";
-import { anchorLine, lineMaps, placeNotes, planRows, renderedKind, rowForLine, sideLines, unitHTML, unitSpan } from "./mdunits.js";
+import { anchorLine, lineMaps, placeNotes, planRows, renderedKind, rowForLine, sideLines, unitCol, unitHTML, unitSpan } from "./mdunits.js";
 
 // The view on screen: the comparison (res) of one diff object (diff) of one
 // file (path), the folds the reader opened (true: all), the change the reader
@@ -495,7 +495,9 @@ function lineLabel() {
   const c = curUnit();
   const sp = c ? unitSpan(c.u, view.maps[c.side]) : null;
   if (!sp) return "";
-  return (sp.first === sp.last ? "line " + sp.first : `lines ${sp.first}–${sp.last}`) + (c.side === "old" ? " (old)" : "");
+  // one long line (a minified page): the place inside it
+  const col = sp.first === sp.last && unitCol(c.u) ? ":" + unitCol(c.u) : "";
+  return (sp.first === sp.last ? "line " + sp.first + col : `lines ${sp.first}–${sp.last}`) + (c.side === "old" ? " (old)" : "");
 }
 
 function stepCursor(dir) {
@@ -663,7 +665,7 @@ async function reload(diff, recheck = false) {
   }
   const mine = ++gen;
   const c = curUnit();
-  const keep = c ? { side: c.side, line: anchorLine(c.u, view.maps[c.side]) } : null;
+  const keep = c ? { side: c.side, line: anchorLine(c.u, view.maps[c.side]), col: unitCol(c.u) } : null;
   // view.diff stays the diff that IS rendered until the answer lands: a write
   // meanwhile is refused (fresh), never anchored through the older lines.
   view.loading = diff;
@@ -679,7 +681,7 @@ async function reload(diff, recheck = false) {
   if (mine !== gen || !view) return;
   Object.assign(view, { res, diff, maps: lineMaps(diff.rows), open: new Set(), cur: -1, at: null, gone: false, loading: null, failed: null });
   paint(false);
-  const hit = keep && keep.line ? rowForLine(view.res, view.maps, keep.side, keep.line) : null;
+  const hit = keep && keep.line ? rowForLine(view.res, view.maps, keep.side, keep.line, keep.col) : null;
   const cell = hit ? cellAt(hit.row, keep.side) : null;
   if (cell) setCursor(cell, false);
   else edgeCursor(false);

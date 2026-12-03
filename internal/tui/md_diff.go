@@ -331,6 +331,7 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 	// The cursor's rows, its source line, and where it sat on screen.
 	ca, cb, rel, wasW := 0, 0, l.row-l.offset, l.colW
 	cside, cline, _, _ := l.cursorLines()
+	ccol := l.cursorCol()
 	if l.row >= 0 && l.row < len(l.disp) {
 		ca, cb = l.disp[l.row].na, l.disp[l.row].nb
 	}
@@ -426,7 +427,7 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 	} else { // the cursor stays on its row, and where it was on screen
 		if (colW != wasW || l.gen != l.builtGen || l.dgGen != l.builtDg) && cline > 0 { // the rows were laid out anew: only the source line still names the place
 			ca, cb = 0, 0
-			if no := mdRowAt(l.rows[cside], cline); cside == 0 {
+			if no := mdRowAtCol(l.rows[cside], cline, ccol); cside == 0 {
 				ca = no
 			} else {
 				cb = no

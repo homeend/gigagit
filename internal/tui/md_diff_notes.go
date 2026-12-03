@@ -81,18 +81,40 @@ func mdRowHolding(rows []mdRow, line int) int {
 // mdRowAt is the number of the FIRST row whose lines hold line — where : lands
 // it; a line that renders nothing lands the next row after it, else the last
 // one. 0: no row has a line.
-func mdRowAt(rows []mdRow, line int) int {
+func mdRowAt(rows []mdRow, line int) int { return mdRowAtCol(rows, line, 0) }
+
+// mdRowAtCol is mdRowAt for a place inside a line: the first row at or past
+// byte column col of line (rows of a minified page share one line and are
+// told apart by their column — mdRow.col). col 0: the line's first row.
+func mdRowAtCol(rows []mdRow, line, col int) int {
 	last := 0
 	for i, r := range rows {
 		if r.src <= 0 {
 			continue
 		}
-		if r.srcEnd >= line {
+		if r.srcEnd > line || (r.srcEnd == line && r.col >= col) {
 			return i + 1
 		}
 		last = i + 1
 	}
 	return last
+}
+
+// cursorCol is the column of the cursor's row inside its source line (0:
+// the line names it).
+func (l *mdDiffLayer) cursorCol() int {
+	side, _, _, ok := l.cursorLines()
+	if !ok {
+		return 0
+	}
+	no := l.disp[l.row].nb
+	if side == 0 {
+		no = l.disp[l.row].na
+	}
+	if no < 1 || no > len(l.rows[side]) {
+		return 0
+	}
+	return l.rows[side][no-1].col
 }
 
 // dispOf is the display row showing row number no of side, -1 when a fold
@@ -198,6 +220,8 @@ func (l *mdDiffLayer) cursorLabel() string {
 	at := i18n.T("line %d", from)
 	if to > from {
 		at = i18n.T("lines %d–%d", from, to)
+	} else if col := l.cursorCol(); col > 0 { // one long line: the place inside it
+		at = i18n.T("line %d:%d", from, col)
 	}
 	if side == 0 {
 		at = i18n.T("old: %s", at)

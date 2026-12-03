@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -140,5 +141,43 @@ func TestHTMLDiffLinks(t *testing.T) {
 	got := strings.Join(parts, " ")
 	if got != "local and far (https://x.example/) [image: chart]" {
 		t.Fatalf("row = %q", got)
+	}
+}
+
+// A minified page is one line: the header names the place inside it, and a
+// re-layout keeps the cursor on its row instead of the line's first one.
+func TestRenderedMinifiedHTMLKeepsItsPlace(t *testing.T) {
+	t.Parallel()
+	src := `<html><body><h1>Title</h1><p>First paragraph.</p><p>Second paragraph.</p><p>Third paragraph.</p></body></html>`
+	m := mdModelFor("page.html", "", "", 100, 30)
+	m, why := m.openRenderedText("page.html", "", src, 0, nil)
+	l, ok := m.topLayer().(*mdDiffLayer)
+	if !ok {
+		t.Fatalf("no view: %q", why)
+	}
+	mdScreen(m, l)
+	if got, want := l.cursorLabel(), fmt.Sprintf("line 1:%d", strings.Index(src, "Title")+1); got != want {
+		t.Fatalf("cursor label %q, want %q", got, want)
+	}
+	m = mdKey(m, l, "down", "down")
+	want := fmt.Sprintf("line 1:%d", strings.Index(src, "Second")+1)
+	if got := l.cursorLabel(); got != want {
+		t.Fatalf("after two steps: %q, want %q", got, want)
+	}
+	m.width = 60 // another column width: the rows are laid out anew
+	mdScreen(m, l)
+	if got := l.cursorLabel(); got != want {
+		t.Fatalf("a resize moved the cursor to %q, want %q", got, want)
+	}
+	if !strings.Contains(l.disp[l.row].b.text, "Second paragraph.") {
+		t.Fatalf("cursor row %q", l.disp[l.row].b.text)
+	}
+	// an ordinary page: the line names the place, no column
+	m2 := mdModelFor("page.html", "", "", 100, 30)
+	m2, _ = m2.openRenderedText("page.html", "", "<h1>Title</h1>\n<p>First.</p>\n", 0, nil)
+	l2 := m2.topLayer().(*mdDiffLayer)
+	mdScreen(m2, l2)
+	if got := l2.cursorLabel(); got != "line 1" {
+		t.Fatalf("an ordinary page's label %q", got)
 	}
 }

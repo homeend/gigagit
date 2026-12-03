@@ -150,6 +150,12 @@ export function unitSpan(u, map) {
   return first > 0 && last >= first ? { first, last } : null;
 }
 
+// unitCol is the byte column a unit starts at on its line, when the line
+// alone does not name its place (the server sets c only then); else 0.
+export function unitCol(u) {
+  return u && Number.isInteger(u.c) && u.c > 0 ? u.c : 0;
+}
+
 // anchorLine is the ONE line a note written on a unit hangs off: a code line's
 // or a table row's own, else the last line of its block (a note shows under
 // the block that holds its range's end). 0: the unit has no line.
@@ -191,8 +197,10 @@ export function placeNotes(res, maps, notes) {
 // rowForLine is where `:` lands a file line of one side: the row of the unit
 // that holds it, else of the next unit after it (the line renders nothing);
 // past the last unit, the last one and past = true. null: the side renders
-// nothing. last is the side's last file line.
-export function rowForLine(res, maps, side, line) {
+// nothing. last is the side's last file line. col > 0 names a place INSIDE
+// the line (a unit's c: a minified page's units share one line): the first
+// unit at or past it.
+export function rowForLine(res, maps, side, line, col = 0) {
   const units = arr(res && res[side]);
   const map = arr(maps && maps[side]);
   let no = 0;
@@ -201,7 +209,7 @@ export function rowForLine(res, maps, side, line) {
     const sp = unitSpan(units[i], map);
     if (!sp) continue;
     lastNo = i + 1;
-    if (!no && sp.last >= line) no = i + 1;
+    if (!no && (sp.last > line || (sp.last === line && unitCol(units[i]) >= col))) no = i + 1;
   }
   const last = map.length ? map[map.length - 1] : 0;
   const past = line > last;
