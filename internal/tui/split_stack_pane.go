@@ -294,7 +294,7 @@ func (p *stackPane) hint(m Model) string {
 	}
 	h := i18n.T("[n/p] anchor  [N/P] file  [-] fold  [_] fold all  [S] single  [alt+↑↓] cursor  [spc] mark  [/] find  [:] line")
 	if f, _, ok := p.stackFileAt(m); ok && f.shows() {
-		return renderedTail(f.path, h) // [M] while the reader's file can be read rendered
+		return renderedLead(f.path, h) // [M] while the reader's file can be read rendered
 	}
 	return h
 }

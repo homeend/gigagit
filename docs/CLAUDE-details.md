@@ -8394,6 +8394,29 @@ edits the row in place and `mdClip` copies named fields — a new `mdRow`
 field must be added to `mdClip`'s literal. **Cut:** `mdRow.cut` (set by
 `mdClip`) + `mdArtCut` feed the header's "diagram cut".
 
+**Rendered view, second leftovers (2026-12-03, spec `docs/superpowers/specs/2026-12-03-md-rendered-leftovers-2-design.md`).**
+*A block's place is where it STARTS*: (first line, byte column). `htmldoc.columns`
+keeps a column on a leaf whose first line holds another leaf — one starting
+there, or one that began earlier and ends there. Re-anchor (`mdRowAtCol`, JS
+`rowForLine(…, col)`) = the first block starting at or past the place; a typed
+`line:column` (`mdRowHoldingCol`, JS `rowForLine(…, col, true)`) = the block
+HOLDING that byte. Never compare a block's last line with its start column.
+`lineJump.cols` is opt-in (the rendered view only); the web twin is
+`openGotoLine(fn, {cols: true})`. *Diagram files*: `mddiff.Mermaid` /
+`mddiff.PlantUML` kinds, `Parse` builds ONE code block directly (never wrap the
+text in a markdown fence); gate on `Kind.Diagrams()` (may hold diagrams) and
+`Kind.Diagram()` (IS one: drawn without asking, `g` not remembered, excluded
+from `[ui] rendered_diff`) — never on `== mddiff.Markdown`. *Stacked split*:
+`openRenderedStackFile` hands the view the cursor file's own lines with a nil
+document (a snapshot); never pass the stream document as `doc`. *Heading
+level*: `mdRow.lvl` is in `mdRowsText` (the diff's compare key only);
+`mdLevelTags` sets `mdRow.tag` where the level alone changed and `mdTagged`
+draws it — the tag is never in `mdRow.text`. A new `mdRow` field goes into
+`mdClip`'s literal. *Web one-file tests*: `mdfilejs_test.go` lifts
+`followFile`, `onFilePaint`, `fileKey`, `fileNoteClick`, `lineOnScreen` by NAME
+(`jsFunc`) and `fileLive` / `sameText` / `fileDiff` as one-line consts
+(`jsConst`) — renaming or re-shaping them breaks those tests.
+
 **Diagrams (2026-12-03, spec `docs/superpowers/specs/2026-12-03-md-diagrams-design.md`).**
 `internal/diagram` draws a markdown doc's Mermaid / PlantUML fences:
 `Kind(lang)` is the one rule, `Draw` draws and remembers (a process-wide
