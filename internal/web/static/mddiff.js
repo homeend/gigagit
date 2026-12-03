@@ -47,8 +47,15 @@ let gen = 0; // a newer open (or a close) makes an older answer stale
 const bodyEl = () => $("mdd-body");
 const prefs = () => {
   const ui = state.ui && state.ui.saved ? state.ui : {};
-  return { single: !!ui.md_single, marks: !!ui.md_marks, partial: !!ui.md_partial, diagrams: ui.md_diagrams === "on" || ui.md_diagrams === "off" ? ui.md_diagrams : "" };
+  const diagrams = ui.md_diagrams === "on" || ui.md_diagrams === "off" ? ui.md_diagrams : "";
+  // one file's text (openRenderedFile): always one whole column, nothing marked
+  if (view && view.file) return { single: true, marks: false, partial: false, diagrams };
+  return { single: !!ui.md_single, marks: !!ui.md_marks, partial: !!ui.md_partial, diagrams };
 };
+const mddHome = document.createComment("mdd"); // the layer's own place in the page
+$("mdd").before(mddHome);
+const DIFF_HINT = "tab columns · f changes only · g diagrams · n / p change · / find · : line · c note · E edit · R reply · z fold · } { notes · esc back";
+const FILE_HINT = "g diagrams · / find · : line · ↑ ↓ cursor · esc back";
 
 // ask is the request for one diff's rendered comparison: draw = the file's
 // Mermaid / PlantUML blocks as diagrams (the reader said yes), recheck = look
@@ -75,31 +82,56 @@ function mdDiffRefusal(src) {
 // is asked when the answer lands: false = the reader left that diff meanwhile
 // (another file, esc), and the view must not open over what they see now.
 async function openMdDiff(src, still = () => true, host = null) {
+  // src.auto: the setting opens the view by itself ([ui] rendered_diff) — a
+  // diff it cannot render, or whose rendered text did not change, quietly
+  // stays the source diff (the view would show nothing of that change).
   const why = mdDiffRefusal(src);
-  if (why) return opLine(why, true);
+  if (why) return src.auto ? undefined : opLine(why, true);
   const mine = ++gen;
   const dia = prefs().diagrams === "on";
   let res;
   try {
     res = await ask(src.path, src.diff, dia);
   } catch (err) {
-    if (mine !== gen || !still()) return;
+    if (mine !== gen || !still() || src.auto) return;
     return opLine(/too large/i.test(err.message) ? "rendered view: the file is too large" : "rendered view: " + err.message, true);
   }
   if (mine !== gen || !still()) return; // another open, or the reader moved on
   // a page built by its scripts, a file of comments: say so, never a blank view
-  if (!((res && res.old) || []).length && !((res && res.new) || []).length) return opLine("rendered view: this file shows no text", true);
-  view = { res, title: src.title || src.path, path: src.path, diff: src.diff, maps: lineMaps(src.diff.rows), host, open: new Set(), cur: -1, at: null, col: "new", noteId: "", gone: false, sig: "", loading: null, failed: null, dia };
+  if (!((res && res.old) || []).length && !((res && res.new) || []).length) return src.auto ? undefined : opLine("rendered view: this file shows no text", true);
+  if (src.auto && !(res.changes || []).length && !res.truncated) return opLine("no changes in the rendered text — this is the source diff (M shows it rendered)");
+  view = { res, title: src.title || src.path, path: src.path, diff: src.diff, maps: lineMaps(src.diff.rows), host, open: new Set(), cur: -1, at: null, col: "new", noteId: "", gone: false, sig: "", loading: null, failed: null, dia, file: !!src.file };
+  $("mdd-box").classList.toggle("file", view.file);
+  $("mdd-hint").textContent = view.file ? FILE_HINT : DIFF_HINT;
+  $("mdd-close").title = view.file ? "back to the file (esc)" : "back to the diff (esc)";
   search.clear();
   bar.reset();
   $("mdd-title").textContent = "rendered: " + view.title;
-  pushLayer("mdd", $("mdd"), { onKey, onClose: () => { view = null; gen++; } });
+  // One file's view goes last in the body while it is open: the file viewer
+  // shares its z-index and is mounted later, so M from the viewer would
+  // otherwise open the view UNDER it. It goes back on close — a viewer
+  // opened later over a diff's view must paint over it, as it takes the keys.
+  if (view.file) document.body.append($("mdd"));
+  pushLayer("mdd", $("mdd"), { onKey, onClose: () => { view = null; gen++; mddHome.after($("mdd")); } });
   $("mdd-box").classList.remove("sel-l", "sel-r");
   paint(true);
   edgeCursor(false);
   bodyEl().scrollTop = 0;
   bodyEl().focus({ preventScroll: true });
+  if (view.file && src.line > 1) gotoLine(src.line);
   askDiagrams();
+}
+
+// openRenderedFile shows ONE text rendered: a file read outside a diff (the
+// file viewer, the F preview, blame). src is {path, lines, title, line} —
+// lines the file's source lines, line where the reader is. The same view as
+// a diff's with both sides this text: one column, nothing changed, no notes.
+// A snapshot of the lines it was handed.
+function openRenderedFile(src, still = () => true) {
+  if (!src || !renderedKind(src.path)) return opLine("rendered view: markdown and HTML files only", true);
+  if (!Array.isArray(src.lines) || !src.lines.length) return opLine(src.why || "rendered view: not a text file", true);
+  const rows = src.lines.map((t, i) => ({ left: t, right: t, left_no: i + 1, right_no: i + 1, kind: "same" }));
+  return openMdDiff({ path: src.path, title: src.title, diff: { rows }, file: true, line: src.line }, still, null);
 }
 
 // --- diagrams ------------------------------------------------------------------
@@ -174,7 +206,7 @@ function paint(fresh) {
   const p = prefs();
   const box = $("mdd-box");
   box.classList.toggle("single", p.single);
-  box.classList.toggle("marks", p.single || p.marks);
+  box.classList.toggle("marks", !view.file && (p.single || p.marks));
   const at = fresh ? null : topRow();
   const nc = notesNow();
   const place = nc ? placeNotes(view.res, view.maps, nc.notes.filter(view.host.shown)) : null;
@@ -703,9 +735,15 @@ function onKey(e) {
     case "PageUp": return take(() => pageCursor(-1));
     case "Home": return take(() => edgeCursor(false));
     case "End": return take(() => edgeCursor(true));
-    case "ArrowLeft": return take(() => sideCursor("old"));
-    case "ArrowRight": return take(() => sideCursor("new"));
+    case "ArrowLeft": return view && view.file ? false : take(() => sideCursor("old"));
+    case "ArrowRight": return view && view.file ? false : take(() => sideCursor("new"));
     case ":": return take(() => openGotoLine(gotoLine));
+    case "g": return take(toggleDiagrams);
+    case " ": return take(() => pageCursor(1));
+    case "M": return take(closeMdDiff);
+  }
+  if (view && view.file) return false; // one text: no columns, changes or notes to act on
+  switch (e.key) {
     case "c": return take(addNote);
     case "E": return take(() => onNote((n) => view.host.edit(n)));
     case "R": return take(() => onNote((n) => view.host.reply(n)));
@@ -717,11 +755,8 @@ function onKey(e) {
     case "Tab": return e.shiftKey ? false : take(toggleLayout);
     case "m": return take(toggleMarks);
     case "f": return take(toggleFold);
-    case "g": return take(toggleDiagrams);
     case "n": case ".": return take(() => stepChange(1));
     case "p": case ",": return take(() => stepChange(-1));
-    case " ": return take(() => pageCursor(1));
-    case "M": return take(closeMdDiff);
   }
   return false;
 }
@@ -803,7 +838,10 @@ registerHelp({
     "<b>:</b> goes to a line of the new version (a line that renders nothing — a blank, a fence — lands the next thing after it). " +
     "The diff's <b>review notes</b> are drawn under the block that holds their line: <b>c</b> writes one on the cursor's block (a paragraph's last line, a code line's or table row's own), " +
     "<b>E</b> edits and <b>R</b> answers the thread under the cursor, <b>z</b> / <b>Z</b> fold it / all, <b>}</b> / <b>{</b> step between threads, <b>a</b> hides the agents' notes; right-click a thread for the rest (resolve, mark, links, remove). " +
-    "The three choices are remembered — the TUI's M in a diff",
+    "The three choices are remembered — the TUI's M in a diff. " +
+    "<b>M outside a diff</b> — in the file viewer, the focused F preview and blame — shows that one file rendered in the same view: one column, nothing marked, " +
+    "with the cursor, <b>:</b>, the search and <b>g</b>; no notes, and the text is the one that was on screen when M was pressed. " +
+    "Settings → <b>rendered diffs</b> ([ui] rendered_diff) opens a markdown or HTML file's diff rendered at once (M shows the source)",
 });
 
-export { closeMdDiff, mdDiffRefusal, openMdDiff };
+export { closeMdDiff, mdDiffRefusal, openMdDiff, openRenderedFile };

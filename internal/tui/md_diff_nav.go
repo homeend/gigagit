@@ -30,7 +30,7 @@ func (l *mdDiffLayer) cell(d mdLine, side int) (mdRow, bool) {
 
 // sides is how many columns a display row has.
 func (l *mdDiffLayer) sides() int {
-	if l.pref.Single {
+	if l.single() {
 		return 1
 	}
 	return 2
@@ -132,7 +132,7 @@ func (l *mdDiffLayer) wordMask(d mdLine, side int) []emphLevel {
 	switch {
 	case d.kind != mdLinePair:
 		return d.eb
-	case !l.pref.Marks:
+	case !l.marks():
 		return nil
 	case side == 0:
 		return d.ea
@@ -148,13 +148,13 @@ func (l *mdDiffLayer) emph(i int, d mdLine, side int) (string, []emphLevel) {
 	if !ok {
 		return row.text, nil
 	}
-	if l.pref.Single {
+	if l.single() {
 		side = 0
 	}
 	text := row.text
 	n := len([]rune(text))
 	mask := overlayHits(l.wordMask(d, side), 0, n, l.search.hitsOn(i, side))
-	if !l.cs.on || (!l.pref.Single && side != l.csSide) || !l.cs.touches(i) {
+	if !l.cs.on || (!l.single() && side != l.csSide) || !l.cs.touches(i) {
 		return text, mask
 	}
 	lead := min(max(row.lead, 0), n)
@@ -212,7 +212,7 @@ func (l *mdDiffLayer) goToHit(i, body int) {
 	l.follow()
 	if l.cursorable(h.row) { // the cursor goes where the hit is
 		l.row = h.row
-		if !l.pref.Single {
+		if !l.single() {
 			l.side = h.side
 		}
 	}
@@ -316,13 +316,13 @@ func (l *mdDiffLayer) charKey(m Model, msg tea.KeyMsg, body int) (Model, tea.Cmd
 		// Where the reader is: the current hit's row and column while it is
 		// on screen, else the cursor's.
 		at, side := l.row, 1
-		if at >= 0 && at < len(l.disp) && !l.pref.Single {
+		if at >= 0 && at < len(l.disp) && !l.single() {
 			side = l.cursorSide(l.disp[at])
 		}
 		if c := l.search.cur; c >= 0 && c < len(l.search.hits) {
 			if h := l.search.hits[c]; h.row >= l.offset && h.row < l.offset+body {
 				at, side = h.row, h.side
-				if l.pref.Single {
+				if l.single() {
 					side = 1
 				}
 			}
@@ -335,7 +335,7 @@ func (l *mdDiffLayer) charKey(m Model, msg tea.KeyMsg, body int) (Model, tea.Cmd
 		return m, nil, true
 	}
 	if msg.Type == tea.KeyTab { // two columns: the other column, same row
-		if !l.pref.Single {
+		if !l.single() {
 			side, row := l.csSide, l.cs.cur.row
 			if !l.charEnter(1-side, row) {
 				m.statusMsg = i18n.T("▸ nothing to select")

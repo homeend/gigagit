@@ -67,6 +67,7 @@ const (
 	settingsMenuCommitSort    = "Commit sort"
 	settingsMenuShowGraph     = "Show graph"
 	settingsMenuFileWidth     = "File width"
+	settingsMenuRenderedDiff  = "Rendered diffs"
 	settingsMenuLanguage      = "Language"
 	settingsMenuTheme         = "Theme"
 	settingsMenuThemeColours  = "Theme colours"
@@ -75,7 +76,7 @@ const (
 )
 
 // settingsMenu is the top-level menu order.
-var settingsMenu = []string{settingsMenuTools, settingsMenuIdentity, settingsMenuPrefixes, settingsMenuBranchFilters, settingsMenuHook, settingsMenuOpLog, settingsMenuErrors, settingsMenuAutoRefresh, settingsMenuRemoteTags, settingsMenuFetchOnStart, settingsMenuRates, settingsMenuOpsHist, settingsMenuWeb, settingsMenuCommitSort, settingsMenuShowGraph, settingsMenuFileWidth, settingsMenuLanguage, settingsMenuTheme, settingsMenuThemeColours, settingsMenuRepoLoc, settingsMenuCommitGraph}
+var settingsMenu = []string{settingsMenuTools, settingsMenuIdentity, settingsMenuPrefixes, settingsMenuBranchFilters, settingsMenuHook, settingsMenuOpLog, settingsMenuErrors, settingsMenuAutoRefresh, settingsMenuRemoteTags, settingsMenuFetchOnStart, settingsMenuRates, settingsMenuOpsHist, settingsMenuWeb, settingsMenuCommitSort, settingsMenuShowGraph, settingsMenuFileWidth, settingsMenuRenderedDiff, settingsMenuLanguage, settingsMenuTheme, settingsMenuThemeColours, settingsMenuRepoLoc, settingsMenuCommitGraph}
 
 // commitSortModes is the cycle order for the "Commit sort" menu toggle:
 // date-order (default; git --date-order, perfect lanes) → plain (fast, git's
@@ -108,6 +109,8 @@ func settingsMenuTitle(entry string) string {
 		return i18n.T("Auto remote-tag refresh")
 	case settingsMenuFetchOnStart:
 		return i18n.T("Fetch on start")
+	case settingsMenuRenderedDiff:
+		return i18n.T("Rendered diffs")
 	case settingsMenuRates:
 		return i18n.T("Refresh rates")
 	case settingsMenuOpsHist:
@@ -205,6 +208,8 @@ func settingsMenuLabel(m Model, i int) string {
 			return title + ": " + i18n.T("%d characters", n)
 		}
 		return title + ": " + i18n.T("unlimited")
+	case settingsMenuRenderedDiff:
+		return title + ": " + onOff(m.cfg.UI.RenderedDiff)
 	case settingsMenuLanguage:
 		return title + ": " + i18n.ActiveName()
 	case settingsMenuTheme:
@@ -407,6 +412,23 @@ func (m Model) toggleAutoRefresh() Model {
 		m.statusMsg = i18n.T("auto-refresh on (per-source intervals from [refresh])")
 	} else {
 		m.statusMsg = i18n.T("auto-refresh off")
+	}
+	return m
+}
+
+// toggleRenderedDiff flips [ui] rendered_diff, persisting to the global
+// config: the next markdown or HTML diff opens rendered.
+func (m Model) toggleRenderedDiff() Model {
+	on := !m.cfg.UI.RenderedDiff
+	m.cfg.UI.RenderedDiff = on
+	if err := config.SetGlobalUIRenderedDiff(config.DefaultGlobalPath(), on); err != nil {
+		m.statusMsg = i18n.T("rendered diffs toggled but not saved: %s", err.Error())
+		return m
+	}
+	if on {
+		m.statusMsg = i18n.T("rendered diffs on (a markdown or HTML file's diff opens rendered; M shows the source)")
+	} else {
+		m.statusMsg = i18n.T("rendered diffs off")
 	}
 	return m
 }
@@ -644,6 +666,8 @@ func (p *settingsPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 				return m.toggleAutoRemoteTags(), nil // stays open so the flip is visible
 			case settingsMenuFetchOnStart:
 				return m.toggleFetchOnStart(), nil // stays open so the flip is visible
+			case settingsMenuRenderedDiff:
+				return m.toggleRenderedDiff(), nil // stays open so the flip is visible
 			case settingsMenuCommitSort:
 				return m.cycleCommitSort() // stays open; re-walks the feed in the new order
 			case settingsMenuFileWidth:

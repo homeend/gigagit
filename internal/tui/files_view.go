@@ -1013,6 +1013,9 @@ func (m Model) updateFilesViewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if nm, cmd, handled := m.previewSearchKey(msg); handled {
 		return nm, cmd
 	}
+	if nm, cmd, handled := m.previewRenderedKey(msg); handled { // M: the file rendered (md_file.go)
+		return nm, cmd
+	}
 	// …then the focused preview's notes: } { step, d / r act on the note
 	// under the cursor. It declines a key it has nothing to do with.
 	if nm, cmd, handled := m.previewNoteKey(msg); handled {
@@ -1420,6 +1423,7 @@ func (m Model) openDiffForFileLine(l contentLine) (tea.Model, tea.Cmd) {
 	if dv := m.diffLayer(); dv != nil {
 		dv.cancelTok() // the file left behind needs its colours no more
 		*dv = *newV    // stepping: reuse the entry already on the stack
+		dv.mdAutoTag = mdAutoReused
 	} else {
 		m = m.pushLayer(newV)
 	}

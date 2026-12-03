@@ -41,6 +41,9 @@ const (
 // cursor (see diff_cursor.go) — arrows/wheel move only the former, j/k/pgup/
 // pgdown/home/end/n/p move the latter and scroll minimally to follow it.
 type diffView struct {
+	// mdAutoTag is the load tag [ui] rendered_diff last acted on for this
+	// view (md_file.go autoRenderedDiff): once per file opened.
+	mdAutoTag  string
 	title      string         // file path, shown in the header
 	context    string         // "HEAD → working tree" or "@ <short-hash> <subject>"
 	rev        string         // commit-ish the NEW side came from; "" = working tree (used by h→history)
@@ -816,6 +819,7 @@ func (m Model) openStatusDiff(f model.FileStatus, staged bool) (tea.Model, tea.C
 	if dv := m.diffLayer(); dv != nil {
 		dv.cancelTok() // the file left behind needs its colours no more
 		*dv = *v       // stepping: reuse the entry already on the stack
+		dv.mdAutoTag = mdAutoReused
 	} else {
 		m = m.pushLayer(v)
 	}

@@ -348,7 +348,7 @@ func (b *blameView) render(m Model, _ string) string {
 		}
 		header = truncate(padRight(elidePath(title, avail), avail)+"  "+bd, full)
 	}
-	hint := truncate(panHint(i18n.T("[↑↓] line  [pgup/pgdn] page  [spc] mark  [/] find  [:] line  [enter] history  [e] editor  [esc/b] back  [d] age"), full), full)
+	hint := truncate(panHint(renderedTail(b.ctx.path, i18n.T("[↑↓] line  [pgup/pgdn] page  [spc] mark  [/] find  [:] line  [enter] history  [e] editor  [esc/b] back  [d] age")), full), full)
 	if b.lsel.on {
 		// The selection variant replaces the lot, so the way out (esc) is
 		// always on screen.
@@ -494,6 +494,8 @@ func (b *blameView) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 	switch msg.String() {
 	case ".":
 		return m.openActionMenu(), nil
+	case "M": // the blamed file rendered (md_file.go)
+		return m.openRenderedBlame(b), nil
 	case "g": // global bookmark quick-switcher
 		return m.openBookmarkSwitcher()
 	case "G": // global shelf quick-switcher

@@ -49,6 +49,7 @@ type settingsPayload struct {
 	VersionsEnabled    bool           `json:"versions_enabled"`
 	VersionsMaxAgeDays int            `json:"versions_max_age_days"`
 	FileWidth          int            `json:"file_width"` // [ui] file_width in effect: -1 = unlimited
+	RenderedDiff       bool           `json:"rendered_diff"`
 	Refresh            map[string]int `json:"refresh"`
 	// RefreshWatch is [refresh] <src>_watch for the watch-eligible sources;
 	// WatchSupported says whether this repo's filesystem can watch at all
@@ -103,6 +104,7 @@ func (s *Server) handleSettingsGet(w http.ResponseWriter, r *http.Request) {
 		AutoRefresh:        cfg.Refresh.Enabled,
 		RemoteTagsAuto:     !cfg.Refresh.DisableRemoteTagsAuto,
 		FetchOnStart:       !cfg.Refresh.DisableFetchOnStart,
+		RenderedDiff:       cfg.UI.RenderedDiff,
 		OpLog:              cfg.Debug.LogOperations,
 		OpLogPath:          webOpLogPath(),
 		OpLogHere:          s.opLog != nil,
@@ -208,6 +210,7 @@ type settingsWriteRequest struct {
 	AutoRefresh        *bool              `json:"auto_refresh"`
 	RemoteTagsAuto     *bool              `json:"remote_tags_auto"`
 	FetchOnStart       *bool              `json:"fetch_on_start"`
+	RenderedDiff       *bool              `json:"rendered_diff"`
 	OpLog              *bool              `json:"op_log"`
 	VersionsEnabled    *bool              `json:"versions_enabled"`
 	VersionsMaxAgeDays *int               `json:"versions_max_age_days"` // -1 = keep forever, else > 0
@@ -327,7 +330,7 @@ func (s *Server) handleSettingsSet(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if req.ShowGraph == "" && req.CommitSort == "" && req.AutoRefresh == nil && req.RemoteTagsAuto == nil && req.FetchOnStart == nil &&
+	if req.ShowGraph == "" && req.CommitSort == "" && req.AutoRefresh == nil && req.RemoteTagsAuto == nil && req.FetchOnStart == nil && req.RenderedDiff == nil &&
 		req.OpLog == nil && req.VersionsEnabled == nil && req.VersionsMaxAgeDays == nil && req.FileWidth == nil &&
 		len(req.Refresh) == 0 && len(req.RefreshWatch) == 0 && req.Hook == nil && len(req.BranchFilters) == 0 && req.Toolbar == nil {
 		writeErr(w, http.StatusBadRequest, errors.New("nothing to set"))
@@ -439,6 +442,12 @@ func (s *Server) handleSettingsSet(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.FetchOnStart != nil {
 		if err := config.SetGlobalDisableFetchOnStart(gp, !*req.FetchOnStart); err != nil {
+			fail(err)
+			return
+		}
+	}
+	if req.RenderedDiff != nil {
+		if err := config.SetGlobalUIRenderedDiff(gp, *req.RenderedDiff); err != nil {
 			fail(err)
 			return
 		}

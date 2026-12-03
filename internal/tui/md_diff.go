@@ -107,6 +107,7 @@ type mdDiffLayer struct {
 	// geometry part of key, the text generation).
 	geo      string
 	builtGen int
+	builtDg  int // the drawing pass (dgGen) the rows were laid out with
 	// Diagrams (md_diff_diagrams.go): dgOn shows them drawn; dgGen counts
 	// the background passes that landed, dgSig names what the last one was
 	// started for and dgEpoch forces a new one; dgWaiting / dgNotes / dgCut
@@ -121,7 +122,18 @@ type mdDiffLayer struct {
 	dgNotes   [2][]diagram.Drawn
 	dgCut     bool
 	dgAsked   bool
+	// file: the view shows ONE text (new), a file read outside a diff
+	// (md_file.go) — one column, no changes, no diff below to read notes from.
+	file bool
+	// auto: [ui] rendered_diff opened the view with its diff (leave).
+	auto bool
 }
+
+// single / partial / marks are the remembered choices as this view applies
+// them: a file's one text is always one whole column with nothing marked.
+func (l *mdDiffLayer) single() bool  { return l.file || l.pref.Single }
+func (l *mdDiffLayer) partial() bool { return !l.file && l.pref.Partial && !l.unfolded }
+func (l *mdDiffLayer) marks() bool   { return !l.file && l.pref.Marks }
 
 // isMarkdownPath reports whether path names a markdown file.
 func isMarkdownPath(path string) bool { return mddiff.KindOf(path) == mddiff.Markdown }
@@ -174,7 +186,12 @@ func (m Model) mdDiffRow() (actionRow, bool) {
 
 // openMdDiff pushes the rendered view over the diff being read, or returns
 // why it cannot (a translated notice).
-func (m Model) openMdDiff() (Model, string) {
+func (m Model) openMdDiff() (Model, string) { return m.openMdDiffAs(false) }
+
+// openMdDiffAs is openMdDiff; auto is the setting opening the view by itself
+// ([ui] rendered_diff): a diff with no change in its rendered text stays the
+// source diff, since the rendered view would show nothing of it.
+func (m Model) openMdDiffAs(auto bool) (Model, string) {
 	v := m.diffLayer()
 	if v == nil {
 		return m, i18n.T("rendered view: not available for this diff")
@@ -215,6 +232,14 @@ func (m Model) openMdDiff() (Model, string) {
 	}
 	l.dgOn = l.pref.Diagrams == promptstate.DiagramsOn
 	m = m.pushLayer(l)
+	if auto {
+		w, h := m.overlayDims()
+		l.layout(m, w, max(h-2, 1))
+		if len(l.starts) == 0 && !l.truncated {
+			return m.popLayer(), i18n.T("no changes in the rendered text")
+		}
+		l.auto = true
+	}
 	if l.pref.Diagrams == "" {
 		if n := mdDiagramCount(l.kind, l.old, l.new); n > 0 {
 			m = m.askDiagrams(n)
@@ -250,7 +275,7 @@ func (l *mdDiffLayer) refresh(m Model) {
 // layout: a column is at most the reading width, as an overview is.
 func (l *mdDiffLayer) geometry(m Model, w int) (colW, margin int) {
 	rw := m.readingWidth()
-	if l.pref.Single {
+	if l.single() {
 		return readingColumn(max(w-2, 1), rw) // 2 = the +/- sign column
 	}
 	colW = max(min(rw, (w-3)/2), 1) // 3 = the " │ " between the columns
@@ -261,8 +286,8 @@ func (l *mdDiffLayer) geometry(m Model, w int) (colW, margin int) {
 // or the fold changed. A rebuild keeps the focused change in view.
 func (l *mdDiffLayer) layout(m Model, w, body int) {
 	colW, margin := l.geometry(m, w)
-	partial := l.pref.Partial && !l.unfolded
-	geo := fmt.Sprintf("%d/%d/%v/%v", w, colW, l.pref.Single, partial)
+	partial := l.partial()
+	geo := fmt.Sprintf("%d/%d/%v/%v", w, colW, l.single(), partial)
 	if l.cs.on && geo == l.geo {
 		return // a reload under a selection waits: a rebuild would end it
 	}
@@ -289,12 +314,17 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 	if strings.TrimSpace(l.new) == "" {
 		newR = nil
 	}
-	res := textdiff.Compare(mdRowsText(oldR), mdRowsText(newR), textdiff.Options{})
-	l.truncated = res.Truncated
-	lines, blocks := textdiff.Expand(res.Rows), res.Blocks
-	if partial {
-		lines, blocks = textdiff.Collapse(res.Rows, res.Blocks, mdDiffContext)
+	var res textdiff.Result
+	var lines []textdiff.Line
+	var blocks []int
+	if !l.file { // a file's one text has nothing to align
+		res = textdiff.Compare(mdRowsText(oldR), mdRowsText(newR), textdiff.Options{})
+		lines, blocks = textdiff.Expand(res.Rows), res.Blocks
+		if partial {
+			lines, blocks = textdiff.Collapse(res.Rows, res.Blocks, mdDiffContext)
+		}
 	}
+	l.truncated = res.Truncated
 	l.rows = [2][]mdRow{oldR, newR}
 	boxes := l.placeNotes(m, colW)
 	// with is a display row and, under it, the boxes of the notes on it.
@@ -316,6 +346,11 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 	eo, en := mdWordMarks(res.Rows, oldR, newR)
 	l.disp = l.disp[:0]
 	lineAt := make([]int, len(lines)) // line index → its display row (a change's first line: the change's first row)
+	if l.file {
+		for i := range newR {
+			l.disp = append(l.disp, mdLine{kind: mdLineSame, b: newR[i], nb: i + 1})
+		}
+	}
 	var dels, adds []mdLine
 	flush := func() {
 		l.disp = append(append(l.disp, dels...), adds...)
@@ -329,7 +364,7 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 			flush()
 			lineAt[i] = len(l.disp)
 			l.disp = append(l.disp, mdLine{kind: mdLineFold, fold: ln.Fold})
-		case !l.pref.Single:
+		case !l.single():
 			l.disp = append(l.disp, with(mdLine{kind: mdLinePair, a: row(oldR, r.LeftNo), b: row(newR, r.RightNo), rk: r.Kind,
 				na: r.LeftNo, nb: r.RightNo, ea: eo[r.LeftNo], eb: en[r.RightNo]})...)
 		case r.Kind == textdiff.Same:
@@ -357,7 +392,7 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 	if first {
 		l.row = l.snap(0, 1)
 	} else { // the cursor stays on its row, and where it was on screen
-		if (colW != wasW || l.gen != l.builtGen) && cline > 0 { // the rows were laid out anew: only the source line still names the place
+		if (colW != wasW || l.gen != l.builtGen || l.dgGen != l.builtDg) && cline > 0 { // the rows were laid out anew: only the source line still names the place
 			ca, cb = 0, 0
 			if no := mdRowAt(l.rows[cside], cline); cside == 0 {
 				ca = no
@@ -366,14 +401,14 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 			}
 		}
 		l.row = l.rowNear(ca, cb)
-		if !l.pref.Single && cline > 0 {
+		if !l.single() && cline > 0 {
 			l.side = cside
 		}
 		l.offset = l.row - rel
 		l.clamp(body)
 		l.follow()
 	}
-	l.builtGen = l.gen
+	l.builtGen, l.builtDg = l.gen, l.dgGen
 	// The rows moved: a selection over them is gone, a kept query is found
 	// again from the top row.
 	l.cs.leave()
@@ -487,13 +522,18 @@ func (l *mdDiffLayer) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 	if nm, cmd, done := l.searchKey(m, msg, body); done {
 		return nm, cmd
 	}
+	if l.file {
+		return l.updateFile(m, msg, body)
+	}
 	if nm, cmd, done := l.noteKey(m, msg, w, body); done {
 		return nm, cmd
 	}
 	save := false
 	switch msg.String() {
-	case "esc", "M":
-		return m.popLayer(), nil
+	case "esc":
+		return l.leave(m, true)
+	case "M":
+		return l.leave(m, false)
 	case "?":
 		return m.pushLayer(newContentPopup(i18n.T("Help — keys"), helpFor(i18n.T("Rendered diff (M)"), mdDiffHint()))), nil
 	case "tab":
@@ -563,7 +603,7 @@ func (l *mdDiffLayer) paint(i int, ln mdLine, w int) string {
 		blank := strings.Repeat(" ", l.colW)
 		var out string
 		switch {
-		case l.pref.Single:
+		case l.single():
 			out = lead + "  " + box
 		case ln.nside == 0:
 			out = lead + box + s.diffFold.Render(" │ ") + blank
@@ -573,7 +613,7 @@ func (l *mdDiffLayer) paint(i int, ln mdLine, w int) string {
 		return out + strings.Repeat(" ", max(w-lipgloss.Width(out), 0))
 	case mdLinePair:
 		ls, rs := plain, plain
-		if l.pref.Marks {
+		if l.marks() {
 			if ln.rk == textdiff.Del || ln.rk == textdiff.Changed {
 				ls = s.diffDelCell
 			}
@@ -619,7 +659,7 @@ func (l *mdDiffLayer) render(m Model, below string) string {
 	right := ""
 	if n := len(l.starts); n > 0 {
 		right = i18n.T("change %d/%d", l.cur+1, n)
-	} else {
+	} else if !l.file {
 		right = i18n.T("no changes in the rendered text")
 	}
 	if n := len(l.disp); n > 0 {
@@ -661,9 +701,12 @@ func (l *mdDiffLayer) render(m Model, below string) string {
 		}
 	}
 	hint := mdDiffHint()
+	if l.file {
+		hint = mdFileHint()
+	}
 	if l.cs.on {
 		hint = charSelHint(l.cs, l.csRows)
-		if !l.pref.Single {
+		if !l.single() {
 			hint += "  " + i18n.T("[tab] other column")
 		}
 	}

@@ -29,6 +29,7 @@ type healthResp struct {
 	ShowGraph           string          `json:"show_graph"`
 	CommitSort          string          `json:"commit_sort"`
 	FileWidth           int             `json:"file_width"` // [ui] file_width resolved: -1 = unlimited
+	RenderedDiff        bool            `json:"rendered_diff"`
 	Dismissed           map[string]bool `json:"dismissed"`
 }
 
@@ -70,6 +71,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 			resp.CommitSort = cfg.UI.CommitSort
 		}
 		resp.FileWidth = cfg.UI.FileWidthCols()
+		resp.RenderedDiff = cfg.UI.RenderedDiff
 	}
 	if store := s.promptStore(); store != nil && h.GitCommonDir != "" {
 		d := store.DismissedNotices(h.GitCommonDir)

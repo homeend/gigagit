@@ -780,6 +780,9 @@ func (m Model) renderPreviewBoxOpts(p *contentPopup, title string, boxW, boxH in
 		pan = false
 		hint = charSelHint(p.cs, p.csRows)
 	}
+	if d := m.previewDoc(p); renderable(d) && !p.cs.on && !p.lsel.on {
+		hint = renderedLead(d.path, hint)
+	}
 	if d := m.previewDoc(p); d != nil && d.from != nil && !p.cs.on { // the mode is modal: both keys wait
 		lead := i18n.T("[bksp] back")
 		if d.bands() != nil {

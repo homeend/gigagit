@@ -749,6 +749,14 @@ one there, `E` edits, `R` answers, `z` / `Z` fold, `}` / `{` step between
 threads, right-click a thread for resolve, mark and remove. It is the TUI's
 `M`.
 
+**Outside a diff.** `M` also works wherever gg shows one file's own text:
+the file viewer (View file), a focused View-file or `F` preview, the file
+side of an overview split, and blame — in the TUI and in `gg web`. It opens
+the same view on that one file: one column, at the line you were on, with
+the cursor, `:`, search and diagrams; `esc` or `M` goes back. To read every
+markdown or HTML diff rendered without pressing `M`, turn on **Rendered
+diffs** in Settings (`[ui] rendered_diff = true`); `M` then shows the source.
+
 **Diagrams.** A markdown file's ` ```mermaid ` and ` ```plantuml ` blocks can
 be shown as diagrams in the rendered view, in the TUI and in `gg web`. gg
 asks when the view opens (draw / always / never / not now); `g` — the

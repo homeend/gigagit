@@ -27,6 +27,8 @@ import { openInEditor } from "./editor.js";
 import { isSwitcherKey, openSwitcher } from "./openfiles.js";
 import { registerHelp } from "./menus.js";
 import { recallKey, recallOpen, recordSearch } from "./searchhist.js";
+import { openRenderedFile } from "./mddiff.js";
+import { renderedKind } from "./mdunits.js";
 
 // --- finder model (pure; guarded against Go) ---
 const WT_UNTRACKED = "  (untracked)";
@@ -657,6 +659,15 @@ function copyMarkedLink() {
 
 // gotoPvLine is : — line n gets the cursor, centred; past the end lands on
 // the last line and says so.
+// renderPreview is M: the previewed file rendered (markdown, HTML), at the
+// cursor's line — a snapshot of the lines on screen.
+function renderPreview() {
+  const path = previewPath;
+  if (!renderedKind(path)) return opLine("rendered view: markdown and HTML files only", true);
+  if (!pv.lines.length) return opLine("rendered view: not a text file", true);
+  openRenderedFile({ path, lines: pv.lines.map((l) => l.text), line: pv.cur + 1 }, () => wtf.on && previewPath === path);
+}
+
 function gotoPvLine() {
   if (!pvRows()) return;
   openGotoLine((n) => {
@@ -749,6 +760,7 @@ function previewKey(e) {
       break;
     case "Tab": focusList(); break;
     case ":": gotoPvLine(); break;
+    case "M": renderPreview(); break;
     case "m": setFull(!pv.full); break;
     case "w": cycleTextMode(); pvLines.queue(); break;
     default: return true;
@@ -978,7 +990,7 @@ const WTF_FOOT =
 // for ctrl+t and ctrl+w, which the browser keeps)…
 const WTF_PFOOT =
   `<span>↑↓ scroll</span><span>alt+↑↓ cursor</span><button data-wact="mark">space mark</button><button data-wact="pfind">/ find</button>` +
-  `<button data-wact="line">: line</button><button data-wact="full">m full</button><button data-wact="view">w view</button>` +
+  `<button data-wact="line">: line</button><button data-wact="rendered" title="a markdown or HTML file rendered: its text, not its markup">M rendered</button><button data-wact="full">m full</button><button data-wact="view">w view</button>` +
   `<button data-wact="bg">ctrl+] background</button><span>←→ pan</span><button data-wact="list">tab esc back to list</button>`;
 // …and while lines are marked.
 const WTF_MFOOT =
@@ -1001,6 +1013,7 @@ $("foot").addEventListener("click", (e) => {
     case "unmark": clearMarks(); break;
     case "pfind": pvSearchBar.open(false); break;
     case "line": gotoPvLine(); break;
+    case "rendered": renderPreview(); break;
     case "full": setFull(!pv.full); break;
     case "view": cycleTextMode(); pvLines.queue(); break;
     case "bg": backgroundRow(); break;

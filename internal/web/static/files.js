@@ -1534,7 +1534,35 @@ function fileDiffURL(f) {
 }
 
 
+// [ui] rendered_diff: a markdown or HTML file the reader OPENED (enter, a
+// click — openFileByHand) shows its diff rendered once that diff is painted.
+// A diff that only follows the list's cursor never does: the view is a layer
+// and would take the keys the list is being walked with.
+let byHand = false;
+let autoRendered = null; // {i}: the row opened by hand
+function openFileByHand(i) {
+  byHand = true;
+  return openFile(i);
+}
+document.addEventListener("gg:diffpaint", () => {
+  if (!autoRendered) return;
+  const want = autoRendered;
+  // another file is on screen now (a conflict resolved, a hunk staged, a
+  // step): the open by hand was not of this one
+  if (want.i !== state.fileCursor || conflictPick) return void (autoRendered = null);
+  const src = mdDiffSrc();
+  if (src && !src.diff && !src.why) return; // still loading: its own paint follows
+  autoRendered = null;
+  if (!src || state.stack || !renderedKind(src.path) || mdDiffRefusal(src)) return; // stays the source diff
+  openMdDiff({ ...src, auto: true }, () => {
+    const now = mdDiffSrc();
+    return !!now && now.diff === src.diff;
+  }, mdNoteHost);
+});
+
 async function openFile(i) {
+  autoRendered = byHand && !!(state.health && state.health.rendered_diff) ? { i } : null;
+  byHand = false;
   leaveSoloDiff(); // a row of the list is on screen again, with its list
   clearDiffHunks();
   if (reviewActive()) state.review.onSummary = false; // a file, not the Summary, is on screen now
@@ -6366,7 +6394,7 @@ $("files-list").addEventListener("click", (e) => {
     focusPane();
     if (mods.ctrl || mods.shift) renderFiles(); // the diff on screen stays
     else {
-      openFile(i);
+      openFileByHand(i);
       focusClickedRow(state.statusEntries[i]);
     }
     return;
@@ -6374,7 +6402,7 @@ $("files-list").addEventListener("click", (e) => {
   if (li && li.dataset.i !== undefined) {
     state.pane = "files";
     focusPane();
-    openFile(Number(li.dataset.i));
+    openFileByHand(Number(li.dataset.i));
     focusClickedRow(null);
     return;
   }
@@ -6655,4 +6683,4 @@ $("hist-btn").addEventListener("click", () => {
 $("blame-btn").addEventListener("click", () => {
   if (state.diffCtx) openFileBlame(state.diffCtx.path, state.diffCtx.rev);
 });
-export { openRenderedDiff, mdDiffSrc, clearFileMarks, abortDiffTok, panBarsKey, disarmFileStep, lineCursorKey, closeFileFilter, fileCursorHidden, fileShown, openFileFilter, shownFileIdx, curHitEl, repaintDiffHits, diffBody, diffBodyEl, diffTable, openFileChangeDiff, allFilesOK, allFilesShown, previewBack, gotoDiffKey, diffRowAt, rangeKey, armRangeNotes, showRangeNotes, loadPairCounts, getDiff, cycleImageLayout, flipImage, footImageChip, landNote, rowNoteCount, setDiffBack, NOTE_BADGE_COLS, fileCols, filePathHTML, setFilesKind, SECTION_LABELS, changeStepTarget, landChange, stackHuntSlots, diffSearch, goToDiffHit, rowNoteCtx, rowLinkCtx, notesFor, globalNoteCtx, noteCollapseKey, closeConflictPick, fileDiffURL, setDiffTitle, updateLinkCompareFiles, activeFileList, diffScrollKey, diffSearchKey, diffSearchBar, scrollKey, applyFilesHidden, unfoldFilesForOpen, applyTextMode, cycleTextMode, mountPanBars, toggleFilesHidden, setCommitTitle, setFilesDesc, commitBody, commitMetaParts, addNotePrompt, noteBadgeHTML, applyCompareFilter, cfSideCount, clearDiffHunks, commitMetaLine, copyPathRows, conflictPick, cycleFilesSort, diffChangeBlocks, toggleMark, diffHTML, diffHunks, drillOut, editNotePrompt, enterFilesStage, fetchNotes, exitStatusToList, hunkAttr, hunkCls, hunkEligible, markDiffRow, setDiffRange, clearDiffRange, firstHeldLine, renderCell, openCompare, openConflictPicker, openEntryCompare, openLinkCompare, openEntryFileDiff, notesArmed, openFile, openStatusDiff, openWorkingTree, paintConflictPicks, reconcileStatusView, renderCompareBar, renderDiff, renderFiles, refreshNoteCounts, renderResolveBar, reopenAfterHunkStage, replyNotePrompt, resolveConflictPicked, setAllConflictPicks, setFilesMeta, setLayout, stage, stepChange, stepFile, stepNote, stepToNextConflict, toggleDiffView, toggleNoteCollapsed, collapseNearestNote, applyDiffView, revealDiffRow, toggleNotesAgent, updateDiffNav, paintHunkSel, hunkState, collapseDiffRows, clearRowSelection };
+export { openFileByHand, openRenderedDiff, mdDiffSrc, clearFileMarks, abortDiffTok, panBarsKey, disarmFileStep, lineCursorKey, closeFileFilter, fileCursorHidden, fileShown, openFileFilter, shownFileIdx, curHitEl, repaintDiffHits, diffBody, diffBodyEl, diffTable, openFileChangeDiff, allFilesOK, allFilesShown, previewBack, gotoDiffKey, diffRowAt, rangeKey, armRangeNotes, showRangeNotes, loadPairCounts, getDiff, cycleImageLayout, flipImage, footImageChip, landNote, rowNoteCount, setDiffBack, NOTE_BADGE_COLS, fileCols, filePathHTML, setFilesKind, SECTION_LABELS, changeStepTarget, landChange, stackHuntSlots, diffSearch, goToDiffHit, rowNoteCtx, rowLinkCtx, notesFor, globalNoteCtx, noteCollapseKey, closeConflictPick, fileDiffURL, setDiffTitle, updateLinkCompareFiles, activeFileList, diffScrollKey, diffSearchKey, diffSearchBar, scrollKey, applyFilesHidden, unfoldFilesForOpen, applyTextMode, cycleTextMode, mountPanBars, toggleFilesHidden, setCommitTitle, setFilesDesc, commitBody, commitMetaParts, addNotePrompt, noteBadgeHTML, applyCompareFilter, cfSideCount, clearDiffHunks, commitMetaLine, copyPathRows, conflictPick, cycleFilesSort, diffChangeBlocks, toggleMark, diffHTML, diffHunks, drillOut, editNotePrompt, enterFilesStage, fetchNotes, exitStatusToList, hunkAttr, hunkCls, hunkEligible, markDiffRow, setDiffRange, clearDiffRange, firstHeldLine, renderCell, openCompare, openConflictPicker, openEntryCompare, openLinkCompare, openEntryFileDiff, notesArmed, openFile, openStatusDiff, openWorkingTree, paintConflictPicks, reconcileStatusView, renderCompareBar, renderDiff, renderFiles, refreshNoteCounts, renderResolveBar, reopenAfterHunkStage, replyNotePrompt, resolveConflictPicked, setAllConflictPicks, setFilesMeta, setLayout, stage, stepChange, stepFile, stepNote, stepToNextConflict, toggleDiffView, toggleNoteCollapsed, collapseNearestNote, applyDiffView, revealDiffRow, toggleNotesAgent, updateDiffNav, paintHunkSel, hunkState, collapseDiffRows, clearRowSelection };
