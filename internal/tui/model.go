@@ -925,7 +925,8 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// flight (a commit pair's scope arrives by its own message) is newer
 		// than the identity the loader snapshotted at dispatch: keep it.
 		lateAddr, lateSet, lateReview := dv.noteAddr, dv.previewSet, dv.reviewID
-		dv.cancelTok() // the view being replaced needs its colours no more
+		autoTag := dv.mdAutoTag // the file [ui] rendered_diff already opened rendered
+		dv.cancelTok()          // the view being replaced needs its colours no more
 		*dv = *msg.view
 		if dv.noteAddr.Path == "" && lateAddr.Path != "" {
 			dv.noteAddr, dv.previewSet = lateAddr, lateSet
@@ -937,6 +938,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		dv.compare = dv.compare || compare
 		dv.search, dv.searchOrig = search, searchOrig
 		dv.onOld = onOld
+		dv.mdAutoTag = autoTag
 		dv.lsel.clear()
 		if dv.search.active() {
 			dv.refindAfterRebuild()
@@ -951,10 +953,13 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// A parked navigate lands HERE, not at open time: *dv = *msg.view above
 		// has just overwritten curLine and offset with the loader's values.
 		var scmd tea.Cmd
+		parked := (m.pendingSteer != nil && m.pendingSteer.tag == msg.tag) ||
+			(m.diffLand != nil && m.diffLand.tag == msg.tag) || (m.noteLand != nil && m.noteLand.tag == msg.tag)
 		m, scmd = m.drainPendingDiff(dv)
 		// Leaving a stack (S) parked the line the reader was on: the view it
 		// named exists only now.
 		m = m.drainLineLanding(dv, msg.tag)
+		m = m.autoRenderedDiff(dv, msg.tag, parked)
 		return m, tea.Batch(m.loadNotesCmd(), scmd, m.diffTokCmd(dv, msg.tag, nil))
 	case notesLoadedMsg:
 		dv := m.diffLayer()

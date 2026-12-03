@@ -75,6 +75,9 @@ func (p *docPane) hint(m Model) string {
 	if p.d.bands() != nil {
 		h = i18n.T("[n/p] anchors") + "  " + h
 	}
+	if renderable(p.d) {
+		h = renderedLead(p.d.path, h)
+	}
 	return h
 }
 
@@ -98,6 +101,9 @@ func (p *docPane) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 		return nm, cmd
 	}
 	if nm, cmd, ok := m.previewSearchKey(msg); ok {
+		return nm, cmd
+	}
+	if nm, cmd, ok := m.previewRenderedKey(msg); ok { // M: the file rendered (md_file.go)
 		return nm, cmd
 	}
 	if nm, cmd, ok := m.diffKey(p.d, msg); ok {

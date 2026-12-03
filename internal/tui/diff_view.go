@@ -41,6 +41,9 @@ const (
 // cursor (see diff_cursor.go) — arrows/wheel move only the former, j/k/pgup/
 // pgdown/home/end/n/p move the latter and scroll minimally to follow it.
 type diffView struct {
+	// mdAutoTag is the load tag [ui] rendered_diff last acted on for this
+	// view (md_file.go autoRenderedDiff): once per file opened.
+	mdAutoTag  string
 	title      string         // file path, shown in the header
 	context    string         // "HEAD → working tree" or "@ <short-hash> <subject>"
 	rev        string         // commit-ish the NEW side came from; "" = working tree (used by h→history)

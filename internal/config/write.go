@@ -77,6 +77,12 @@ func SetGlobalUITheme(path, name string) error {
 	return setScalarLine(path, "ui", "theme", strconv.Quote(name))
 }
 
+// SetGlobalUIRenderedDiff persists `[ui] rendered_diff` to the global config
+// file (preserving comments), backing the Settings "Rendered diffs" toggle.
+func SetGlobalUIRenderedDiff(path string, on bool) error {
+	return setScalarLine(path, "ui", "rendered_diff", strconv.FormatBool(on))
+}
+
 // SetGlobalUIFileWidth persists `[ui] file_width = n` to the GLOBAL config
 // (callers pass DefaultGlobalPath() — a reading width is per-human, like the
 // theme), preserving comments. Callers check ValidFileWidth first.

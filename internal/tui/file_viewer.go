@@ -94,6 +94,9 @@ func (fv *fileViewer) updateKey(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 	if nm, cmd, ok := m.previewSearchKey(msg); ok {
 		return nm, cmd
 	}
+	if nm, cmd, ok := m.previewRenderedKey(msg); ok { // M: the file rendered (md_file.go)
+		return nm, cmd
+	}
 	if msg.String() == "D" && (m.canFlip(fv.openFile) || fv.diff != nil) { // the narrow fallback's file ⇄ diff
 		return m.flipDiff(fv.openFile)
 	}

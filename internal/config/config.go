@@ -113,6 +113,9 @@ type UIConfig struct {
 	// Empty = unset; resolved to "on".
 	AgentSteering string `toml:"agent_steering"`
 
+	// RenderedDiff opens the diff of a markdown or HTML file as its rendered
+	// view at once (M shows the source diff). Single-file diffs only.
+	RenderedDiff       bool `toml:"rendered_diff"`
 	ShowEOLOnlyChanges bool `toml:"show_eol_only_changes"` // surface files whose only unstaged change is line endings (CRLF↔LF); false (default) hides them as noise
 
 	// DisableSlowOpConfirm turns OFF the yes/no confirmation shown before slow
@@ -508,6 +511,9 @@ func overlayUI(dst *UIConfig, src UIConfig) {
 	// only a true in a higher layer overlays — matching the zero-is-unset rule.
 	if src.ShowEOLOnlyChanges {
 		dst.ShowEOLOnlyChanges = true
+	}
+	if src.RenderedDiff {
+		dst.RenderedDiff = true
 	}
 	if src.DisableSlowOpConfirm {
 		dst.DisableSlowOpConfirm = true

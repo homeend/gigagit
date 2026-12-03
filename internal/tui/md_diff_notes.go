@@ -329,7 +329,7 @@ func (l *mdDiffLayer) landRow(m Model, side, no, w, body int) bool {
 		return false
 	}
 	i := l.dispOf(side, no)
-	if i < 0 && l.pref.Partial && !l.unfolded {
+	if i < 0 && l.partial() {
 		l.unfolded = true
 		l.layout(m, w, body)
 		i = l.dispOf(side, no)
@@ -350,6 +350,9 @@ func (l *mdDiffLayer) landRow(m Model, side, no, w, body int) bool {
 // a stack's cursor can leave it under the view (a status refresh dropped the
 // file), and the cursor's file is what every note gate of the diff reads.
 func (l *mdDiffLayer) noteSource(m Model) (v, d *diffView, ok bool) {
+	if l.file { // a file read outside a diff: a diff further down the stack is not its source
+		return nil, nil, false
+	}
 	v = m.diffLayer()
 	d, path, ok := m.mdDiffSource()
 	return v, d, ok && v != nil && d != nil && path == l.title
@@ -583,7 +586,7 @@ func (l *mdDiffLayer) addNote(m Model) (Model, tea.Cmd) {
 // stepNote moves the cursor to the next (dir > 0) or previous row carrying a
 // thread; one under a fold opens the folds first.
 func (l *mdDiffLayer) stepNote(m Model, dir, w, body int) Model {
-	if len(l.threads) > 0 && l.pref.Partial && !l.unfolded {
+	if len(l.threads) > 0 && l.partial() {
 		for _, th := range l.threads {
 			if l.dispOf(th.side, th.no) < 0 {
 				l.unfolded = true
@@ -607,7 +610,7 @@ func (l *mdDiffLayer) stepNote(m Model, dir, w, body int) Model {
 		return m
 	}
 	l.row = best
-	if !l.pref.Single {
+	if !l.single() {
 		for _, th := range l.threads { // the cursor's column: the note's
 			if l.dispOf(th.side, th.no) == best {
 				l.side = th.side

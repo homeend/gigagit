@@ -54,6 +54,7 @@ var settingDocs = []settingDoc{
 	{"ui", "theme", "terminal", "TUI colours: terminal (default; inherit the terminal's own scheme), dark (Windows Terminal Campbell look, pinned everywhere), light (neutral light grey, charcoal text); cycle from the , Settings menu. To retune a theme's individual colours, run `gg config populate` — it writes a commented [themes.<name>] override table per theme"},
 	{"ui", "agent_steering", "on", "accept live-steering commands from `gg session` (an AI agent putting your window on the line it just annotated): on (default) or off; with off the TUI and gg web write no session presence and gg session reports no session"},
 
+	{"ui", "rendered_diff", false, "open the diff of a markdown or HTML file as its rendered view at once — the text a reader sees, old and new — instead of the source diff (M shows the source; a diff with no difference in the rendered text, and one that cannot be rendered, opens as source). One file's diff only: a stacked diff keeps its M key"},
 	{"ui", "show_eol_only_changes", false, "show files whose only unstaged change is line endings (CRLF↔LF); default hides them as noise"},
 	{"ui", "disable_slow_op_confirm", false, "skip the yes/no confirmation shown before slow working-tree ops (switch, checkout, pull, merge, rebase, fast-forward, reset)"},
 
