@@ -25,6 +25,8 @@ import { noteMark, noteTitleParts, seedCollapsed, setAllCollapsed, toggleCollaps
 import { featureDisabled } from "./preflight.js";
 import { badgeRunCols, badgeRunHTML, fitNoteTitle, frameClass, metaDetailsHTML, metaLinesHTML, titleMetaHTML } from "./notemeta.js";
 import { mdHTML, mdInlineHTML } from "./markdown.js";
+import { mdDiffRefusal, openMdDiff } from "./mddiff.js";
+import { diffPathOf, isMarkdownPath } from "./mdunits.js";
 import { openShelfNotes } from "./shelfnotes.js";
 import { copyServerLink, currentWorkingReview, reviewActiveIn, workingReviewMarkHTML, workingReviewedPaths, workingReviewRowHTML, leaveRangeReview, leaveReview, notedRowMenu, openNotedPath, openRangeReview, openReview, openReviewOverview, refreshReviewMeta, renderReviewFiles, reviewActive, reviewBackFromCommit, reviewMenu, reviewRowsHTML, scopeRowMenu, setReviewHeader, showReviewSummary } from "./reviews.js";
 import { closeGoneOverview, openPermanentOverview, openViewer } from "./viewer.js";
@@ -5109,6 +5111,48 @@ function updateDiffNav() {
   $("prev-change").disabled = !any;
   $("next-change").disabled = !any;
   $("hist-btn").disabled = $("blame-btn").disabled = !state.diffCtx;
+  // rendered: offered for a markdown file only (in a stack: the file being read)
+  const md = mdDiffSrc();
+  $("md-btn").classList.toggle("hidden", !md || !isMarkdownPath(md.path));
+}
+
+// mdDiffSrc is the diff being read and its path, for the rendered view (M):
+// the open diff, or in a stack the file the reader is in. The path is the
+// DIFF's own (the URL it was read from), never a list's cursor: a step to
+// another file leaves the last diff in state.lastDiff until the new one
+// lands. diff is null while it loads; why is a refusal already known. null
+// when no file's diff is on screen.
+function mdDiffSrc() {
+  const na = "rendered view: not available for this diff";
+  if (conflictPick || state.layout !== "diff") return null;
+  if (state.stack) {
+    const st = state.stack;
+    const s = st.slots[st.anchor];
+    if (!s || !s.path) return null; // a review's Summary is being read, not a file
+    if (s.load === "error") return { path: s.path, diff: null, why: na };
+    return { path: s.path, diff: s.diff || null };
+  }
+  // What the pane shows decides: a notice in place of the table means the
+  // last diff is not (yet) the one on screen.
+  const note = diffBodyEl().querySelector(":scope > .notice");
+  const shown = note ? note.textContent : "";
+  const ctxPath = (state.diffCtx && state.diffCtx.path) || "";
+  if (shown.startsWith("loading")) return ctxPath ? { path: ctxPath, diff: null } : null;
+  const d = state.lastDiff;
+  if (!d || shown.startsWith("error:")) return ctxPath ? { path: ctxPath, diff: null, why: na } : null;
+  const path = diffPathOf(d);
+  return path ? { path, diff: d } : null;
+}
+
+// openRenderedDiff is M and the rendered button: the markdown file being read,
+// rendered (mddiff.js) — or the reason it cannot be.
+function openRenderedDiff() {
+  const src = mdDiffSrc();
+  if (!src) return opLine(mdDiffRefusal(null), true);
+  openMdDiff(src, () => {
+    const now = mdDiffSrc();
+    return !!now && now.diff === src.diff;
+  });
 }
 
 
@@ -6497,6 +6541,8 @@ $("unstage-all").addEventListener("click", () => {
   if (paths.length) stage({ paths, unstage: true }); // engine.Stage{All} can't unstage
 });
 
+$("md-btn").addEventListener("click", openRenderedDiff);
+
 $("hist-btn").addEventListener("click", () => {
   if (state.diffCtx) openFileHistory(state.diffCtx.path, state.diffCtx.rev);
 });
@@ -6504,4 +6550,4 @@ $("hist-btn").addEventListener("click", () => {
 $("blame-btn").addEventListener("click", () => {
   if (state.diffCtx) openFileBlame(state.diffCtx.path, state.diffCtx.rev);
 });
-export { clearFileMarks, abortDiffTok, panBarsKey, disarmFileStep, lineCursorKey, closeFileFilter, fileCursorHidden, fileShown, openFileFilter, shownFileIdx, curHitEl, repaintDiffHits, diffBody, diffBodyEl, diffTable, openFileChangeDiff, allFilesOK, allFilesShown, previewBack, gotoDiffKey, diffRowAt, rangeKey, armRangeNotes, showRangeNotes, loadPairCounts, getDiff, cycleImageLayout, flipImage, footImageChip, landNote, rowNoteCount, setDiffBack, NOTE_BADGE_COLS, fileCols, filePathHTML, setFilesKind, SECTION_LABELS, changeStepTarget, landChange, stackHuntSlots, diffSearch, goToDiffHit, rowNoteCtx, rowLinkCtx, notesFor, globalNoteCtx, noteCollapseKey, closeConflictPick, fileDiffURL, setDiffTitle, updateLinkCompareFiles, activeFileList, diffScrollKey, diffSearchKey, diffSearchBar, scrollKey, applyFilesHidden, unfoldFilesForOpen, applyTextMode, cycleTextMode, mountPanBars, toggleFilesHidden, setCommitTitle, setFilesDesc, commitBody, commitMetaParts, addNotePrompt, noteBadgeHTML, applyCompareFilter, cfSideCount, clearDiffHunks, commitMetaLine, copyPathRows, conflictPick, cycleFilesSort, diffChangeBlocks, toggleMark, diffHTML, diffHunks, drillOut, editNotePrompt, enterFilesStage, fetchNotes, exitStatusToList, hunkAttr, hunkCls, hunkEligible, markDiffRow, setDiffRange, clearDiffRange, firstHeldLine, renderCell, openCompare, openConflictPicker, openEntryCompare, openLinkCompare, openEntryFileDiff, notesArmed, openFile, openStatusDiff, openWorkingTree, paintConflictPicks, reconcileStatusView, renderCompareBar, renderDiff, renderFiles, refreshNoteCounts, renderResolveBar, reopenAfterHunkStage, replyNotePrompt, resolveConflictPicked, setAllConflictPicks, setFilesMeta, setLayout, stage, stepChange, stepFile, stepNote, stepToNextConflict, toggleDiffView, toggleNoteCollapsed, collapseNearestNote, applyDiffView, revealDiffRow, toggleNotesAgent, updateDiffNav, paintHunkSel, hunkState, collapseDiffRows, clearRowSelection };
+export { openRenderedDiff, mdDiffSrc, clearFileMarks, abortDiffTok, panBarsKey, disarmFileStep, lineCursorKey, closeFileFilter, fileCursorHidden, fileShown, openFileFilter, shownFileIdx, curHitEl, repaintDiffHits, diffBody, diffBodyEl, diffTable, openFileChangeDiff, allFilesOK, allFilesShown, previewBack, gotoDiffKey, diffRowAt, rangeKey, armRangeNotes, showRangeNotes, loadPairCounts, getDiff, cycleImageLayout, flipImage, footImageChip, landNote, rowNoteCount, setDiffBack, NOTE_BADGE_COLS, fileCols, filePathHTML, setFilesKind, SECTION_LABELS, changeStepTarget, landChange, stackHuntSlots, diffSearch, goToDiffHit, rowNoteCtx, rowLinkCtx, notesFor, globalNoteCtx, noteCollapseKey, closeConflictPick, fileDiffURL, setDiffTitle, updateLinkCompareFiles, activeFileList, diffScrollKey, diffSearchKey, diffSearchBar, scrollKey, applyFilesHidden, unfoldFilesForOpen, applyTextMode, cycleTextMode, mountPanBars, toggleFilesHidden, setCommitTitle, setFilesDesc, commitBody, commitMetaParts, addNotePrompt, noteBadgeHTML, applyCompareFilter, cfSideCount, clearDiffHunks, commitMetaLine, copyPathRows, conflictPick, cycleFilesSort, diffChangeBlocks, toggleMark, diffHTML, diffHunks, drillOut, editNotePrompt, enterFilesStage, fetchNotes, exitStatusToList, hunkAttr, hunkCls, hunkEligible, markDiffRow, setDiffRange, clearDiffRange, firstHeldLine, renderCell, openCompare, openConflictPicker, openEntryCompare, openLinkCompare, openEntryFileDiff, notesArmed, openFile, openStatusDiff, openWorkingTree, paintConflictPicks, reconcileStatusView, renderCompareBar, renderDiff, renderFiles, refreshNoteCounts, renderResolveBar, reopenAfterHunkStage, replyNotePrompt, resolveConflictPicked, setAllConflictPicks, setFilesMeta, setLayout, stage, stepChange, stepFile, stepNote, stepToNextConflict, toggleDiffView, toggleNoteCollapsed, collapseNearestNote, applyDiffView, revealDiffRow, toggleNotesAgent, updateDiffNav, paintHunkSel, hunkState, collapseDiffRows, clearRowSelection };

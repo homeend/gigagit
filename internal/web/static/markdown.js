@@ -43,6 +43,7 @@ export function mdInlineHTML(inl, esc, depth = 0, opts) {
       case "strong": out += `<strong>${kids()}</strong>`; break;
       case "em": out += `<em>${kids()}</em>`; break;
       case "del": out += `<del>${kids()}</del>`; break;
+      case "mark": out += `<mark class="md-mark">${kids()}</mark>`; break; // a rendered diff's changed text (internal/mddiff)
       case "link": out += anchor(n.url, kids(), esc); break;
       case "image": out += anchor(n.url, esc(str(n.t) ? `[image: ${str(n.t)}]` : "[image]"), esc); break;
       case "anchor":

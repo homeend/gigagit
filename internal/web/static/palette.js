@@ -16,7 +16,7 @@ import { openExtToolsView } from "./exttools.js";
 import { openSessionErrorsView } from "./sessionerrors.js";
 import { startReview } from "./review.js";
 import { gotoCommitPrompt, openCommitFilter, toggleGraphMode } from "./commits.js";
-import { openWorkingTree, toggleFilesHidden } from "./files.js";
+import { openRenderedDiff, openWorkingTree, toggleFilesHidden } from "./files.js";
 import { toggleStacked } from "./stackview.js";
 import { toast } from "./toast.js";
 import { extraRows } from "./menus.js";
@@ -96,6 +96,7 @@ function commandCatalog() {
     { label: "toggle sidebar", detail: "t", run: () => toggleSidebar() },
     { label: "toggle graph", detail: "g", run: () => toggleGraphMode() },
     { label: "toggle stacked diff", detail: "S", run: () => toggleStacked() },
+    { label: "rendered markdown", detail: "M", run: () => openRenderedDiff() },
     hostedRow({ label: "Switch to TUI", detail: "", run: () => switchToTUI() }),
     { label: "agents, AI tasks, overviews & notes…", detail: "ctrl+\\", run: () => openSwitcher() },
     { label: "version", detail: "", run: () => openVersion() },
@@ -623,6 +624,7 @@ function openGlobalMenu() {
     { header: "UI" },
     { label: "command palette…", act: () => openPalette("cmd") },
     { label: "refresh", act: () => manualRefresh() },
+    { label: "rendered markdown (M)", act: () => openRenderedDiff() },
     { label: "session errors…", act: () => openSessionErrorsView() },
     { label: "toggle file list", act: () => toggleFilesHidden() },
     { label: "toggle graph", act: () => toggleGraphMode() },

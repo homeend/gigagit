@@ -58,6 +58,11 @@ type uiStateWire struct {
 	// TextMode is the long-line display mode shared by the diff pane, the
 	// history overlay and blame: "wrap" (the default), "scroll" or "cutoff".
 	TextMode string `json:"text_mode"`
+	// MdSingle / MdMarks / MdPartial are the rendered markdown diff's layout
+	// (one column), tint and changed-rows-only choices (mddiff.js).
+	MdSingle  bool `json:"md_single"`
+	MdMarks   bool `json:"md_marks"`
+	MdPartial bool `json:"md_partial"`
 	// Sorts is the per-list display order (list name -> sort mode). Always
 	// emitted (never null) so the client can index it without a guard.
 	Sorts map[string]string `json:"sorts"`
@@ -97,6 +102,9 @@ func (s *Server) handleUIStateGet(w http.ResponseWriter, r *http.Request) {
 		Sorts:              allowedSorts(st.Sorts), // re-resolved: the file is editable by hand
 		DiffView:           allowedDiffView(st.DiffView),
 		TextMode:           allowedTextMode(st.TextMode),
+		MdSingle:           st.MdSingle,
+		MdMarks:            st.MdMarks,
+		MdPartial:          st.MdPartial,
 	})
 }
 
@@ -126,6 +134,9 @@ func (s *Server) handleUIStateSet(w http.ResponseWriter, r *http.Request) {
 		Sorts:              allowedSorts(in.Sorts),
 		DiffView:           allowedDiffView(in.DiffView),
 		TextMode:           allowedTextMode(in.TextMode),
+		MdSingle:           in.MdSingle,
+		MdMarks:            in.MdMarks,
+		MdPartial:          in.MdPartial,
 	}); err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return

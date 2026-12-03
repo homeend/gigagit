@@ -736,6 +736,14 @@ CLI (`gg pr view`, `gg pr comments`) keeps the raw markdown for agents. In the
 TUI a link reads `text (url)`, code blocks and tables are clipped rather than
 reflowed, and the styles are terminal attributes, so every theme shows them.
 
+A **markdown file's diff** can be read rendered in `gg web` as well: `M` (or
+the **rendered** button, shown for a `.md` file) puts the old and the new
+version side by side as formatted text, the changes marked and
+formatting-only changes gone — `tab` one column, `m` marks, `f` changed rows
+only, `n` / `p` step the changes, `/` searches, `esc` goes back. It is the
+TUI's `M`; the line cursor, go to line and review notes of that view are TUI
+only so far.
+
 `refs/gg/pr/<n>` is local only: never pushed, never shown in the commit graph.
 The fetch goes through whichever of your remotes names the base repository, so
 it uses your own ssh/https setup. `gh` is detected once per run; without a
