@@ -104,9 +104,12 @@ rendered, the changes marked, formatting-only changes gone; tab / m / f /
 change steps / search, the three choices remembered per frontend — the web
 compares whole rendered units, a paragraph or a code line, where the TUI
 compares rows wrapped at its column width, so "change X/N" agrees and a row
-does not; the web adds a rendered button and a click-to-open fold; **TUI
-only so far:** the line cursor, `:` go to line and review notes in that
-view) ·
+does not; the web adds a rendered button and a click-to-open fold. The line
+cursor, `:` go to line and the diff's review notes are in both; the web's
+note keys are its diff pane's — `c E R`, `z` / `Z` fold (the TUI's `o`),
+`}` / `{`, `a`, resolve in the thread's right-click menu (the TUI's `x`) —
+`←` / `→` choose the column (the TUI's alt+arrows, which a browser keeps
+for history), and `}` / `{` wrap as in the web's diff) ·
 **note folding** (every note box: click the title, `z` / `Z` — the TUI's
 `o` / `O`).
 

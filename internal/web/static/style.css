@@ -2320,7 +2320,25 @@ body.lm-scroll .vline.vcur .vno { background: var(--sel); }
 #mdd-box.marks #mdd-body .mdd-cell.r mark.md-mark { background: var(--span-add); }
 #mdd-box.marks #mdd-body .mdd-row.change > .mdd-cell.l, #mdd-box.marks #mdd-body .mdd-row.del > .mdd-cell.l { background: var(--del-bg, rgba(229,83,75,.13)); }
 #mdd-box.marks #mdd-body .mdd-row.change > .mdd-cell.r, #mdd-box.marks #mdd-body .mdd-row.add > .mdd-cell.r { background: var(--add-bg, rgba(87,171,90,.13)); }
-#mdd-body .mdd-row.cur { border-left-color: var(--accent); }
+#mdd-body .mdd-row.chg { border-left-color: var(--accent); }
+/* the line cursor: one cell, tinted — the change bar above is the row's edge */
+#mdd-body .mdd-cell.at { background: var(--sel); box-shadow: inset 2px 0 0 var(--fg); }
+#mdd-line { color: var(--accent); font-size: 11px; white-space: nowrap; }
+#mdd-flash.err { color: var(--err, #e5534b); white-space: normal; }
+/* review notes: the diff's boxes, under the unit that holds their line */
+#mdd-body .mdd-notes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 22px; border-left: 2px solid transparent; }
+#mdd-box.single #mdd-body .mdd-notes { grid-template-columns: 1.6ch minmax(0, 1fr); column-gap: 4px; }
+#mdd-body .mdd-notes.file, #mdd-box.single #mdd-body .mdd-notes.file { display: block; }
+#mdd-body .mdd-ncell { min-width: 0; padding: 0 6px 6px; }
+#mdd-body .mdd-notes > .mdd-ncell.l { padding-right: 16px; }
+#mdd-body .mdd-note { cursor: context-menu; }
+#mdd-body .mdd-note .notetitle { background: var(--bg-alt); }
+#mdd-body .mdd-note.flash .notebox { background: var(--sel); }
+#mdd-body .mdd-note.collapsed .notefold::before { content: "▸ "; }
+#mdd-body .mdd-note.collapsed .notesum, #mdd-body .mdd-note.collapsed .notetext, #mdd-body .mdd-note.collapsed .notelink,
+#mdd-body .mdd-note.collapsed .mline, #mdd-body .mdd-note.collapsed .mdetail, #mdd-body .mdd-note.collapsed .mrun,
+#mdd-body .mdd-note.collapsed .notereply { display: none; }
+#mdd-body .mdd-note.collapsed .notebox { padding: 8px 12px 2px; }
 #mdd-body .mdd-fold { color: var(--dim); font-size: 11px; text-align: center; padding: 4px 0; margin: 4px 0; border-top: 1px dashed var(--border); border-bottom: 1px dashed var(--border); cursor: pointer; user-select: none; }
 #mdd-body .mdd-fold:hover { color: var(--fg); }
 #mdd-body .mdd-empty { color: var(--dim); padding: 20px; text-align: center; }

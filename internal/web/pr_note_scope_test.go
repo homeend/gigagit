@@ -96,7 +96,7 @@ func TestPageSendsThePRWithANote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), "pr: (ad.ctx.preview && ad.ctx.preview.pr) || 0,") {
+	if !strings.Contains(string(b), "pr: (ctx.preview && ctx.preview.pr) || 0,") {
 		t.Fatal("files.js's note add does not send the PR number")
 	}
 }

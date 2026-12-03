@@ -40,6 +40,8 @@ function clearOpLine(text) {
 
 function opLine(text, isErr) {
   if (state.uiBlocked && isErr) return; // a request caught by the flip: the re-read on return replaces it
+  // A layer that covers the page shows a failure in its own notice (mddiff.js).
+  if (text && isErr) document.dispatchEvent(new CustomEvent("gg:operr", { detail: text }));
   const el = $("op-line");
   $("op-text").textContent = text || "";
   el.classList.toggle("err", !!isErr);

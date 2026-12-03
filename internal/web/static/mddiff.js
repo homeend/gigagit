@@ -15,19 +15,32 @@
 // paragraphs, not the TUI's wrapped rows: "change X/N" counts the same
 // changes, a "row" here is a paragraph.
 //
-// mdunits.js is the pure half (what a layout shows, how a unit is painted).
+// A LINE CURSOR sits on one unit (and, in two columns, one side): the header
+// names the source lines it was written on, : lands a line, and the diff's
+// review notes are drawn under the unit that holds their line. The view stores
+// no notes and writes none: it reads the diff under it and acts through that
+// diff's own note code (the host files.js hands in) — c E R z Z a } { are the
+// diff pane's keys. Before every write the file under the view is checked to
+// be the one it was opened on, and its diff the one that was rendered.
+//
+// mdunits.js is the pure half (what a layout shows, where a note sits, how a
+// unit is painted).
 import { $, esc, postJSON, state } from "./core.js";
 import { closeLayer, pushLayer, scrollLayerKey } from "./layers.js";
 import { opLine } from "./ops.js";
 import { registerHelp } from "./menus.js";
 import { saveUI } from "./uistate.js";
+import { openGotoLine } from "./gotoline.js";
 import { Search } from "./inviewsearch.js";
 import { bindSearchBar } from "./searchbar.js";
 import { docSearchHost } from "./docsearch.js";
-import { isMarkdownPath, planRows, sideLines, unitHTML } from "./mdunits.js";
+import { anchorLine, isMarkdownPath, lineMaps, placeNotes, planRows, rowForLine, sideLines, unitHTML, unitSpan } from "./mdunits.js";
 
-// The view on screen: the comparison, the plan painted from it, the folds the
-// reader opened and the change the reader is on (-1: none yet).
+// The view on screen: the comparison (res) of one diff object (diff) of one
+// file (path), the folds the reader opened (true: all), the change the reader
+// is on (cur, -1: none yet), the line cursor (at: {row, side}; col: the side
+// the reader chose), the thread } { last landed on (noteId), and gone: the
+// diff under the view is no longer this file's.
 let view = null;
 let gen = 0; // a newer open (or a close) makes an older answer stale
 
@@ -55,7 +68,7 @@ function mdDiffRefusal(src) {
 // openMdDiff shows src rendered, or says why it cannot (the op line). still()
 // is asked when the answer lands: false = the reader left that diff meanwhile
 // (another file, esc), and the view must not open over what they see now.
-async function openMdDiff(src, still = () => true) {
+async function openMdDiff(src, still = () => true, host = null) {
   const why = mdDiffRefusal(src);
   if (why) return opLine(why, true);
   const mine = ++gen;
@@ -67,13 +80,14 @@ async function openMdDiff(src, still = () => true) {
     return opLine(/too large/i.test(err.message) ? "rendered view: the file is too large" : "rendered view: " + err.message, true);
   }
   if (mine !== gen || !still()) return; // another open, or the reader moved on
-  view = { res, title: src.title || src.path, open: new Set(), cur: -1 };
+  view = { res, title: src.title || src.path, path: src.path, diff: src.diff, maps: lineMaps(src.diff.rows), host, open: new Set(), cur: -1, at: null, col: "new", noteId: "", gone: false, sig: "" };
   search.clear();
   bar.reset();
   $("mdd-title").textContent = "rendered: " + view.title;
   pushLayer("mdd", $("mdd"), { onKey, onClose: () => { view = null; gen++; } });
   $("mdd-box").classList.remove("sel-l", "sel-r");
   paint(true);
+  edgeCursor(false);
   bodyEl().scrollTop = 0;
   bodyEl().focus({ preventScroll: true });
 }
@@ -93,12 +107,21 @@ function paint(fresh) {
   box.classList.toggle("single", p.single);
   box.classList.toggle("marks", p.single || p.marks);
   const at = fresh ? null : topRow();
-  const plan = planRows(view.res, { single: p.single, partial: p.partial, open: view.open });
+  const nc = notesNow();
+  const place = nc ? placeNotes(view.res, view.maps, nc.notes.filter(view.host.shown)) : null;
+  view.sig = noteSig(nc);
+  const boxes = (list) => list.map((n) => view.host.boxHTML(n, nc.ad, 0)).join("");
+  const plan = planRows(view.res, { single: p.single, partial: p.partial, open: view.open, place });
   let html = "";
   for (const e of plan) {
     const c = e.change !== undefined ? ` data-c="${e.change}"` : "";
     if (e.kind === "fold") {
-      html += `<div class="mdd-fold" data-from="${e.from}" data-i="${e.from}" title="show these rows">⋯ ${e.n} unchanged ${e.n === 1 ? "row" : "rows"}</div>`;
+      const notes = e.notes ? ` · ◆ ${e.notes}` : ""; // threads wait under it
+      html += `<div class="mdd-fold" data-from="${e.from}" data-i="${e.from}" title="show these rows">⋯ ${e.n} unchanged ${e.n === 1 ? "row" : "rows"}${notes}</div>`;
+    } else if (e.kind === "notes") {
+      if (e.file) html += `<div class="mdd-notes file" data-i="-1">${boxes(e.list)}</div>`;
+      else if (e.list) html += `<div class="mdd-notes" data-i="${e.row}"><span class="mdd-sign"></span><div class="mdd-ncell ${e.side === "old" ? "l" : "r"}">${boxes(e.list)}</div></div>`;
+      else html += `<div class="mdd-notes" data-i="${e.row}"><div class="mdd-ncell l">${boxes(e.l)}</div><div class="mdd-ncell r">${boxes(e.r)}</div></div>`;
     } else if (e.kind === "pair") {
       html += `<div class="mdd-row ${rowClass(e.rk)}" data-i="${e.row}"${c}>${cell(e.a, "l")}${cell(e.b, "r")}</div>`;
     } else {
@@ -110,6 +133,7 @@ function paint(fresh) {
   bodyEl().innerHTML = html;
   const cur = view.cur >= 0 ? bodyEl().querySelector(`[data-c="${view.cur}"]`) : null;
   if (cur) markStretch(cur); // the change the reader is on stays marked
+  showCursor(); // and the line cursor where it was
   if (at) restoreTop(at);
   doc.render(); // a kept query follows the repaint
   bar.paint();
@@ -157,6 +181,7 @@ function syncChrome() {
   $("mdd-marks").disabled = p.single; // one column always marks the changes
   $("mdd-fold").setAttribute("aria-pressed", String(p.partial));
   $("mdd-truncated").classList.toggle("hidden", !view.res.truncated);
+  $("mdd-line").textContent = lineLabel();
 }
 
 // stepChange lands the next / previous change in the middle of the screen.
@@ -183,24 +208,342 @@ function stepChange(dir) {
 function landChange(el) {
   view.cur = Number(el.dataset.c);
   markStretch(el);
+  const c = cellIn(el, view.col);
+  if (c) setCursor(c, false); // the cursor goes where the step lands
   el.scrollIntoView({ block: "center" });
   syncChrome();
 }
 
 // markStretch puts the bar on a change's rows: every changed row from its first.
 function markStretch(el) {
-  for (const o of bodyEl().querySelectorAll(".mdd-row.cur")) o.classList.remove("cur");
-  for (let r = el; r && r.classList.contains("mdd-row") && !r.classList.contains("same") && (r === el || !r.hasAttribute("data-c")); r = r.nextElementSibling) {
-    r.classList.add("cur");
+  for (const o of bodyEl().querySelectorAll(".mdd-row.chg")) o.classList.remove("chg");
+  for (let r = el; r; r = r.nextElementSibling) {
+    if (r.classList.contains("mdd-notes")) continue; // a thread's box sits inside the stretch
+    if (!r.classList.contains("mdd-row") || r.classList.contains("same") || (r !== el && r.hasAttribute("data-c"))) break;
+    r.classList.add("chg");
   }
 }
 
+// --- the line cursor ----------------------------------------------------------
+// A cursor target is a painted cell that holds a unit; folds and note boxes
+// are stepped over.
+const cells = () => Array.from(bodyEl().querySelectorAll(".mdd-row > .mdd-cell")).filter((c) => c.firstElementChild);
+const sideOf = (cell) => (cell.classList.contains("l") ? "old" : "new");
+const rowOf = (cell) => Number(cell.parentElement.dataset.i);
+
+// cellIn is row element el's cell on side, else its other one (a row with
+// nothing on the cursor's side shows the cursor on the other).
+function cellIn(el, side) {
+  const own = Array.from(el.children).filter((c) => c.classList.contains("mdd-cell") && c.firstElementChild);
+  return own.find((c) => sideOf(c) === side) || own[0] || null;
+}
+
+// cellAt is the painted cell of unit (row, side), or null (under a fold).
+function cellAt(row, side) {
+  let other = null;
+  for (const el of bodyEl().querySelectorAll(`.mdd-row[data-i="${row}"]`)) {
+    for (const c of el.children) {
+      if (!c.classList.contains("mdd-cell") || !c.firstElementChild) continue;
+      if (sideOf(c) === side) return c;
+      other = other || c;
+    }
+  }
+  return other;
+}
+
+function setCursor(cell, reveal = true) {
+  if (!view || !cell) return;
+  view.at = { row: rowOf(cell), side: sideOf(cell) };
+  showCursor();
+  if (reveal) cell.scrollIntoView({ block: "nearest" });
+  $("mdd-line").textContent = lineLabel();
+}
+
+function showCursor() {
+  for (const o of bodyEl().querySelectorAll(".mdd-cell.at")) o.classList.remove("at");
+  const c = view && view.at ? cellAt(view.at.row, view.at.side) : null;
+  if (c) c.classList.add("at");
+  return c;
+}
+
+// curUnit is the unit under the cursor: {u, side, no (its number on its side)}.
+function curUnit() {
+  if (!view || !view.at) return null;
+  const r = view.res.rows[view.at.row];
+  if (!r) return null;
+  const no = view.at.side === "old" ? r.a : r.b;
+  const u = no > 0 ? view.res[view.at.side][no - 1] : null;
+  return u ? { u, side: view.at.side, no } : null;
+}
+
+// lineLabel names the cursor's source lines: "line 12", "lines 12–14 (old)".
+function lineLabel() {
+  const c = curUnit();
+  const sp = c ? unitSpan(c.u, view.maps[c.side]) : null;
+  if (!sp) return "";
+  return (sp.first === sp.last ? "line " + sp.first : `lines ${sp.first}–${sp.last}`) + (c.side === "old" ? " (old)" : "");
+}
+
+function stepCursor(dir) {
+  const all = cells();
+  if (!all.length) return;
+  const cur = bodyEl().querySelector(".mdd-cell.at");
+  if (!cur) return setCursor(all[dir > 0 ? 0 : all.length - 1]);
+  const rows = Array.from(bodyEl().querySelectorAll(".mdd-row"));
+  for (let i = rows.indexOf(cur.parentElement) + dir; i >= 0 && i < rows.length; i += dir) {
+    const c = cellIn(rows[i], view.col);
+    if (c) return setCursor(c);
+  }
+}
+
+// pageCursor scrolls a screen and puts the cursor on the first unit on it.
+function pageCursor(dir) {
+  const body = bodyEl();
+  body.scrollTop += dir * (body.clientHeight - 40);
+  const top = body.getBoundingClientRect().top;
+  const rows = Array.from(body.querySelectorAll(".mdd-row"));
+  const el = rows.find((r) => r.getBoundingClientRect().top >= top - 1) || rows[rows.length - 1];
+  const c = el ? cellIn(el, view.col) : null;
+  if (c) setCursor(c, false);
+}
+
+function edgeCursor(last) {
+  const rows = Array.from(bodyEl().querySelectorAll(".mdd-row"));
+  const el = rows[last ? rows.length - 1 : 0];
+  const c = el ? cellIn(el, view.col) : null;
+  if (!c) return;
+  bodyEl().scrollTop = last ? bodyEl().scrollHeight : 0;
+  setCursor(c, false);
+}
+
+// sideCursor is ← / →: the column the cursor is in (two columns only).
+function sideCursor(side) {
+  if (prefs().single) return;
+  view.col = side;
+  const cur = bodyEl().querySelector(".mdd-cell.at");
+  const c = cur ? cellIn(cur.parentElement, side) : null;
+  if (c && sideOf(c) !== side) return flash("nothing on the " + side + " side of this row");
+  if (c) setCursor(c);
+}
+
+// landRow puts the cursor on unit (row, side), opening the folds if it is
+// under one, in the middle of the screen.
+function landRow(row, side) {
+  if (!cellAt(row, side)) {
+    view.open = true; // the remembered f choice stays as it is
+    paint(false);
+  }
+  const c = cellAt(row, side);
+  if (!c) return null;
+  view.col = side;
+  setCursor(c, false);
+  c.scrollIntoView({ block: "center" });
+  return c;
+}
+
+// gotoLine is : — a line of the new side, or of the old one when the file has
+// no new side (the diff's rule). A line that renders nothing lands the next
+// unit after it.
+function gotoLine(n) {
+  if (!view || !fresh()) return;
+  const side = view.maps.new.length ? "new" : "old";
+  const hit = rowForLine(view.res, view.maps, side, n);
+  if (!hit) return flash("nothing is rendered on that side");
+  landRow(hit.row, side);
+  if (hit.past) flash(`line ${n} is past the end of ${view.path} (${hit.last} lines)`, true);
+}
+
+// --- the diff under the view ---------------------------------------------------
+// fresh reports whether the view still shows what the pane under it holds;
+// when it does not, it says so and (for a newer diff of the same file) reads
+// it again. Asked before every write and before : .
+function fresh() {
+  const l = view && view.host ? view.host.live() : null;
+  if (!l) return true; // opened without a host: a view of its own
+  if (!l.diff || l.path !== view.path) {
+    flash("the diff under this view is another file now — esc and open it again", true);
+    return false;
+  }
+  if (l.diff !== view.diff) {
+    reload(l.diff);
+    flash("the file changed under the view: reloaded — try again", true);
+    return false;
+  }
+  return true;
+}
+
+// notesNow is whose notes the view shows: the diff's, while it is still this
+// file's and takes notes. null: none are shown and the note keys refuse.
+function notesNow() {
+  if (!view || !view.host || view.gone) return null;
+  const l = view.host.live();
+  if (!l.diff || l.path !== view.path || !l.ctx || l.ctx.path !== view.path || !view.host.armed(l.ctx)) return null;
+  return l;
+}
+
+const noteSig = (nc) => (nc ? JSON.stringify([nc.notes, !!state.notesAgentOff, Array.from(state.noteCollapsed || []).sort()]) : "");
+
+// follow runs after the pane under the view repainted (gg:diffpaint): another
+// file there takes the notes away, a newer diff of this file is rendered
+// again, changed notes are redrawn. Nothing changed: nothing is repainted (a
+// repaint would drop a selection).
+function follow() {
+  if (!view || !view.host) return;
+  const l = view.host.live();
+  const same = !!l.diff && l.path === view.path;
+  if (!same) {
+    if (!view.gone) {
+      view.gone = true;
+      paint(false);
+    }
+    return;
+  }
+  if (l.diff !== view.diff) return reload(l.diff);
+  const was = view.gone;
+  view.gone = false;
+  if (was || noteSig(notesNow()) !== view.sig) paint(false);
+}
+
+let followPending = false;
+document.addEventListener("gg:diffpaint", () => {
+  if (!view || followPending) return;
+  followPending = true;
+  requestAnimationFrame(() => {
+    followPending = false;
+    follow();
+  });
+});
+// A refused or failed note action reports on the page's op line, which the
+// view covers: say it here too.
+document.addEventListener("gg:operr", (e) => {
+  if (view) flash(String(e.detail || ""), true);
+});
+
+// reload renders a newer diff of the same file; the cursor stays on its line.
+async function reload(diff) {
+  if (!view || !diff || !Array.isArray(diff.rows) || diff.binary || diff.too_large || diff.truncated) {
+    if (view) {
+      view.gone = true;
+      paint(false);
+    }
+    return;
+  }
+  const mine = ++gen;
+  const c = curUnit();
+  const keep = c ? { side: c.side, line: anchorLine(c.u, view.maps[c.side]) } : null;
+  view.diff = diff; // asked once per diff object
+  let res;
+  try {
+    res = await postJSON("/api/mddiff", { old: sideLines(diff.rows, "old"), new: sideLines(diff.rows, "new") });
+  } catch (err) {
+    if (mine !== gen || !view) return;
+    view.gone = true;
+    paint(false);
+    return flash("rendered view: " + err.message, true);
+  }
+  if (mine !== gen || !view) return;
+  Object.assign(view, { res, maps: lineMaps(diff.rows), open: new Set(), cur: -1, at: null, gone: false });
+  paint(false);
+  const hit = keep && keep.line ? rowForLine(view.res, view.maps, keep.side, keep.line) : null;
+  const cell = hit ? cellAt(hit.row, keep.side) : null;
+  if (cell) setCursor(cell, false);
+  else edgeCursor(false);
+}
+
+// --- notes -----------------------------------------------------------------------
+const noteEls = () => Array.from(bodyEl().querySelectorAll(".mdd-note[data-note]"));
+
+// applyFolds puts each thread's fold on its box (state.noteCollapsed is the
+// diff's own set: a thread folded here is folded there).
+function applyFolds() {
+  for (const el of noteEls()) el.classList.toggle("collapsed", state.noteCollapsed.has(el.dataset.note));
+  if (view) view.sig = noteSig(notesNow());
+}
+
+function addNote() {
+  if (!view || !fresh()) return;
+  const nc = notesNow();
+  if (!nc) return flash(view.host && view.host.live().ctx && view.host.live().ctx.review ? "a review's notes are read-only" : "this diff takes no notes", true);
+  const c = curUnit();
+  const no = c ? anchorLine(c.u, view.maps[c.side]) : 0;
+  if (!no) return flash("no source line here to hang a note on", true);
+  const why = view.host.addAt(nc.ad, { side: c.side, no });
+  if (why) flash(why, true);
+}
+
+// noteHere is the thread E / R / z act on: the one } { last landed on while it
+// hangs off the cursor's unit, else the first under that unit, else the last
+// one above the cursor (the diff pane's rule).
+function noteHere() {
+  const nc = notesNow();
+  if (!nc) return null;
+  const cur = bodyEl().querySelector(".mdd-cell.at");
+  const els = noteEls();
+  if (!els.length) return null;
+  let pick = null;
+  if (cur) {
+    const side = sideOf(cur) === "old" ? "l" : "r";
+    const box = cur.parentElement.nextElementSibling;
+    const own = box && box.classList.contains("mdd-notes") ? Array.from(box.querySelectorAll(".mdd-note[data-note]")).filter((el) => !el.closest(".mdd-ncell") || prefs().single || el.closest(".mdd-ncell").classList.contains(side)) : [];
+    pick = own.find((el) => el.dataset.note === view.noteId) || own[0] || null;
+    if (!pick) for (const el of els) if (el.compareDocumentPosition(cur) & Node.DOCUMENT_POSITION_PRECEDING) pick = el;
+  }
+  return view.host.find((pick || els[0]).dataset.note);
+}
+
+function onNote(fn) {
+  if (!view || !fresh()) return;
+  if (!notesNow()) return flash("this diff takes no notes", true);
+  const n = noteHere();
+  if (!n) return flash("no note here", true);
+  fn(n);
+}
+
+function foldNote(id) {
+  if (!view || !notesNow()) return;
+  view.host.fold(id);
+  applyFolds();
+}
+
+// stepNote is } / { — the next / previous thread, top to bottom, wrapping;
+// the cursor goes to the unit it hangs off.
+function stepNote(dir) {
+  const nc = notesNow();
+  if (!view || !nc) return flash("this diff takes no notes", true);
+  const place = placeNotes(view.res, view.maps, nc.notes.filter(view.host.shown));
+  const order = [];
+  for (const e of planRows(view.res, { single: prefs().single, place })) {
+    if (e.kind !== "notes") continue;
+    for (const n of e.list || []) order.push({ id: n.id, row: e.row, side: e.side || "new" });
+    for (const n of e.l || []) order.push({ id: n.id, row: e.row, side: "old" });
+    for (const n of e.r || []) order.push({ id: n.id, row: e.row, side: "new" });
+  }
+  if (!order.length) return flash("no notes in this file");
+  const at = view.at ? view.at.row : -1;
+  let i = order.findIndex((o) => o.id === view.noteId);
+  if (i >= 0) i = (i + dir + order.length) % order.length;
+  else if (dir > 0) i = Math.max(0, order.findIndex((o) => o.row >= at));
+  else {
+    i = order.length - 1;
+    for (let k = 0; k < order.length; k++) if (order[k].row < at) i = k;
+  }
+  const o = order[i];
+  if (o.row >= 0) landRow(o.row, o.side);
+  view.noteId = o.id;
+  const el = noteEls().find((x) => x.dataset.note === o.id);
+  if (!el) return;
+  el.scrollIntoView({ block: "center" });
+  el.classList.add("flash");
+  setTimeout(() => el.classList.remove("flash"), 900);
+}
+
 let flashTimer = 0;
-function flash(text) {
+function flash(text, isErr = false) {
   const el = $("mdd-flash");
   el.textContent = text;
+  el.classList.toggle("err", isErr);
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => { el.textContent = ""; }, 1800);
+  flashTimer = setTimeout(() => { el.textContent = ""; }, isErr ? 6000 : 1800);
 }
 
 function setPref(patch) {
@@ -233,6 +576,9 @@ function searchKey(e) {
     if (!search.query) return false;
     e.preventDefault();
     bar.step(e.key === "]" ? 1 : -1);
+    const hit = bodyEl().querySelector(".hit.cur");
+    const c = hit ? hit.closest(".mdd-cell") : null;
+    if (c) setCursor(c, false); // the cursor goes where the search lands
     return true;
   }
   if (e.key === "Escape" && search.active()) {
@@ -251,19 +597,35 @@ function onKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return false;
   if (searchKey(e)) return true;
   if (e.key === "Escape") return false;
-  if (scrollLayerKey(bodyEl(), e, true)) return true;
   const take = (fn) => {
     e.preventDefault();
     fn();
     return true;
   };
   switch (e.key) {
+    case "ArrowDown": case "j": return take(() => stepCursor(1));
+    case "ArrowUp": case "k": return take(() => stepCursor(-1));
+    case "PageDown": return take(() => pageCursor(1));
+    case "PageUp": return take(() => pageCursor(-1));
+    case "Home": return take(() => edgeCursor(false));
+    case "End": return take(() => edgeCursor(true));
+    case "ArrowLeft": return take(() => sideCursor("old"));
+    case "ArrowRight": return take(() => sideCursor("new"));
+    case ":": return take(() => openGotoLine(gotoLine));
+    case "c": return take(addNote);
+    case "E": return take(() => onNote((n) => view.host.edit(n)));
+    case "R": return take(() => onNote((n) => view.host.reply(n)));
+    case "z": return take(() => onNote((n) => foldNote(n.id)));
+    case "Z": return take(() => foldNote(null));
+    case "a": return take(() => (notesNow() ? view.host.agents() : flash("this diff takes no notes", true)));
+    case "}": return take(() => stepNote(1));
+    case "{": return take(() => stepNote(-1));
     case "Tab": return e.shiftKey ? false : take(toggleLayout);
     case "m": return take(toggleMarks);
     case "f": return take(toggleFold);
     case "n": case ".": return take(() => stepChange(1));
     case "p": case ",": return take(() => stepChange(-1));
-    case " ": return take(() => { bodyEl().scrollTop += bodyEl().clientHeight - 40; });
+    case " ": return take(() => pageCursor(1));
     case "M": return take(closeMdDiff);
   }
   return false;
@@ -279,10 +641,41 @@ $("mdd").addEventListener("mousedown", (e) => {
   if (e.target === $("mdd")) closeMdDiff(); // a click on the backdrop
 });
 bodyEl().addEventListener("click", (e) => {
+  if (!view) return;
   const fold = e.target.closest(".mdd-fold");
-  if (!fold || !view) return;
-  view.open.add(Number(fold.dataset.from));
-  paint(false);
+  if (fold) {
+    if (view.open !== true) view.open.add(Number(fold.dataset.from));
+    return paint(false);
+  }
+  if (!getSelection().isCollapsed) return; // a drag selects, it does not click
+  const box = e.target.closest(".mdd-note[data-note]");
+  if (box) {
+    // A thread's link opens what it points at; its title is its fold handle.
+    const link = e.target.closest(".notelink[data-link]");
+    if (link && view.host) {
+      closeMdDiff();
+      return view.host.openLink(link.dataset.link);
+    }
+    view.noteId = box.dataset.note;
+    if (e.target.closest(".notetitle[data-collapse]")) foldNote(box.dataset.note);
+    return;
+  }
+  const c = e.target.closest(".mdd-cell");
+  if (c && c.firstElementChild) {
+    view.col = sideOf(c);
+    setCursor(c, false);
+  }
+});
+// A thread's (or one reply's) own menu: the diff pane's.
+bodyEl().addEventListener("contextmenu", (e) => {
+  if (!view || !view.host || e.target.closest("a[href]")) return;
+  const el = e.target.closest("[data-note]");
+  if (!el || !el.closest(".mdd-note") || !notesNow()) return;
+  const n = view.host.find(el.dataset.note);
+  if (!n) return;
+  e.preventDefault();
+  view.noteId = el.closest(".mdd-note").dataset.note;
+  view.host.menu(n, e.clientX, e.clientY);
 });
 // A selection stays in ONE column: dragging from a cell makes the other side
 // unselectable, so a copy never interleaves the old text with the new.
@@ -302,6 +695,10 @@ registerHelp({
     "its old text, then its new); <b>m</b> two columns: tint the changed rows and mark the words that differ (one column always does); " +
     "<b>f</b> only the changed rows, three around each (click a ⋯ line to open it); <b>n</b> / <b>p</b> or <b>.</b> / <b>,</b> next / previous change; " +
     "<b>/</b> <b>@</b> <b>]</b> <b>[</b> search the rendered text; a drag selects one column only; <b>esc</b> or <b>M</b> goes back to the diff where it was. " +
+    "A <b>line cursor</b> (↑ ↓ j k, pgup / pgdn, home / end, a click; <b>←</b> / <b>→</b> the old / new column) sits on one paragraph, code line or table row, and the header names the source lines it was written on; " +
+    "<b>:</b> goes to a line of the new version (a line that renders nothing — a blank, a fence — lands the next thing after it). " +
+    "The diff's <b>review notes</b> are drawn under the block that holds their line: <b>c</b> writes one on the cursor's block (a paragraph's last line, a code line's or table row's own), " +
+    "<b>E</b> edits and <b>R</b> answers the thread under the cursor, <b>z</b> / <b>Z</b> fold it / all, <b>}</b> / <b>{</b> step between threads, <b>a</b> hides the agents' notes; right-click a thread for the rest (resolve, mark, links, remove). " +
     "The three choices are remembered — the TUI's M in a diff",
 });
 

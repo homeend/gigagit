@@ -74,8 +74,31 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   themselves. New pure package `internal/mddiff` (units, alignment, word marks)
   and `POST /api/mddiff`, which renders the lines the page already shows.
 
-Not in this step: the line cursor, go to line and review notes in gg web's
-rendered view; HTML files and diagrams.
+- **gg web: a line cursor, go to line and review notes in the rendered
+  view.** A cursor sits on one paragraph, code line or table row (arrows,
+  `j` / `k`, page keys, a click; `←` / `→` choose the old or the new
+  column) and the header names the source lines it was written on. `:` goes
+  to a line of the new version; a line that renders nothing (a blank, a
+  fence) lands the next thing after it. The diff's review notes are drawn
+  under the block that holds their line, as the same boxes: `c` writes one
+  on the cursor's block (a paragraph's last line, a code line's or a table
+  row's own), `E` edits, `R` answers, `z` / `Z` fold, `}` / `{` step
+  between threads, `a` hides the agents' notes, and a right-click on a
+  thread opens the diff's menu (resolve, mark, links, remove). The view
+  keeps no notes of its own: it shows the diff's, follows them when they
+  change (a note from the CLI appears while the view is open), and a thread
+  folded here is folded in the diff.
+
+### Fixed
+- **gg web: a note on a working-tree file edited since its diff was read is
+  refused** instead of landing on whatever line now has that number (the
+  diff pane and the rendered view). The page does not re-read an open
+  working-tree diff when the file changes on disk; the note write now
+  checks that its lines still read as shown and says to open the file again.
+- **gg web: `a` (hide the agents' notes) in a stacked diff** repainted
+  nothing until the next refresh.
+
+Not in this step: HTML files and diagrams.
 
 ## Branch `*` after a switch
 
