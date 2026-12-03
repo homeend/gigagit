@@ -46,6 +46,8 @@ type node struct {
 	// line / end: a text's first and last line holding something other than
 	// white space (0: blank).
 	line, end int
+	nl        int  // a text: the newlines in its source bytes
+	leaf      bool // written self-closing: an element with no content
 	attr      map[string]string
 	kids      []*node
 	blocky    int8 // hasBlock's memo: 0 unknown, 1 yes, 2 no
@@ -127,6 +129,8 @@ var (
 	optTags, optStop  = set("option"), set("select", "datalist")
 	pTags             = set("p")
 	noStop            = map[string]bool{}
+	headTag           = set("head")
+	headContent       = set("head", "base", "link", "meta", "title", "style", "script", "noscript", "template")
 	newline           = []byte("\n")
 )
 
@@ -140,6 +144,7 @@ func build(src string) (*node, int) {
 	root := &node{tag: "#root"}
 	b := builder{stack: []*node{root}}
 	z := html.NewTokenizer(strings.NewReader(src))
+	z.AllowCDATA(true) // XHTML: a CDATA section is text
 	line, seen := 1, 0
 	for {
 		tt := z.Next()
@@ -151,8 +156,11 @@ func build(src string) (*node, int) {
 		case html.ErrorToken:
 			return root, seen
 		case html.TextToken:
-			n := &node{at: at}
+			n := &node{at: at, nl: bytes.Count(raw, newline)}
 			if i := bytes.IndexFunc(raw, notSpace); i >= 0 {
+				if b.top().tag == "head" { // text ends a head whose end tag was left out
+					b.stack = b.stack[:len(b.stack)-1]
+				}
 				j := bytes.LastIndexFunc(raw, notSpace)
 				n.line = at + bytes.Count(raw[:i], newline)
 				n.end = at + bytes.Count(raw[:j], newline)
@@ -161,7 +169,10 @@ func build(src string) (*node, int) {
 			b.add(n)
 		case html.StartTagToken, html.SelfClosingTagToken:
 			name, more := z.TagName()
-			n := &node{tag: string(name), at: at}
+			n := &node{tag: string(name), at: at, leaf: tt == html.SelfClosingTagToken}
+			if n.leaf { // <script/> holds no script: what follows is the page
+				z.NextIsNotRawText()
+			}
 			for more {
 				var k, v []byte
 				k, v, more = z.TagAttr()
@@ -186,6 +197,13 @@ func notSpace(r rune) bool { return !strings.ContainsRune(asciiSpace, r) }
 
 func (b *builder) start(n *node) {
 	t := n.tag
+	// </head> and <body> are optional: anything that is not head content
+	// ends an open head, or the whole page would sit inside it, unseen.
+	if !headContent[t] {
+		if i := b.nearest(headTag, noStop); i > 0 {
+			b.stack = b.stack[:i]
+		}
+	}
 	switch {
 	case t == "li":
 		b.closeNearest(liTags, liStop)
@@ -207,7 +225,9 @@ func (b *builder) start(n *node) {
 		b.stack = b.stack[:len(b.stack)-1]
 	}
 	b.add(n)
-	if !voidTags[t] && len(b.stack) < maxNest {
+	// Past the bound an element is not opened — except one that shows
+	// nothing, so that its content stays inside it (one level, no deeper).
+	if !voidTags[t] && !n.leaf && (len(b.stack) < maxNest || (len(b.stack) == maxNest && skipped(n))) {
 		b.stack = append(b.stack, n)
 	}
 }
@@ -231,7 +251,7 @@ var (
 	// skipTags show no text of their own in a page.
 	skipTags = set("head", "script", "style", "template", "noscript", "svg", "math", "canvas", "audio", "video", "iframe",
 		"object", "embed", "select", "datalist", "map", "title", "meta", "link", "base", "area", "col", "colgroup", "frame",
-		"frameset", "param", "source", "track", "input", "wbr")
+		"frameset", "param", "source", "track", "input", "wbr", "noframes", "noembed", "textarea")
 	blockTags = set("address", "article", "aside", "blockquote", "body", "caption", "center", "dd", "details", "dialog", "dir",
 		"div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header",
 		"hgroup", "hr", "html", "legend", "li", "main", "menu", "nav", "ol", "p", "pre", "section", "summary", "table", "tbody",
@@ -354,6 +374,19 @@ func lead(f *flow, out []markdown.Inline) []markdown.Inline {
 	return out
 }
 
+// hoist moves a space that opens a styled run out in front of it: where the
+// space sits around a tag is markup, not text.
+func hoist(out, in []markdown.Inline) ([]markdown.Inline, []markdown.Inline) {
+	if len(in) == 0 || in[0].Kind != markdown.InText || !strings.HasPrefix(in[0].Text, " ") {
+		return out, in
+	}
+	out = append(out, markdown.Inline{Kind: markdown.InText, Text: " "})
+	if in[0].Text = strings.TrimLeft(in[0].Text, " "); in[0].Text == "" {
+		in = in[1:]
+	}
+	return out, in
+}
+
 // inline is n as inline content. A block element met here (inside a heading
 // or a table cell) is its text, set off by a space.
 func (c *conv) inline(f *flow, n *node, depth int) []markdown.Inline {
@@ -379,7 +412,7 @@ func (c *conv) inline(f *flow, n *node, depth int) []markdown.Inline {
 			return c.inlineKids(f, n, depth)
 		}
 		out := lead(f, nil)
-		in := c.inlineKids(f, n, depth+1)
+		out, in := hoist(out, c.inlineKids(f, n, depth+1))
 		if len(in) == 0 {
 			return out
 		}
@@ -399,7 +432,11 @@ func (c *conv) inline(f *flow, n *node, depth int) []markdown.Inline {
 		return wrap(markdown.InDel)
 	case codeTags[n.tag]:
 		out := lead(f, nil)
-		if t := flat(c.inlineKids(f, n, markdown.MaxDepth)); t != "" {
+		t := flat(c.inlineKids(f, n, markdown.MaxDepth))
+		if strings.HasPrefix(t, " ") {
+			out, t = append(out, markdown.Inline{Kind: markdown.InText, Text: " "}), strings.TrimLeft(t, " ")
+		}
+		if t != "" {
 			out = append(out, markdown.Inline{Kind: markdown.InCode, Text: t})
 		}
 		return out
@@ -408,7 +445,7 @@ func (c *conv) inline(f *flow, n *node, depth int) []markdown.Inline {
 			return c.inlineKids(f, n, depth)
 		}
 		out := lead(f, nil)
-		in := c.inlineKids(f, n, depth+1)
+		out, in := hoist(out, c.inlineKids(f, n, depth+1))
 		if len(in) == 0 {
 			return out
 		}
@@ -622,7 +659,7 @@ func task(kids []*node) string {
 		switch {
 		case blank(k):
 			continue
-		case k.tag == "label":
+		case k.tag == "label" || k.tag == "p": // a loose item's paragraph
 			return task(k.kids)
 		case k.tag == "input" && strings.EqualFold(strings.TrimSpace(k.attr["type"]), "checkbox"):
 			if _, ok := k.attr["checked"]; ok {
@@ -661,11 +698,15 @@ func (s *sink) pre(n *node) {
 	walk = func(k *node, depth int) {
 		switch {
 		case k.tag == "":
-			src := k.at
+			// A newline the source wrote as an entity (or a bare \r) is no
+			// source line: then every line of this text is the text's own.
+			src, exact := k.at, strings.Count(k.text, "\n") == k.nl
 			for _, r := range k.text {
 				if r == '\n' {
 					push(src)
-					src++
+					if exact {
+						src++
+					}
 					continue
 				}
 				if at == 0 {
@@ -739,6 +780,7 @@ func langOK(l string) bool {
 
 type tableRow struct {
 	cells [][]markdown.Inline
+	spans []int // each cell's colspan
 	span  markdown.LineSpan
 	head  bool
 }
@@ -771,11 +813,8 @@ func (s *sink) table(n *node) {
 			}
 			got = true
 			r.cells = append(r.cells, in)
-			if v, err := strconv.Atoi(strings.TrimSpace(k.attr["colspan"])); err == nil {
-				for ; v > 1 && len(r.cells) <= markdown.MaxTableCols; v-- {
-					r.cells = append(r.cells, []markdown.Inline{})
-				}
-			}
+			v, _ := strconv.Atoi(strings.TrimSpace(k.attr["colspan"]))
+			r.spans = append(r.spans, v)
 		}
 		if !got {
 			return
@@ -787,26 +826,49 @@ func (s *sink) table(n *node) {
 		}
 		rows = append(rows, r)
 	}
-	var caption []*node
+	// before / after: a caption, or content a browser would move out of the
+	// table, shown on the side of the rows it was written on.
+	var before, after, loose []*node
+	cellsDone := func() { // cells with no row of their own are one row
+		if len(loose) > 0 {
+			row(&node{tag: "tr", at: loose[0].at, kids: loose}, false)
+			loose = nil
+		}
+	}
 	var sect func(kids []*node, inHead bool)
 	sect = func(kids []*node, inHead bool) {
 		for _, k := range kids {
 			switch {
 			case blank(k) || (k.tag != "" && skipped(k)):
+			case k.tag == "td" || k.tag == "th":
+				loose = append(loose, k)
 			case k.tag == "tr":
+				cellsDone()
 				row(k, inHead)
 			case secTags[k.tag]:
+				cellsDone()
 				sect(k.kids, k.tag == "thead")
-			default: // a caption, or content a browser would move out of the table
-				caption = append(caption, k)
+				cellsDone()
+			case len(rows) == 0 && len(loose) == 0:
+				before = append(before, k)
+			default:
+				cellsDone()
+				after = append(after, k)
 			}
 		}
 	}
 	sect(n.kids, false)
-	if len(caption) > 0 {
-		s.walk(caption)
+	cellsDone()
+	if len(before) > 0 {
+		s.walk(before)
 		s.flush()
 	}
+	defer func() {
+		if len(after) > 0 {
+			s.walk(after)
+			s.flush()
+		}
+	}()
 	cols := 0
 	for _, r := range rows {
 		cols = max(cols, len(r.cells))
@@ -831,6 +893,19 @@ func (s *sink) table(n *node) {
 			}
 		}
 		return
+	}
+	// A span is padded with empty cells, but never past the widest row: a
+	// "spans everything" colspan=100 does not make the table 100 wide.
+	for i, r := range rows {
+		room := cols - len(r.cells)
+		out := make([][]markdown.Inline, 0, cols)
+		for j, c := range r.cells {
+			out = append(out, c)
+			for v := r.spans[j]; v > 1 && room > 0; v, room = v-1, room-1 {
+				out = append(out, []markdown.Inline{})
+			}
+		}
+		rows[i].cells = out
 	}
 	pad := func(cells [][]markdown.Inline) [][]markdown.Inline {
 		for len(cells) < cols {
