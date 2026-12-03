@@ -158,3 +158,26 @@ func TestColumnsOnlyWhereALineIsShared(t *testing.T) {
 		t.Fatalf("columns on a later line: %+v", got)
 	}
 }
+
+// A <pre> line after the tag's own line starts its own source line: column
+// 1, in order before what follows the block on that line.
+func TestPreLineColumnOnALaterLine(t *testing.T) {
+	t.Parallel()
+	doc := Parse("<p>aaaaaaaaaaaaaaaa</p><pre>l1\nl2</pre><p>z</p><p>w</p>")
+	var pre *markdown.Block
+	var z markdown.Block
+	for i, b := range doc.Blocks {
+		if b.Kind == markdown.KindCode {
+			pre = &doc.Blocks[i]
+		}
+		if b.Kind == markdown.KindPara && len(b.Inline) == 1 && b.Inline[0].Text == "z" {
+			z = b
+		}
+	}
+	if pre == nil || len(pre.RowLines) != 2 {
+		t.Fatalf("no two-line pre: %+v", doc.Blocks)
+	}
+	if l2 := pre.RowLines[1]; l2.Line != 2 || l2.Col != 1 || z.Line != 2 || z.Col <= l2.Col {
+		t.Fatalf("l2 at %d:%d, z at %d:%d", l2.Line, l2.Col, z.Line, z.Col)
+	}
+}

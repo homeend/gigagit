@@ -756,7 +756,11 @@ func (s *sink) pre(n *node) {
 	}
 	for i := range spans { // a newline written as an entity moves no source line
 		l := min(max(spans[i].Line, n.at), s.c.total)
-		spans[i] = markdown.LineSpan{Line: l, End: l, Col: n.col} // the block's column: a line of it has none of its own
+		col := 1 // a later line of the block starts its own source line
+		if l == n.at {
+			col = n.col // on the tag's line: the block's column
+		}
+		spans[i] = markdown.LineSpan{Line: l, End: l, Col: col}
 	}
 	b := markdown.Block{Kind: markdown.KindCode, Lang: lang, Lines: lines, RowLines: spans,
 		Line: spans[0].Line, End: spans[len(spans)-1].End}

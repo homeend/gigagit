@@ -8368,6 +8368,32 @@ listener in `files.js` opens the view; `followFile` stays a plain
 `openFile`. `#mdd` is appended last in the body on open (same z-index as
 the viewer, which is mounted later).
 
+**The one-file view reads its host (2026-12-03, spec `docs/superpowers/specs/2026-12-03-md-rendered-leftovers-design.md`).**
+TUI: `mdDiffLayer.doc` is the `*openFile` the view was opened over (nil for
+blame). `refreshFile` (called from `refresh`, so from every layout) reads the
+document's text again when its lines are ANOTHER slice (`docAt` / `docLen`;
+`openFile.fill` assigns a new slice per load) and bumps `gen`; a document
+with no text now sets `stale` (header note, no notes drawn). The document
+under the layer keeps being re-read by the open-files watcher. Notes:
+`placeFileNotes` (boxes via the viewer's `noteBoxLines`, uncapped, under
+`mdRowHolding(End)`), `fileNoteKey` before the plain keys in `updateFile`;
+`}` / `{` stay in the file. `noteSig` has a file branch — without it a note
+change never re-lays the rows. Web: `openRenderedFile(src, still, fhost)`,
+`fhost = {live, boxHTML, del, ref}`; hosts fire `gg:filepaint` (end of
+`renderViewer`, end of `paintPreview`) and `followFile` re-renders through
+the diff view's `reload(fileDiff(lines))`. `view.host` (the DIFF's note
+host) stays null for a file view — every diff-note path is gated on it.
+wtfinder's `checkStamp` runs while `mdd` is the top layer.
+`lineOnScreen(box, sel, cur)` is the line a host hands the view.
+**Parse once:** `parsed()` caches the two `markdown.Doc`s per `gen`; every
+assignment to `l.old` / `l.new` MUST bump `gen`. **Columns:** `htmldoc`
+sets `markdown.Block.Col` / `LineSpan.Col` (byte column, 1-based) only on
+leaves sharing a start line (`columns`); `mddiff.Unit.Col` (`c`),
+`mdRow.col`, `mdRowAtCol`, JS `unitCol` / `rowForLine(…, col)`. `mdPrefix`
+edits the row in place and `mdClip` copies named fields — a new `mdRow`
+field must be added to `mdClip`'s literal. **Cut:** `mdRow.cut` (set by
+`mdClip`) + `mdArtCut` feed the header's "diagram cut".
+
 **Diagrams (2026-12-03, spec `docs/superpowers/specs/2026-12-03-md-diagrams-design.md`).**
 `internal/diagram` draws a markdown doc's Mermaid / PlantUML fences:
 `Kind(lang)` is the one rule, `Draw` draws and remembers (a process-wide

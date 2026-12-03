@@ -236,15 +236,15 @@ func (l *mdDiffLayer) refreshFile() {
 		return
 	}
 	if &d.p.lines[0] == l.docAt && len(d.p.lines) == l.docLen {
-		l.stale = false
-		return
+		return // read already (or found unreadable: stale stays)
 	}
+	l.docAt, l.docLen = &d.p.lines[0], len(d.p.lines)
 	text, ok := docSourceText(d)
 	if !ok || len(text) > markdown.MaxInput {
-		l.stale = true
+		l.stale = true // judged once per load, not once per frame
 		return
 	}
-	l.docAt, l.docLen, l.stale = &d.p.lines[0], len(d.p.lines), false
+	l.stale = false
 	if text != l.new {
 		l.new = text
 		l.gen++
@@ -290,7 +290,10 @@ func (l *mdDiffLayer) placeFileNotes(paneW int) map[[2]int][]noteLine {
 }
 
 // fileNoteAtCursor is the first note whose lines the cursor's block holds
-// (the viewer's rule: the note on the cursor's line).
+// (the viewer's rule: the note on the cursor's line); else the first one
+// whose box hangs under the cursor's block — a note on a line that renders
+// nothing (a blank, a fence) is drawn under the block before it, and must
+// be in reach there.
 func (l *mdDiffLayer) fileNoteAtCursor() (agentdocs.Note, bool) {
 	_, from, to, ok := l.cursorLines()
 	if !ok {
@@ -298,6 +301,11 @@ func (l *mdDiffLayer) fileNoteAtCursor() (agentdocs.Note, bool) {
 	}
 	for _, fn := range l.fnotes {
 		if fn.n.Start <= to && fn.n.End >= from {
+			return fn.n, true
+		}
+	}
+	for _, fn := range l.fnotes {
+		if r := l.rows[1][fn.no-1]; r.src <= to && r.srcEnd >= from {
 			return fn.n, true
 		}
 	}

@@ -436,9 +436,10 @@ function wtfBody() {
 }
 
 // checkStamp re-stats the previewed file and reloads it when it moved (the
-// TUI's watchedDoc). Not while a surface covers F (but the rendered view,
-// which follows the preview), a tab is hidden, or a check is still out — over
-// /mnt a stat can be slow.
+// TUI's watchedDoc). Not while a surface covers F, a tab is hidden, or a
+// check is still out — over /mnt a stat can be slow. The rendered view on
+// top does not stop it: opened over the preview it follows it (any other
+// rendered view on top costs one stat and a hidden repaint).
 async function checkStamp() {
   const top = topLayer();
   if (!wtf.on || stampBusy || !previewPath || document.hidden || !top || (top.id !== "wtf" && top.id !== "mdd")) return;

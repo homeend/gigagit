@@ -167,7 +167,8 @@ const fileLive = () => (view && view.file && view.fhost ? view.fhost.live() : nu
 // fileNotes are the host's notes while the view shows the host's text.
 function fileNotes() {
   const l = fileLive();
-  return l && !view.stale && Array.isArray(l.notes) ? l.notes : [];
+  // not over a text being read again: the notes name the NEW text's lines
+  return l && !view.stale && !view.loading && Array.isArray(l.notes) ? l.notes : [];
 }
 
 const sameText = (a, b) => a.length === b.length && a.every((t, i) => t === b[i]);
@@ -212,7 +213,15 @@ document.addEventListener("gg:filepaint", () => {
 function fileNoteAt() {
   const c = curUnit();
   const sp = c ? unitSpan(c.u, view.maps[c.side]) : null;
-  return sp ? fileNotes().find((n) => n.start <= sp.last && n.end >= sp.first) || null : null;
+  const notes = fileNotes();
+  const on = sp ? notes.find((n) => n.start <= sp.last && n.end >= sp.first) : null;
+  if (on) return on;
+  // a note on a line that renders nothing hangs under the unit before it:
+  // in reach there, by the box drawn under the cursor's row
+  const cur = bodyEl().querySelector(".mdd-cell.at");
+  const box = cur ? cur.parentElement.nextElementSibling : null;
+  const el = box && box.classList.contains("mdd-notes") ? box.querySelector(".vnote[data-note]") : null;
+  return el ? notes.find((n) => n.id === el.dataset.note) || null : null;
 }
 
 // stepFileNote is } / { in a one-file view: the next / previous unit that
@@ -675,6 +684,13 @@ async function reload(diff, recheck = false) {
   } catch (err) {
     if (mine !== gen || !view) return;
     Object.assign(view, { loading: null, failed: diff, gone: true });
+    if (view.file) {
+      // the text on screen is not the host's: say so, draw no notes, and let
+      // the host's next paint try again
+      view.lines = [];
+      view.stale = true;
+      setTitle();
+    }
     paint(false);
     return flash("rendered view: " + err.message, true);
   }

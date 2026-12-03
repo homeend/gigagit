@@ -112,8 +112,8 @@ from them too.
 
 ## 7. e2e golden scenarios
 
-`md_rendered_file.toml`: View file on a markdown file → `M` → the rendered
-screen → `esc`. `md_rendered_setting.toml`: `[ui] rendered_diff = true`, a
+`tui_md_rendered_file.toml`: a noted file on a markdown file → `M` → the rendered
+screen → `esc`. `tui_md_rendered_setting.toml`: `[ui] rendered_diff = true`, a
 markdown diff opens rendered, `M` shows the source. No diagram in the
 fixtures (the question would be the screen, and test binaries draw
 in-process).
@@ -125,11 +125,44 @@ See "Mermaid in gg web: the cost" below; nothing is built.
 ## Minors of the first review
 
 - **The focused change no longer drifts across `tab` / resize**: after a
-  re-layout the focus is the change the cursor stands on, when it stands on
-  one's first row (where `n` / `p` put it); else as before.
+  re-layout the focus is the change the cursor stands in (`n` / `p` put the
+  cursor on the change they land); on an unchanged row, as before.
 - **A heading-level-only change** stays "no change" in the TUI: it draws
   every level alike, so there is nothing on screen to mark. (gg web sizes
   headings by level and already shows it as a change.)
+
+## Review (read-only, 2026-12-03)
+
+No crash found. Fixed:
+
+- **`n` stopped working after a re-layout** when the cursor stood deep in a
+  long change: the kept focus was a change starting above the top row,
+  which `n` reads as "past the last change". The focus is kept only while
+  that change starts on screen.
+- **A note on a line that renders nothing was drawn but out of reach**: `d`
+  / `r` / `enter` looked for a note by the cursor's lines only. They now
+  also take the note whose box hangs under the cursor's block (TUI and
+  gg web).
+- **gg web: a re-read that failed left the old text with the new text's
+  notes** and was never tried again. The view now says the text is the last
+  one read, draws no notes, and the host's next paint retries; while a
+  re-read is under way no notes are drawn either.
+- A file that grew too large was joined into one string on every frame
+  (TUI); it is judged once per load.
+- A `<pre>` line after the tag's own line carried the tag's column; it is
+  column 1 of its line.
+
+Left as is:
+
+- Columns are only for blocks that START on a shared line. Two blocks
+  sharing a line where the first began on an earlier one (`<p>a⏎b</p><p>c</p>`)
+  still read "line 2" both.
+- The TUI holds the document by pointer. No path replaces a preview's
+  document while the layer is on top; if one ever did, the view would stop
+  following without saying so.
+- gg web's follow, landing line and note keys are covered by the browser
+  probes (Chromium, Firefox), not by tests — the Go tests pin the wiring and
+  run the pure half (`rowForLine`, `unitCol`) under node.
 
 ## Left for later
 

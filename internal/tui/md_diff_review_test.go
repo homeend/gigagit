@@ -158,3 +158,35 @@ func TestMdDiffFocusedChangeSurvivesARelayout(t *testing.T) {
 		t.Fatalf("a resize moved the focus to change %d", l.cur+1)
 	}
 }
+
+// A kept focus must not strand n: deep inside a long change whose start is
+// above the screen, a re-layout leaves the focus to the scroll rule.
+func TestMdDiffNextChangeWorksAfterARelayoutInsideALongChange(t *testing.T) {
+	t.Parallel()
+	var a, b strings.Builder
+	a.WriteString("# T\n\n```\n")
+	b.WriteString("# T\n\n```\n")
+	for i := 0; i < 60; i++ {
+		fmt.Fprintf(&a, "old line %d\n", i)
+		fmt.Fprintf(&b, "new line %d\n", i)
+	}
+	a.WriteString("```\n\n" + paras(6) + "\nLast old.\n")
+	b.WriteString("```\n\n" + paras(6) + "\nLast new.\n")
+	m := mdModelFor("spec.md", a.String(), b.String(), 140, 30)
+	m = tempPromptStore(t, m)
+	m, _ = m.openMdDiff()
+	l := m.topLayer().(*mdDiffLayer)
+	mdScreen(m, l)
+	if len(l.starts) != 2 {
+		t.Fatalf("changes: %d, want 2", len(l.starts))
+	}
+	for i := 0; i < 45; i++ {
+		m = mdKey(m, l, "down")
+	}
+	m.width = 120
+	mdScreen(m, l)
+	m = mdKey(m, l, "n")
+	if l.cur != 1 || l.row < l.starts[1] {
+		t.Fatalf("n after a resize: change %d, row %d (the second starts at %d)", l.cur+1, l.row, l.starts[1])
+	}
+}

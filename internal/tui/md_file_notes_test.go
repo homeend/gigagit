@@ -200,3 +200,22 @@ func TestRenderedTextWithoutADocument(t *testing.T) {
 		t.Fatalf("a view without a document:\n%s", screen)
 	}
 }
+
+// A note on a line that renders nothing hangs under the block before it,
+// and is in reach there.
+func TestRenderedFileNoteOnABlankLineIsInReach(t *testing.T) {
+	t.Parallel()
+	m, fv := notedMd(t, mdNotedSample)
+	if _, err := fv.addNote(5, 5, "on the blank line", "", "agent"); err != nil {
+		t.Fatal(err)
+	}
+	m, l := renderedOver(t, m, fv)
+	m = mdKey(m, l, "}")
+	if got := l.cursorLabel(); got != "lines 3–4" {
+		t.Fatalf("} put the cursor on %q", got)
+	}
+	m, _ = l.update(m, keyMsg("d"))
+	if m.modal == nil || m.modal.req.ID != "session-note-delete" {
+		t.Fatal("d did not reach the note drawn under the cursor's block")
+	}
+}

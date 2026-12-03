@@ -442,14 +442,20 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 		l.follow()
 		// A change the cursor stands in keeps the focus (n / p put the cursor
 		// on the change they land): an earlier change on screen above it must
-		// not take the focus because the rows were laid out again.
+		// not take the focus because the rows were laid out again. Only while
+		// that change starts on screen — a focus above the top row means "past
+		// the last change" to step, and n would stop working.
 		if l.row >= 0 && l.row < len(l.disp) {
 			d := l.disp[l.row]
 			if d.kind == mdLineDel || d.kind == mdLineAdd || (d.kind == mdLinePair && d.rk != textdiff.Same) {
+				at := -1
 				for i, s := range l.starts {
 					if s <= l.row {
-						l.cur = i
+						at = i
 					}
+				}
+				if at >= 0 && l.starts[at] >= l.offset {
+					l.cur = at
 				}
 			}
 		}
