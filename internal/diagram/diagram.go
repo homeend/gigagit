@@ -16,6 +16,7 @@
 package diagram
 
 import (
+	"container/list"
 	"context"
 	"fmt"
 	"io"
@@ -42,6 +43,7 @@ const (
 // Limits. A fence past one stays source, with the reason.
 const (
 	MaxSource  = 64 << 10 // bytes of one fence
+	MaxMermaid = 16 << 10 // bytes of one Mermaid fence (its drawer's cost grows fast)
 	MaxPerDoc  = 24       // diagrams drawn per text
 	MaxRows    = 400      // rows of a text drawing
 	MaxCols    = 400      // columns of a text drawing
@@ -118,6 +120,9 @@ type Drawn struct {
 	SVG    string
 	Reason Reason
 	Detail string
+	// transient: the refusal says "busy now", not something about this
+	// diagram — it is not remembered.
+	transient bool
 }
 
 // OK reports a drawing.
@@ -227,11 +232,25 @@ type cacheKey struct {
 	src    string
 }
 
-const cacheMax = 256
+// The cache is bounded by entries AND by bytes (an SVG may be 2 MB); the
+// least recently used drawing goes first. A drawing too big to be worth a
+// quarter of the budget is not remembered at all.
+const (
+	cacheMaxEntries = 512
+	cacheMaxBytes   = 32 << 20
+)
+
+type cacheEntry struct {
+	key  cacheKey
+	d    Drawn
+	size int
+}
 
 var (
-	cacheMu sync.Mutex
-	cached  = map[cacheKey]Drawn{}
+	cacheMu    sync.Mutex
+	cacheOrder = list.New() // front: most recently used
+	cacheAt    = map[cacheKey]*list.Element{}
+	cacheBytes int
 )
 
 func keyOf(kind, src string, o Options) cacheKey {
@@ -242,58 +261,159 @@ func keyOf(kind, src string, o Options) cacheKey {
 	return k
 }
 
+func sizeOf(k cacheKey, d Drawn) int {
+	n := 2*len(k.src) + len(d.SVG) + len(d.Detail) + 128
+	for _, l := range d.Lines {
+		n += len(l) + 16
+	}
+	return n
+}
+
 // Lookup is a drawing Draw already made, without drawing.
 func Lookup(kind, src string, o Options) (Drawn, bool) {
 	cacheMu.Lock()
 	defer cacheMu.Unlock()
-	d, ok := cached[keyOf(kind, src, o)]
-	return d, ok
+	el, ok := cacheAt[keyOf(kind, src, o)]
+	if !ok {
+		return Drawn{}, false
+	}
+	cacheOrder.MoveToFront(el)
+	return el.Value.(*cacheEntry).d, true
+}
+
+func remember(k cacheKey, d Drawn) {
+	size := sizeOf(k, d)
+	if size > cacheMaxBytes/4 {
+		return
+	}
+	cacheMu.Lock()
+	defer cacheMu.Unlock()
+	if el, ok := cacheAt[k]; ok {
+		forgetLocked(el)
+	}
+	cacheAt[k] = cacheOrder.PushFront(&cacheEntry{key: k, d: d, size: size})
+	cacheBytes += size
+	for cacheOrder.Len() > cacheMaxEntries || cacheBytes > cacheMaxBytes {
+		forgetLocked(cacheOrder.Back())
+	}
+}
+
+func forgetLocked(el *list.Element) {
+	e := cacheOrder.Remove(el).(*cacheEntry)
+	delete(cacheAt, e.key)
+	cacheBytes -= e.size
 }
 
 // Reset forgets every remembered drawing and what is known about the
-// installed tools (after an install: look again).
+// installed tools.
 func Reset() {
 	cacheMu.Lock()
-	cached = map[cacheKey]Drawn{}
+	cacheOrder.Init()
+	cacheAt = map[cacheKey]*list.Element{}
+	cacheBytes = 0
 	cacheMu.Unlock()
 	forgetTool()
 }
 
-// Draw draws one fence, or says why not. The result is remembered; a result
-// cut short by ctx is not.
+// Recheck forgets what is known about the installed tools and every refusal
+// that came from a missing or too-old tool: the next Draw looks again (the
+// reader installed PlantUML). It never blocks.
+func Recheck() {
+	cacheMu.Lock()
+	for el := cacheOrder.Front(); el != nil; {
+		next := el.Next()
+		if r := el.Value.(*cacheEntry).d.Reason; r == ToolMissing || r == ToolOld {
+			forgetLocked(el)
+		}
+		el = next
+	}
+	cacheMu.Unlock()
+	forgetTool()
+}
+
+// flight is one drawing in progress: a second caller for the same drawing
+// waits for it instead of starting the tool again.
+type flight struct {
+	done chan struct{}
+	d    Drawn
+}
+
+var (
+	flightMu sync.Mutex
+	flights  = map[cacheKey]*flight{}
+)
+
+// Draw draws one fence, or says why not. The result is remembered — unless
+// ctx cut it short, or it only says "busy now". Two callers asking for the
+// same drawing at once share one run.
 func Draw(ctx context.Context, kind, src string, o Options) Drawn {
 	if d, ok := Lookup(kind, src, o); ok {
 		return d
 	}
+	k := keyOf(kind, src, o)
+	flightMu.Lock()
+	if f, ok := flights[k]; ok {
+		flightMu.Unlock()
+		select {
+		case <-f.done:
+			return f.d
+		case <-ctx.Done():
+			return Drawn{Reason: TimedOut, transient: true}
+		}
+	}
+	f := &flight{done: make(chan struct{})}
+	flights[k] = f
+	flightMu.Unlock()
+
 	d := draw(ctx, kind, src, o)
-	if ctx.Err() != nil {
-		return d
+	if ctx.Err() == nil && !d.transient {
+		remember(k, d)
 	}
-	cacheMu.Lock()
-	if len(cached) >= cacheMax {
-		cached = map[cacheKey]Drawn{}
-	}
-	cached[keyOf(kind, src, o)] = d
-	cacheMu.Unlock()
+	f.d = d
+	flightMu.Lock()
+	delete(flights, k)
+	flightMu.Unlock()
+	close(f.done)
 	return d
 }
 
-// DrawAll draws every fence of the list (the first MaxPerDoc; the rest are
-// TooMany), in order, stopping when ctx ends.
-func DrawAll(ctx context.Context, fences []Fence, o Options) {
-	for i, f := range fences {
-		if ctx.Err() != nil || i >= MaxPerDoc {
-			return
-		}
-		Draw(ctx, f.Kind, f.Src, o)
-	}
+// Results are the drawings one DrawAll made, kept apart from the cache: a
+// pass reads its own results even when the cache had no room for them.
+type Results struct {
+	o Options
+	m map[cacheKey]Drawn
 }
 
-// Picked is Replace's pick over the remembered drawings: the first MaxPerDoc
-// fences of a doc, each as Lookup has it. missed counts the fences not drawn
-// yet (Draw has not run for them); notes collects why others were not.
+func (r *Results) get(f Fence) (Drawn, bool) {
+	if r == nil {
+		return Drawn{}, false
+	}
+	d, ok := r.m[keyOf(f.Kind, f.Src, r.o)]
+	return d, ok
+}
+
+// DrawAll draws every fence of the list (the first MaxPerDoc; the rest are
+// TooMany), in order, stopping when ctx ends. into, when not nil, is added
+// to (the two sides of one comparison share a Results).
+func DrawAll(ctx context.Context, fences []Fence, o Options, into *Results) *Results {
+	if into == nil {
+		into = &Results{o: o, m: map[cacheKey]Drawn{}}
+	}
+	for i, f := range fences {
+		if ctx.Err() != nil || i >= MaxPerDoc {
+			break
+		}
+		into.m[keyOf(f.Kind, f.Src, o)] = Draw(ctx, f.Kind, f.Src, o)
+	}
+	return into
+}
+
+// Picked is Replace's pick: the first MaxPerDoc fences of a doc, each as
+// Results (when given) or the cache has it. Missed counts the fences not
+// drawn yet; Notes collects why others were not.
 type Picked struct {
 	Options Options
+	Results *Results
 	n       int
 	Missed  int
 	Notes   []Drawn
@@ -306,7 +426,10 @@ func (p *Picked) Pick(f Fence) (Drawn, bool) {
 		p.Notes = append(p.Notes, Drawn{Reason: TooMany})
 		return Drawn{}, false
 	}
-	d, ok := Lookup(f.Kind, f.Src, p.Options)
+	d, ok := p.Results.get(f)
+	if !ok {
+		d, ok = Lookup(f.Kind, f.Src, p.Options)
+	}
 	switch {
 	case !ok:
 		p.Missed++
@@ -333,6 +456,14 @@ func draw(ctx context.Context, kind, src string, o Options) Drawn {
 }
 
 // ---- Mermaid ----
+//
+// The library cannot be cancelled, and a small hostile graph makes it
+// allocate without end (a 14 KB graph of 1000 crossing edges: 34 GB in half
+// a minute — found in review). So gg draws Mermaid in a CHILD PROCESS (gg
+// itself, mermaid_child.go) that watches its own memory and clock and exits
+// past either; the parent kills it at the time limit. Only a host that
+// cannot start a child (a test binary) draws in-process, with the same
+// source cap and a cap on drawings in flight.
 
 func init() {
 	// The library logs through logrus's standard logger; a line on stderr
@@ -340,38 +471,46 @@ func init() {
 	logrus.SetOutput(io.Discard)
 }
 
-// mermaidRunning counts the Mermaid drawings in flight. The library cannot
-// be cancelled, so a drawing that timed out keeps running until it ends: it
-// is counted until then, and past mermaidMax no new one starts — a file of
-// hostile diagrams can hold a few goroutines, never pile them up, and one
-// stuck drawing does not stop the next diagram from being drawn.
+// mermaidChild is the argv that starts the child drawer; nil draws
+// in-process.
+var mermaidChild []string
+
+// SetMermaidChild names the command that draws Mermaid out of process:
+// the host's own executable and the argument its main routes to
+// MermaidChild. Called once at startup by cmd/gg.
+func SetMermaidChild(argv ...string) { mermaidChild = argv }
+
+// mermaidSlots bounds the child drawers running at once.
+var mermaidSlots = make(chan struct{}, 2)
+
+// mermaidRunning counts the IN-PROCESS drawings in flight (no child): one
+// that timed out keeps running until it ends, so past mermaidMax no new one
+// starts.
 var mermaidRunning atomic.Int32
 
 const mermaidMax = 4
 
 func drawMermaid(ctx context.Context, src string, o Options) Drawn {
+	if len(src) > MaxMermaid {
+		return Drawn{Reason: TooLarge}
+	}
+	if len(mermaidChild) > 0 {
+		select {
+		case mermaidSlots <- struct{}{}:
+			defer func() { <-mermaidSlots }()
+		case <-ctx.Done():
+			return Drawn{Reason: TimedOut, transient: true}
+		}
+		return drawMermaidChild(ctx, src, o)
+	}
 	if mermaidRunning.Add(1) > mermaidMax {
 		mermaidRunning.Add(-1)
-		return Drawn{Reason: TimedOut}
+		return Drawn{Reason: TimedOut, transient: true} // busy now, not this diagram's fault
 	}
 	res := make(chan Drawn, 1)
 	go func() {
 		defer mermaidRunning.Add(-1)
-		defer func() {
-			if r := recover(); r != nil {
-				res <- Drawn{Reason: Failed, Detail: "the drawer crashed on this diagram"}
-			}
-		}()
-		cfg := mdiagram.DefaultConfig()
-		if o.Width > 0 {
-			cfg.MaxWidth = o.Width
-		}
-		out, err := render.RenderDiagram(src, cfg)
-		if err != nil {
-			res <- mermaidError(err)
-			return
-		}
-		res <- textDrawing(out)
+		res <- renderMermaid(src, o)
 	}()
 	select {
 	case d := <-res:
@@ -381,6 +520,24 @@ func drawMermaid(ctx context.Context, src string, o Options) Drawn {
 	case <-time.After(mermaidLimit):
 		return Drawn{Reason: TimedOut}
 	}
+}
+
+// renderMermaid is the library call itself, a crash turned into a refusal.
+func renderMermaid(src string, o Options) (d Drawn) {
+	defer func() {
+		if r := recover(); r != nil {
+			d = Drawn{Reason: Failed, Detail: "the drawer crashed on this diagram"}
+		}
+	}()
+	cfg := mdiagram.DefaultConfig()
+	if o.Width > 0 {
+		cfg.MaxWidth = o.Width
+	}
+	out, err := render.RenderDiagram(src, cfg)
+	if err != nil {
+		return mermaidError(err)
+	}
+	return textDrawing(out)
 }
 
 func mermaidError(err error) Drawn {

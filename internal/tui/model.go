@@ -260,6 +260,10 @@ type Model struct {
 	// status line wears ⏳ and the elapsed time until the link is copied or
 	// the chain fails, so a slow forge never reads as a dead key.
 	prLinkWait prLinkWait
+	// mdDrawCancel stops the rendered view's background diagram pass
+	// (md_diff_diagrams.go): a newer pass, a closed view or diagrams
+	// switched off end the one in flight.
+	mdDrawCancel context.CancelFunc
 	// forgeSend is the send being run (forge_send.go): its plan renders the
 	// confirm, its follow-up runs when the op ends. nil = none.
 	forgeSend *forgeSendState

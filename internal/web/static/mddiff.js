@@ -114,12 +114,12 @@ const diaInfo = () => (view && view.res && view.res.diagrams) || null;
 function askDiagrams() {
   const d = diaInfo();
   if (!d || !d.count || d.drawn || prefs().diagrams !== "") return;
-  const mine = gen;
+  const asked = view; // a reload keeps the view object; another open makes a new one
   const prompt = d.count === 1 ? "This file has a diagram. Draw it?" : `This file has ${d.count} diagrams. Draw them?`;
   showLocalConfirm(prompt, ["Draw", "Always draw", "Never draw", "Not now"], (opt) => {
     if (opt === "Always draw") saveUI({ md_diagrams: "on" });
     if (opt === "Never draw") saveUI({ md_diagrams: "off" });
-    if (!view || mine !== gen) return; // the view closed, or shows another file now
+    if (!view || view !== asked) return; // the view closed, or shows another file now
     if (opt === "Draw" || opt === "Always draw") setDiagrams(true);
     else syncChrome();
   });
@@ -130,7 +130,7 @@ function setDiagrams(on, recheck = false) {
   if (!view) return;
   view.dia = on;
   flash(on ? "drawing diagrams…" : "");
-  reload(view.diff, recheck);
+  reload(view.loading || view.diff, recheck); // a newer diff already being read stays the one read
 }
 
 // toggleDiagrams is g and the diagrams button: remembered.
@@ -733,7 +733,10 @@ $("mdd-marks").addEventListener("click", toggleMarks);
 $("mdd-fold").addEventListener("click", toggleFold);
 $("mdd-dia").addEventListener("click", toggleDiagrams);
 $("mdd-diacopy").addEventListener("click", () => copyText($("mdd-diacmd").textContent, "the install command"));
-$("mdd-diacheck").addEventListener("click", () => setDiagrams(true, true));
+$("mdd-diacheck").addEventListener("click", () => {
+  if (view && view.loading) return flash("still drawing — try in a moment");
+  setDiagrams(true, true);
+});
 $("mdd-close").addEventListener("click", closeMdDiff);
 $("mdd").addEventListener("mousedown", (e) => {
   if (e.target === $("mdd")) closeMdDiff(); // a click on the backdrop

@@ -117,6 +117,7 @@ type mdDiffLayer struct {
 	dgSig     string
 	dgEpoch   int
 	dgWaiting bool
+	dgBusy    bool // a pass for dgSig is in flight
 	dgNotes   [2][]diagram.Drawn
 	dgCut     bool
 	dgAsked   bool

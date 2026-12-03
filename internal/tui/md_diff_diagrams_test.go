@@ -6,6 +6,7 @@ import (
 
 	"github.com/homeend/gigagit/internal/diagram"
 	"github.com/homeend/gigagit/internal/promptstate"
+	"github.com/homeend/gigagit/internal/textdiff"
 )
 
 func mdFlow(nodes ...string) string {
@@ -263,4 +264,59 @@ func TestMdDiagramPassRunsAgainOnlyWhenWhatItDrewForChanged(t *testing.T) {
 		t.Fatal("no pass after an install")
 	}
 	_ = diagram.Mermaid
+}
+
+// A pass that could not draw a fence (cut short, no room) must not leave the
+// header on "drawing…" for ever: with no pass in flight the fence is source.
+func TestMdDiagramMissingWithNoPassInFlightIsNotWaiting(t *testing.T) {
+	t.Parallel()
+	src := mdFlow("Never", "DrawnByAnyPass")
+	m, l := mdLayerFor(t, src, src+"\nMore.\n", 160, 40)
+	nm, _ := m.resolveModal("Draw")
+	m = nm.(Model)
+	m, cmd := m.syncDiagrams()
+	if cmd == nil || !l.dgBusy {
+		t.Fatal("no pass started")
+	}
+	l.render(m, "")
+	if !l.dgWaiting {
+		t.Fatal("a pass in flight is not shown as drawing")
+	}
+	// the pass answers without having drawn anything
+	m, _ = m.handleMdDiagrams(mdDiagramsMsg{sig: l.dgSig})
+	l.render(m, "")
+	if l.dgBusy || l.dgWaiting || strings.Contains(mdHeader(m, l), "drawing") {
+		t.Fatalf("still waiting with no pass in flight: busy=%v waiting=%v", l.dgBusy, l.dgWaiting)
+	}
+}
+
+func TestMdDiagramInstallOfferNeverOpensOverAnotherLayer(t *testing.T) {
+	t.Parallel()
+	src := mdFlow("Over", "Another")
+	m, l := mdLayerFor(t, src, src+"\nMore.\n", 160, 40)
+	nm, _ := m.resolveModal("Draw")
+	m = nm.(Model)
+	m, _ = m.syncDiagrams()
+	res := textdiff.Compare([]byte("a\n"), []byte("b\n"), textdiff.Options{})
+	m = m.pushLayer(diffViewWith(res.Rows, res.Blocks)) // something opened over the view
+	m, _ = m.handleMdDiagrams(mdDiagramsMsg{sig: l.dgSig, missing: true, install: []string{"brew", "install", "plantuml"}})
+	if m.modal != nil {
+		t.Fatal("the install question opened over another layer")
+	}
+}
+
+func TestMdDiagramPassIsCancelledWhenTheViewCloses(t *testing.T) {
+	t.Parallel()
+	src := mdFlow("Cancel", "OnClose")
+	m, _ := mdLayerFor(t, src, src+"\nMore.\n", 160, 40)
+	nm, _ := m.resolveModal("Draw")
+	m = nm.(Model)
+	m, _ = m.syncDiagrams()
+	if m.mdDrawCancel == nil {
+		t.Fatal("the pass has no cancel")
+	}
+	m = m.popLayer()
+	if m, _ = m.syncDiagrams(); m.mdDrawCancel != nil {
+		t.Fatal("the pass outlives its view")
+	}
 }

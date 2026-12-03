@@ -8351,13 +8351,20 @@ working-tree diff on a file event. The fold CSS of a note box is
 **Diagrams (2026-12-03, spec `docs/superpowers/specs/2026-12-03-md-diagrams-design.md`).**
 `internal/diagram` draws a markdown doc's Mermaid / PlantUML fences:
 `Kind(lang)` is the one rule, `Draw` draws and remembers (a process-wide
-cache keyed by kind, format, width, source), `Lookup` only reads, `Replace`
+LRU cache with a byte budget, keyed by kind, format, width, source; callers
+asking for the same drawing share one run; a "busy now" refusal is
+`transient` and not remembered), `Lookup` only reads, `Replace`
 turns a drawn fence into a code block with `Block.Diagram` set (its `Lines`
 the drawing's rows, every `RowLines` entry the FENCE's span, `SVG` the
 picture). Gotchas:
-- Mermaid is `mermaid-ascii`'s library in-process: it cannot be cancelled,
-  so it runs on its own goroutine (at most four in flight) with a 3 s
-  limit and `recover`; logrus's standard logger is silenced in `init` (a
+- Mermaid is `mermaid-ascii`'s library, which cannot be cancelled and can
+  be made to allocate without end by a small graph (1000 crossing edges:
+  34 GB). So it is drawn in a CHILD: `gg __mermaid` (`cmd/gg` routes it to
+  `diagram.MermaidChild` and names itself with `SetMermaidChild`), which
+  exits past 512 MB of heap or 3 s; at most two at once; a source over
+  16 KB is refused. A host that never called `SetMermaidChild` (every test
+  binary) draws in-process with an in-flight cap — never point a test at a
+  hostile graph without `withChild`; logrus's standard logger is silenced in `init` (a
   line on stderr would land on the TUI's screen). Fuzzed (`FuzzDrawMermaid`).
 - PlantUML is run ONLY with `PLANTUML_SECURITY_PROFILE=SANDBOX` in an empty
   temp directory. Without it `!include /abs/path` shows another file in the

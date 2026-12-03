@@ -39,22 +39,29 @@ var (
 	toolMu   sync.Mutex
 	toolSeen bool
 	toolIs   Tool
+	toolGen  int // bumped by forgetTool: a probe started before it is not kept
 )
 
 func forgetTool() {
 	toolMu.Lock()
 	toolSeen = false
+	toolGen++
 	toolMu.Unlock()
 }
 
-// PlantUMLTool looks the program up (once per process, until Reset). It
-// starts a JVM to ask the version: never call it on a UI thread.
+// PlantUMLTool looks the program up (once per process, until Reset or
+// Recheck). It starts a JVM to ask the version: never call it on a UI
+// thread. The lock is not held while the JVM runs, so forgetting never
+// waits.
 func PlantUMLTool(ctx context.Context) Tool {
 	toolMu.Lock()
-	defer toolMu.Unlock()
 	if toolSeen {
+		defer toolMu.Unlock()
 		return toolIs
 	}
+	gen := toolGen
+	toolMu.Unlock()
+
 	t := Tool{}
 	if p, err := exec.LookPath(plantumlProgram); err == nil {
 		t.Path = p
@@ -69,7 +76,11 @@ func PlantUMLTool(ctx context.Context) Tool {
 			t.Usable = !versionLess(v, plantumlFloor)
 		}
 	}
-	toolSeen, toolIs = true, t
+	toolMu.Lock()
+	if gen == toolGen {
+		toolSeen, toolIs = true, t
+	}
+	toolMu.Unlock()
 	return t
 }
 
@@ -98,18 +109,38 @@ func versionLess(a, b [3]int) bool {
 	return false
 }
 
-// plantumlCmd is the program with the sandbox around it: the profile, no
-// display, and an empty directory to run in (set by the caller that reads a
-// source).
+// plantumlEnvKeep are the variables of gg's environment PlantUML gets: what
+// a JVM needs to start and find its home, nothing else — a diagram must not
+// be able to print the user's tokens into its picture.
+var plantumlEnvKeep = []string{
+	"PATH", "HOME", "JAVA_HOME", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "TMP", "TEMP",
+	"SystemRoot", "SYSTEMROOT", "USERPROFILE", "PATHEXT", "ComSpec", "COMSPEC", "windir", "WINDIR",
+	"ProgramFiles", "ProgramData", "LOCALAPPDATA", "APPDATA", "SCOOP", "HOMEBREW_PREFIX",
+}
+
+// plantumlCmd is the program with the sandbox around it: the profile (as
+// the environment variable AND as the system property, so a wrapper script
+// cannot lose it), no display, a small environment, the whole process group
+// killed at the limit, and an empty directory to run in (set by the caller
+// that reads a source).
 func plantumlCmd(ctx context.Context, path string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Env = append(os.Environ(),
+	for _, k := range plantumlEnvKeep {
+		if v, ok := os.LookupEnv(k); ok {
+			cmd.Env = append(cmd.Env, k+"="+v)
+		}
+	}
+	cmd.Env = append(cmd.Env,
 		"PLANTUML_SECURITY_PROFILE=SANDBOX",
-		"JAVA_TOOL_OPTIONS=-Djava.awt.headless=true",
+		"JAVA_TOOL_OPTIONS=-Djava.awt.headless=true -DPLANTUML_SECURITY_PROFILE=SANDBOX",
 	)
 	cmd.WaitDelay = 2 * time.Second
+	killGroup(cmd)
 	return cmd
 }
+
+// plantumlSlots bounds the JVMs running at once, whoever asks.
+var plantumlSlots = make(chan struct{}, 2)
 
 func drawPlantUML(ctx context.Context, src string, o Options) Drawn {
 	t := PlantUMLTool(ctx)
@@ -124,6 +155,12 @@ func drawPlantUML(ctx context.Context, src string, o Options) Drawn {
 	}
 	if o.Format == Text && !plantumlSequence(src) {
 		return Drawn{Reason: SequenceOnly}
+	}
+	select {
+	case plantumlSlots <- struct{}{}:
+		defer func() { <-plantumlSlots }()
+	case <-ctx.Done():
+		return Drawn{Reason: TimedOut, transient: true}
 	}
 	dir, err := os.MkdirTemp("", "gg-plantuml-")
 	if err != nil {
@@ -146,6 +183,8 @@ func drawPlantUML(ctx context.Context, src string, o Options) Drawn {
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	err = cmd.Run()
 	switch {
+	case ctx.Err() != nil:
+		return Drawn{Reason: TimedOut, transient: true}
 	case c.Err() != nil:
 		return Drawn{Reason: TimedOut}
 	case out.over:
@@ -199,14 +238,14 @@ func plantumlSequence(src string) bool {
 // relation has no colon-led text after a plain arrow… but may: so the names
 // must not be followed by a class/state marker either. It is a guess, the
 // one PlantUML itself makes.
-var sequenceMessage = regexp.MustCompile(`^[\w"\[\]. ]+?\s*(<<?-+|-+>>?|<-+>|-+\\|-+/|\\-+|/-+|-+>[xo]|[xo]<-+|\.\.+>|<\.\.+)\s*[\w"\[\]. ]*\s*(:.*)?$`)
+var sequenceMessage = regexp.MustCompile(`^[\w". ]+?\s*(<<?-+|-+>>?|<-+>|-+\\|-+/|\\-+|/-+|-+>[xo]|[xo]<-+|\.\.+>|<\.\.+)\s*[\w". ]*\s*(:.*)?$`)
 
 func plantumlError(stderr string, err error) string {
 	// stderr: "ERROR", the line number, then what is wrong.
 	var keep []string
 	for _, l := range strings.Split(stderr, "\n") {
 		l = strings.TrimSpace(l)
-		if l == "" || l == "ERROR" || strings.HasPrefix(l, "Picked up JAVA_TOOL_OPTIONS") {
+		if l == "" || l == "ERROR" || strings.HasPrefix(l, "Picked up JAVA_TOOL_OPTIONS") || strings.HasPrefix(l, "Picked up _JAVA_OPTIONS") {
 			continue
 		}
 		if _, e := strconv.Atoi(l); e == nil {

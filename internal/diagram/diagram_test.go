@@ -113,7 +113,7 @@ func TestFencesFindsNestedDiagramsAndReplaceDrawsThem(t *testing.T) {
 	if fs[0].Line != 3 || fs[0].End != 6 {
 		t.Fatalf("first fence lines %d-%d, want 3-6", fs[0].Line, fs[0].End)
 	}
-	DrawAll(context.Background(), fs, Options{})
+	DrawAll(context.Background(), fs, Options{}, nil)
 	p := &Picked{}
 	out := Replace(doc, p.Pick)
 	if p.Missed != 0 || len(p.Notes) != 0 {

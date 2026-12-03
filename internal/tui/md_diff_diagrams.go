@@ -91,7 +91,10 @@ func (l *mdDiffLayer) drawn(doc markdown.Doc, colW int, side int) markdown.Doc {
 		}
 		return d, ok
 	})
-	l.dgWaiting = l.dgWaiting || p.Missed > 0
+	// Missing with no pass in flight means the pass could not draw it (cut
+	// short, or the cache had no room): it stays source rather than
+	// "drawing…" for ever.
+	l.dgWaiting = l.dgWaiting || (p.Missed > 0 && l.dgBusy)
 	l.dgNotes[side] = p.Notes
 	return out
 }
@@ -197,6 +200,8 @@ func (l *mdDiffLayer) toggleDiagrams(m Model) Model {
 	l.dgOn = !l.dgOn
 	l.dgAsked = false
 	if l.dgOn {
+		diagram.Recheck() // a tool installed outside gg is found by switching on again
+		l.dgEpoch++
 		l.pref.Diagrams = promptstate.DiagramsOn
 		if mdDiagramCount(l.kind, l.old, l.new) == 0 {
 			m.statusMsg = i18n.T("diagrams on — this file has none")
@@ -217,6 +222,10 @@ func (m Model) syncDiagrams() (Model, tea.Cmd) {
 	}
 	l := layerOf[*mdDiffLayer](m)
 	if l == nil || !l.dgOn || l.kind != mddiff.Markdown {
+		if m.mdDrawCancel != nil { // the view closed, or diagrams went off: stop its pass
+			m.mdDrawCancel()
+			m.mdDrawCancel = nil
+		}
 		return m, nil
 	}
 	old, new := l.old, l.new
@@ -236,14 +245,18 @@ func (m Model) syncDiagrams() (Model, tea.Cmd) {
 	if sig == l.dgSig {
 		return m, nil
 	}
-	l.dgSig = sig
+	l.dgSig, l.dgBusy = sig, true
+	if m.mdDrawCancel != nil {
+		m.mdDrawCancel() // one pass at a time: a resize drag must not stack them
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	m.mdDrawCancel = cancel
 	kind, opts := l.kind, mdDiagramOptions(colW)
 	return m, func() tea.Msg {
-		ctx := context.Background()
 		msg := mdDiagramsMsg{sig: sig}
 		for _, text := range []string{old, new} {
 			fences := diagram.Fences(mddiff.Parse(kind, text))
-			diagram.DrawAll(ctx, fences, opts)
+			diagram.DrawAll(ctx, fences, opts, nil)
 			for i, f := range fences {
 				if i >= diagram.MaxPerDoc {
 					break
@@ -253,7 +266,7 @@ func (m Model) syncDiagrams() (Model, tea.Cmd) {
 				}
 			}
 		}
-		if msg.missing {
+		if msg.missing && ctx.Err() == nil {
 			if argv, err := diagram.InstallCommand(ctx); err == nil {
 				msg.install = argv
 			}
@@ -270,7 +283,14 @@ func (m Model) handleMdDiagrams(msg mdDiagramsMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	l.dgGen++
-	if msg.sig != l.dgSig || !msg.missing || len(msg.install) == 0 || l.dgAsked || l.pref.NoInstall || m.modal != nil {
+	if msg.sig != l.dgSig {
+		return m, nil // an older pass: the one for what is on screen is still running
+	}
+	l.dgBusy = false
+	if top, _ := m.topLayer().(*mdDiffLayer); top != l {
+		return m, nil // something is open over the view: no question on top of it
+	}
+	if !msg.missing || len(msg.install) == 0 || l.dgAsked || l.pref.NoInstall || m.modal != nil {
 		return m, nil
 	}
 	l.dgAsked = true
@@ -325,7 +345,7 @@ func (m Model) handleMdInstallDone(msg mdInstallDoneMsg) (Model, tea.Cmd) {
 	if msg.script != "" {
 		_ = os.Remove(msg.script)
 	}
-	diagram.Reset()
+	diagram.Recheck()
 	if l := layerOf[*mdDiffLayer](m); l != nil {
 		l.dgEpoch++ // a new pass, whatever the last one drew
 	}

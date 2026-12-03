@@ -18,8 +18,10 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   off at any time, remembered. A changed diagram shows WHOLE, old picture
   and new picture, never line by line; two sources that draw the same
   picture are no change; a diagram that cannot be drawn keeps its source
-  and the header says why. Mermaid is drawn in-process as text (flowcharts,
-  sequence and ER diagrams — nothing to install). PlantUML is a separate
+  and the header says why. Mermaid is drawn as text (flowcharts, sequence and ER
+  diagrams — nothing to install) by a short-lived child process of gg that
+  ends itself past a memory or time limit: a hostile diagram cannot take gg
+  down. PlantUML is a separate
   program: gg runs it sandboxed (`PLANTUML_SECURITY_PROFILE=SANDBOX`, an
   empty working directory, time and size limits), refuses a version too old
   to honour the sandbox (before 1.2020.26), and — when it is missing —

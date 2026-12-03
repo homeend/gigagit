@@ -65,7 +65,7 @@ missing, offer to install it with whatever the system has (brew, scoop, …).
 - `Replace(doc, drawn)`: the doc with each drawn fence turned into a diagram
   block (`Block.Diagram` = kind; text lines, every line carrying the fence's
   source span).
-- Mermaid: in-process, under `recover`, on its own goroutine (at most four in flight) with a 3 s limit
+- Mermaid: drawn by a child process (see "Review" below; originally in-process, under `recover`, on its own goroutine with a 3 s limit
   (the library cannot be cancelled; a late result is dropped), its logger
   silenced, colour codes stripped. `Width` is handed to the library's own
   max-width fit.
@@ -148,6 +148,41 @@ the same picture (a comment) is no change.
 - Mermaid types the library lacks (class, state, gantt, …).
 - PlantUML non-sequence diagrams in the TUI.
 - Horizontal scroll for a diagram wider than the column.
+
+## Review (2026-12-03) — what it found and what changed
+
+A read-only review of the first commit found, and this branch fixes:
+
+1. **A small hostile Mermaid block could take gg down.** A 14 KB graph of
+   1000 crossing edges kept the in-process drawer running half a minute past
+   its "limit" and reached 34 GB (reproduced). Mermaid is now drawn in a
+   CHILD PROCESS — gg itself, `gg __mermaid` — that exits on its own past
+   512 MB of heap or 3 s, and is killed by the parent at the limit; at most
+   two run at once; a Mermaid source is capped at 16 KB. Only a host that
+   cannot start a child (a test binary) draws in-process. This replaces the
+   design's "Mermaid: in-process" line and call 1's wording: still nothing
+   to install, but not in gg's own process.
+2. **PlantUML runs could pile up** (every resize step, re-open or "check
+   again" started its own JVMs). Now: at most two JVMs at once, callers
+   asking for the same drawing share one run, the TUI cancels its pass when
+   a newer one starts or the view closes, gg web runs one pass at a time.
+3. **A full cache was emptied in the middle of a pass**, which left the TUI
+   on "drawing…" for ever. The cache is now least-recently-used with a byte
+   budget (32 MB), a pass keeps its own results, and a fence a finished
+   pass did not draw is shown as source.
+4. **"Busy now" was remembered as the diagram's result.** Not any more.
+5. **The install question could open over another window.** Only when the
+   rendered view is on top.
+6. Smaller: PlantUML gets a minimal environment and the sandbox profile
+   twice (variable and system property); a timeout kills the wrapper's whole
+   process group; a component diagram (`[A] --> [B]`) is no longer taken for
+   a sequence diagram; switching diagrams on again (`g`) looks for PlantUML
+   again; gg web's answer to the question is kept when the diff under the
+   view reloads meanwhile.
+
+Left as it is: a diagram inside a list or a quote that is cut at the column
+gets no "diagram cut" note; a file's drawings appear together when the pass
+ends, not one by one.
 
 ## Found while building
 

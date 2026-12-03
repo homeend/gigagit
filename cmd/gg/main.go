@@ -13,6 +13,7 @@ import (
 	"github.com/homeend/gigagit/internal/app"
 	"github.com/homeend/gigagit/internal/buildinfo"
 	"github.com/homeend/gigagit/internal/cli"
+	"github.com/homeend/gigagit/internal/diagram"
 	"github.com/homeend/gigagit/internal/domain"
 	"github.com/homeend/gigagit/internal/mcp"
 	"github.com/homeend/gigagit/internal/model"
@@ -25,6 +26,14 @@ import (
 )
 
 func main() {
+	// The Mermaid drawer runs as a child of gg itself (internal/diagram:
+	// the library cannot be cancelled, so it gets a process to be killed in).
+	if len(os.Args) > 1 && os.Args[1] == "__mermaid" {
+		os.Exit(diagram.MermaidChild(os.Stdin, os.Stdout))
+	}
+	if exe, err := os.Executable(); err == nil {
+		diagram.SetMermaidChild(exe, "__mermaid")
+	}
 	cli.RepoStatePath = repos.DefaultStatePath()
 	if home, err := os.UserHomeDir(); err == nil {
 		cli.InitHomeDir = home

@@ -85,6 +85,8 @@ type mdDiagrams struct {
 // diagram.
 const mdDiagramsLimit = 90 * time.Second
 
+var mdDiagramPass = make(chan struct{}, 1)
+
 func mdDiffWithDiagrams(ctx context.Context, old, new string, draw, recheck bool) mdDiffAnswer {
 	docs := [2]markdown.Doc{mddiff.Parse(mddiff.Markdown, old), mddiff.Parse(mddiff.Markdown, new)}
 	fences := [2][]diagram.Fence{diagram.Fences(docs[0]), diagram.Fences(docs[1])}
@@ -99,17 +101,27 @@ func mdDiffWithDiagrams(ctx context.Context, old, new string, draw, recheck bool
 	if !draw {
 		return mdDiffAnswer{Result: mddiff.CompareAs(mddiff.Markdown, old, new), Diagrams: info}
 	}
-	if recheck {
-		diagram.Reset()
-	}
 	ctx, cancel := context.WithTimeout(ctx, mdDiagramsLimit)
 	defer cancel()
+	// One drawing pass at a time for the whole page: a reader clicking
+	// "check again" (or re-opening) must not stack minute-long passes.
+	select {
+	case mdDiagramPass <- struct{}{}:
+		defer func() { <-mdDiagramPass }()
+	case <-ctx.Done():
+		info.Drawn = true
+		info.Notes = []string{diagram.Note(diagram.Drawn{Reason: diagram.TimedOut})}
+		return mdDiffAnswer{Result: mddiff.CompareAs(mddiff.Markdown, old, new), Diagrams: info}
+	}
+	if recheck {
+		diagram.Recheck()
+	}
 	opts := diagram.Options{Format: diagram.Picture}
-	diagram.DrawAll(ctx, fences[0], opts)
-	diagram.DrawAll(ctx, fences[1], opts)
+	results := diagram.DrawAll(ctx, fences[0], opts, nil)
+	diagram.DrawAll(ctx, fences[1], opts, results)
 	var picked [2]*diagram.Picked
 	res := mddiff.CompareWith(mddiff.Markdown, old, new, mddiff.Options{Doc: func(side int, doc markdown.Doc) markdown.Doc {
-		picked[side] = &diagram.Picked{Options: opts}
+		picked[side] = &diagram.Picked{Options: opts, Results: results}
 		return diagram.Replace(doc, picked[side].Pick)
 	}})
 	info.Drawn = true
@@ -133,7 +145,10 @@ func mdDiffWithDiagrams(ctx context.Context, old, new string, draw, recheck bool
 		}
 	}
 	if info.Missing {
-		if argv, err := diagram.InstallCommand(ctx); err == nil {
+		// its own clock: the pass may have used all of the request's
+		ictx, icancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer icancel()
+		if argv, err := diagram.InstallCommand(ictx); err == nil {
 			info.Install = strings.Join(argv, " ")
 		}
 	}
