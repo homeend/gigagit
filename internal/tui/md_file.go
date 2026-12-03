@@ -52,10 +52,11 @@ func (m Model) openRenderedText(path, context, text string, line int, doc *openF
 		return m, i18n.T("rendered view: markdown and HTML files only")
 	case len(text) > markdown.MaxInput:
 		return m, i18n.T("rendered view: the file is too large")
-	case len(mddiff.Parse(kind, text).Blocks) == 0:
-		return m, i18n.T("rendered view: this file shows no text")
 	}
 	l := &mdDiffLayer{title: path, context: context, new: text, side: 1, kind: kind, file: true, doc: doc}
+	if len(l.parsed()[1].Blocks) == 0 {
+		return m, i18n.T("rendered view: this file shows no text")
+	}
 	if doc != nil && len(doc.p.lines) > 0 {
 		l.docAt, l.docLen = &doc.p.lines[0], len(doc.p.lines)
 	}
@@ -71,7 +72,7 @@ func (m Model) openRenderedText(path, context, text string, line int, doc *openF
 		m = l.jumpTo(m, line, w, body)
 	}
 	if l.pref.Diagrams == "" {
-		if n := mdDiagramCount(kind, "", text); n > 0 {
+		if n := l.diagramCount(); n > 0 {
 			m = m.askDiagrams(n)
 		}
 	}

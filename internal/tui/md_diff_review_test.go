@@ -99,3 +99,32 @@ func TestMdDiffHeaderKeepsTheFileName(t *testing.T) {
 		t.Fatalf("header: %q", head)
 	}
 }
+
+// The texts are parsed when they change, not when the view is laid out
+// again: opening, tab, m, f, a resize and the diagram count are one parse.
+func TestMdDiffParsesEachTextOnce(t *testing.T) {
+	t.Parallel()
+	m := mdModelFor("spec.md", "# Old\n\n"+paras(30), "# New\n\n"+paras(30)+"\nMore.\n", 120, 30)
+	m = tempPromptStore(t, m)
+	m, why := m.openMdDiff()
+	l, ok := m.topLayer().(*mdDiffLayer)
+	if !ok {
+		t.Fatalf("no view: %q", why)
+	}
+	m = mdKey(m, l, "tab", "m", "f", "f", "tab", "n", "p", "g", "g")
+	m.width, m.height = 90, 24
+	mdScreen(m, l)
+	m.width, m.height = 140, 40
+	mdScreen(m, l)
+	if l.parses != 1 {
+		t.Fatalf("the texts were parsed %d times, want once", l.parses)
+	}
+	// another text is another parse — one
+	l.new += "\nAnd more.\n"
+	l.gen++
+	mdScreen(m, l)
+	mdKey(m, l, "tab")
+	if l.parses != 2 {
+		t.Fatalf("after a new text: %d parses, want 2", l.parses)
+	}
+}

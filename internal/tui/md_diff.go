@@ -136,6 +136,23 @@ type mdDiffLayer struct {
 	docLen int
 	stale  bool
 	fnotes []mdFileNote
+	// docs are the two texts parsed (old, new), for text generation
+	// docsFor-1: parsed once, laid out as often as the view changes (parsed).
+	docs    [2]markdown.Doc
+	docsFor int
+	parses  int // how often the texts were parsed (a test's meter)
+}
+
+// parsed is the two texts as documents. A text is parsed once per change of
+// it (gen): tab, f, a resize, a note or a drawing lay the same documents out
+// again. Nothing writes into them — diagram.Replace copies what it changes.
+func (l *mdDiffLayer) parsed() [2]markdown.Doc {
+	if l.docsFor != l.gen+1 {
+		l.parses++
+		l.docs = [2]markdown.Doc{mddiff.Parse(l.kind, l.old), mddiff.Parse(l.kind, l.new)}
+		l.docsFor = l.gen + 1
+	}
+	return l.docs
 }
 
 // single / partial / marks are the remembered choices as this view applies
@@ -232,7 +249,7 @@ func (m Model) openMdDiffAs(auto bool) (Model, string) {
 	if len(l.old) > markdown.MaxInput || len(l.new) > markdown.MaxInput {
 		return m, i18n.T("rendered view: the file is too large")
 	}
-	if len(mddiff.Parse(l.kind, l.old).Blocks) == 0 && len(mddiff.Parse(l.kind, l.new).Blocks) == 0 {
+	if docs := l.parsed(); len(docs[0].Blocks) == 0 && len(docs[1].Blocks) == 0 {
 		// a page built by its scripts, a file of comments: nothing to read
 		return m, i18n.T("rendered view: this file shows no text")
 	}
@@ -250,7 +267,7 @@ func (m Model) openMdDiffAs(auto bool) (Model, string) {
 		l.auto = true
 	}
 	if l.pref.Diagrams == "" {
-		if n := mdDiagramCount(l.kind, l.old, l.new); n > 0 {
+		if n := l.diagramCount(); n > 0 {
 			m = m.askDiagrams(n)
 		}
 	}
@@ -319,8 +336,9 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 	}
 	l.key, l.colW, l.margin = key, colW, margin
 	l.dgWaiting, l.dgNotes, l.dgCut = false, [2][]diagram.Drawn{}, false
-	oldR := mdRows(l.drawn(mddiff.Parse(l.kind, l.old), colW, 0), colW)
-	newR := mdRows(l.drawn(mddiff.Parse(l.kind, l.new), colW, 1), colW)
+	docs := l.parsed()
+	oldR := mdRows(l.drawn(docs[0], colW, 0), colW)
+	newR := mdRows(l.drawn(docs[1], colW, 1), colW)
 	l.dgCut = mdArtCut(oldR) || mdArtCut(newR)
 	if strings.TrimSpace(l.old) == "" { // an added file has no old rows, not one blank one
 		oldR = nil

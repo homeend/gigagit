@@ -53,17 +53,17 @@ func mdArtID(b markdown.Block) string {
 	return b.Diagram + ":" + strconv.FormatUint(h.Sum64(), 36)
 }
 
-// mdDiagramCount is how many diagrams the file holds: the new text's, or
-// the old one's when the new text has none (a deleted file, a removed
-// diagram).
-func mdDiagramCount(kind mddiff.Kind, old, new string) int {
-	if kind != mddiff.Markdown {
+// diagramCount is how many diagrams the file holds: the new text's, or the
+// old one's when the new text has none (a deleted file, a removed diagram).
+func (l *mdDiffLayer) diagramCount() int {
+	if l.kind != mddiff.Markdown {
 		return 0
 	}
-	if n := len(diagram.Fences(mddiff.Parse(kind, new))); n > 0 {
+	docs := l.parsed()
+	if n := len(diagram.Fences(docs[1])); n > 0 {
 		return n
 	}
-	return len(diagram.Fences(mddiff.Parse(kind, old)))
+	return len(diagram.Fences(docs[0]))
 }
 
 // diagramOptions is how this view asks for a drawing at column width colW.
@@ -205,7 +205,7 @@ func (l *mdDiffLayer) toggleDiagrams(m Model) Model {
 		diagram.Recheck() // a tool installed outside gg is found by switching on again
 		l.dgEpoch++
 		l.pref.Diagrams = promptstate.DiagramsOn
-		if mdDiagramCount(l.kind, l.old, l.new) == 0 {
+		if l.diagramCount() == 0 {
 			m.statusMsg = i18n.T("diagrams on — this file has none")
 		}
 	} else {
