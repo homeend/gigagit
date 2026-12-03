@@ -11,7 +11,6 @@ package tui
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -97,6 +96,8 @@ type mdDiffLayer struct {
 	srcAt  *textdiff.Row
 	srcLen int
 	gen    int
+	// kind is what the file is read as: markdown or HTML (mddiff.Parse).
+	kind mddiff.Kind
 	// unfolded opens the folds for a landing (: or a note step) without
 	// touching the remembered f choice.
 	unfolded bool
@@ -108,13 +109,11 @@ type mdDiffLayer struct {
 }
 
 // isMarkdownPath reports whether path names a markdown file.
-func isMarkdownPath(path string) bool {
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".md", ".markdown", ".mdown":
-		return true
-	}
-	return false
-}
+func isMarkdownPath(path string) bool { return mddiff.KindOf(path) == mddiff.Markdown }
+
+// renderedPath reports whether the rendered view is offered for path: a
+// markdown or an HTML file (mddiff.KindOf — the rule gg web shares).
+func renderedPath(path string) bool { return mddiff.KindOf(path) != "" }
 
 // mdDiffSource is the diff being read and its path: the view itself, or the
 // cursor's file in a stack.
@@ -138,7 +137,7 @@ func (m Model) mdDiffSource() (d *diffView, path string, ok bool) {
 func (m Model) mdDiffOffered() bool {
 	v := m.diffLayer()
 	_, path, ok := m.mdDiffSource()
-	return ok && isMarkdownPath(path) && !(v.stk == nil && v.compare)
+	return ok && renderedPath(path) && !(v.stk == nil && v.compare)
 }
 
 // mdDiffRow is M in the . menu (the diff footer has no room for it): the
@@ -147,7 +146,11 @@ func (m Model) mdDiffRow() (actionRow, bool) {
 	if _, ok := m.topLayer().(*diffView); !ok || !m.mdDiffOffered() {
 		return actionRow{}, false
 	}
-	return actionRow{id: "diff-rendered", key: "M", label: i18n.T("Rendered markdown"), run: func(m Model) (tea.Model, tea.Cmd) {
+	label := i18n.T("Rendered markdown")
+	if _, path, _ := m.mdDiffSource(); !isMarkdownPath(path) {
+		label = i18n.T("Rendered HTML")
+	}
+	return actionRow{id: "diff-rendered", key: "M", label: label, run: func(m Model) (tea.Model, tea.Cmd) {
 		nm, why := m.openMdDiff()
 		nm.diffNotice = why
 		return nm, nil
@@ -166,8 +169,8 @@ func (m Model) openMdDiff() (Model, string) {
 	}
 	d, path, ok := m.mdDiffSource()
 	switch {
-	case !ok || !isMarkdownPath(path):
-		return m, i18n.T("rendered view: markdown files only")
+	case !ok || !renderedPath(path):
+		return m, i18n.T("rendered view: markdown and HTML files only")
 	case d == nil:
 		if f := v.stk.files[v.curFile()]; f.conflict || f.load == stackLoaded {
 			return m, i18n.T("rendered view: not available for this diff")
@@ -180,13 +183,17 @@ func (m Model) openMdDiff() (Model, string) {
 	case d.tooLarge || d.truncated:
 		return m, i18n.T("rendered view: the file is too large")
 	}
-	l := &mdDiffLayer{title: path, context: v.context, side: 1}
+	l := &mdDiffLayer{title: path, context: v.context, side: 1, kind: mddiff.KindOf(path)}
 	l.old, l.new = mdDiffTexts(d.full)
 	if len(d.full) > 0 {
 		l.srcAt, l.srcLen = &d.full[0], len(d.full)
 	}
 	if len(l.old) > markdown.MaxInput || len(l.new) > markdown.MaxInput {
 		return m, i18n.T("rendered view: the file is too large")
+	}
+	if len(mddiff.Parse(l.kind, l.old).Blocks) == 0 && len(mddiff.Parse(l.kind, l.new).Blocks) == 0 {
+		// a page built by its scripts, a file of comments: nothing to read
+		return m, i18n.T("rendered view: this file shows no text")
 	}
 	if m.promptStore != nil {
 		l.pref = m.promptStore.MdDiff()
@@ -251,9 +258,8 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 		ca, cb = l.disp[l.row].na, l.disp[l.row].nb
 	}
 	l.key, l.colW, l.margin = key, colW, margin
-	opts := markdown.Options{SoftBreaks: true, Lines: true}
-	oldR := mdRows(markdown.ParseWith(l.old, opts), colW)
-	newR := mdRows(markdown.ParseWith(l.new, opts), colW)
+	oldR := mdRows(mddiff.Parse(l.kind, l.old), colW)
+	newR := mdRows(mddiff.Parse(l.kind, l.new), colW)
 	if strings.TrimSpace(l.old) == "" { // an added file has no old rows, not one blank one
 		oldR = nil
 	}
@@ -462,7 +468,7 @@ func (l *mdDiffLayer) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 	case "esc", "M":
 		return m.popLayer(), nil
 	case "?":
-		return m.pushLayer(newContentPopup(i18n.T("Help — keys"), helpFor(i18n.T("Rendered markdown diff (M)"), mdDiffHint()))), nil
+		return m.pushLayer(newContentPopup(i18n.T("Help — keys"), helpFor(i18n.T("Rendered diff (M)"), mdDiffHint()))), nil
 	case "tab":
 		l.pref.Single, save = !l.pref.Single, true
 	case "m":

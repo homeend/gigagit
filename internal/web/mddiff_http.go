@@ -14,15 +14,16 @@ import (
 const maxMdDiffBody = 6 * markdown.MaxInput
 
 // handleMdDiff answers the RENDERED comparison of two versions of a markdown
-// file (the TUI's M in a diff). The page sends the lines it is already
+// or HTML file (the TUI's M in a diff). The page sends the lines it is already
 // showing — the diff's own rows, whatever diff that is (a commit, the working
 // tree, a merge preview, a review, a stack's file) — so the view is of
 // exactly those bytes and no diff form needs a second route. Nothing is read
 // from the repository: this is a pure function of the request.
 func (s *Server) handleMdDiff(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Old []string `json:"old"`
-		New []string `json:"new"`
+		Kind mddiff.Kind `json:"kind"` // what the file is read as; "" = markdown
+		Old  []string    `json:"old"`
+		New  []string    `json:"new"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMdDiffBody)).Decode(&req); err != nil {
 		var tooBig *http.MaxBytesError
@@ -33,12 +34,19 @@ func (s *Server) handleMdDiff(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
+	if req.Kind == "" {
+		req.Kind = mddiff.Markdown
+	}
+	if !req.Kind.Valid() {
+		writeErr(w, http.StatusBadRequest, errors.New("unknown kind of file"))
+		return
+	}
 	old, new := mddiff.Join(req.Old), mddiff.Join(req.New)
 	if !mddiff.Fits(old, new) {
 		writeErr(w, http.StatusRequestEntityTooLarge, errMdDiffTooLarge)
 		return
 	}
-	writeJSON(w, mddiff.Compare(old, new))
+	writeJSON(w, mddiff.CompareAs(req.Kind, old, new))
 }
 
 // errMdDiffTooLarge is refused rather than drawn: past the parser's bound a

@@ -26,7 +26,7 @@ import { featureDisabled } from "./preflight.js";
 import { badgeRunCols, badgeRunHTML, fitNoteTitle, frameClass, metaDetailsHTML, metaLinesHTML, titleMetaHTML } from "./notemeta.js";
 import { mdHTML, mdInlineHTML } from "./markdown.js";
 import { mdDiffRefusal, openMdDiff } from "./mddiff.js";
-import { diffPathOf, isMarkdownPath } from "./mdunits.js";
+import { diffPathOf, renderedKind } from "./mdunits.js";
 import { openShelfNotes } from "./shelfnotes.js";
 import { copyServerLink, currentWorkingReview, reviewActiveIn, workingReviewMarkHTML, workingReviewedPaths, workingReviewRowHTML, leaveRangeReview, leaveReview, notedRowMenu, openNotedPath, openRangeReview, openReview, openReviewOverview, refreshReviewMeta, renderReviewFiles, reviewActive, reviewBackFromCommit, reviewMenu, reviewRowsHTML, scopeRowMenu, setReviewHeader, showReviewSummary } from "./reviews.js";
 import { closeGoneOverview, openPermanentOverview, openViewer } from "./viewer.js";
@@ -5193,9 +5193,9 @@ function updateDiffNav() {
   $("prev-change").disabled = !any;
   $("next-change").disabled = !any;
   $("hist-btn").disabled = $("blame-btn").disabled = !state.diffCtx;
-  // rendered: offered for a markdown file only (in a stack: the file being read)
+  // rendered: offered for a markdown or HTML file only (in a stack: the file being read)
   const md = mdDiffSrc();
-  $("md-btn").classList.toggle("hidden", !md || !isMarkdownPath(md.path));
+  $("md-btn").classList.toggle("hidden", !md || !renderedKind(md.path));
 }
 
 // mdDiffSrc is the diff being read and its path, for the rendered view (M):

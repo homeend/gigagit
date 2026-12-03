@@ -283,9 +283,17 @@ function rowHTML(u, esc) {
   return `<table class="md-table mdd-trow${posClass(u)}"><tr>${cells}</tr></table>`;
 }
 
-// isMarkdownPath: the files the rendered view is offered for (the TUI's rule).
+// isMarkdownPath: a markdown file, by its name.
 export function isMarkdownPath(path) {
   return /\.(md|markdown|mdown)$/i.test(str(path));
+}
+
+// renderedKind: what the rendered view reads path as — "md", "html", or ""
+// when the view is not offered for it. The server's rule (mddiff.KindOf),
+// which a test holds this to.
+export function renderedKind(path) {
+  if (isMarkdownPath(path)) return "md";
+  return /\.(html|htm|xhtml)$/i.test(str(path)) ? "html" : "";
 }
 
 // sideLines is one side's lines of a file diff's rows, in order — what the

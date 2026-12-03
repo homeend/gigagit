@@ -71,7 +71,7 @@ func TestMdDiffRefusesAComparisonByName(t *testing.T) {
 	m := mdModelFor("a.md ↔ b.md", "old\n", "new\n", 100, 30)
 	m.diffLayer().compare = true
 	_, why := m.openMdDiff()
-	if why == "" || strings.Contains(why, "markdown files only") {
+	if why == "" || strings.Contains(why, "files only") {
 		t.Fatalf("why = %q", why)
 	}
 }

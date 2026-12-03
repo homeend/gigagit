@@ -8347,3 +8347,27 @@ error on the covered op line reaches `#mdd-flash` through `gg:operr`.
 refuses a note whose lines changed — the page never re-reads an open
 working-tree diff on a file event. The fold CSS of a note box is
 `table.diff`-scoped; `.mdd-note` has its own copy.
+
+**HTML files (2026-12-03, spec `docs/superpowers/specs/2026-12-03-html-rendered-diff-design.md`).**
+The view reads `.html` / `.htm` / `.xhtml` too, through ONE seam:
+`mddiff.KindOf(path)` decides which files get it (the TUI's `renderedPath`,
+gg web's `renderedKind` — a node test holds the JS to the Go rule) and
+`mddiff.Parse(kind, text)` returns the block tree; `internal/htmldoc` turns
+HTML into that tree, so neither frontend has HTML code. Gotchas:
+- htmldoc uses the x/net/html TOKENIZER, never `html.Parse` (no source
+  positions there): a token's line = newlines in the raw bytes before it,
+  and `z.Raw()` must be read BEFORE `z.Text()` (unescaping rewrites the
+  buffer). The invariant (tokens cover every byte; every Line/End inside
+  the text) is a test and the fuzz oracle.
+- A `pre` line and a table row carry their own span in `Block.RowLines`
+  (code: one per line; table: the head's first — zero when there is none —
+  then one per row). The markdown parser never sets it; `mddiff`'s
+  flattener and the TUI's `mdBlock` fall back to the fence / delimiter
+  arithmetic when it is absent. A table may have NO head (`len(Head) == 0`):
+  `mdTable` and the flattener handle it only for such a block.
+- A link or image with a non-http(s) destination has `URL == ""` (the
+  tree's contract): the TUI then prints no ` (url)` suffix.
+- The web painter never writes `<img>`, and an `InLink` without a URL is
+  plain text: an HTML file under review can make the page fetch nothing.
+- Both versions empty → "rendered view: this file shows no text" (TUI:
+  `openMdDiff`; web: after the answer), never a blank layer.

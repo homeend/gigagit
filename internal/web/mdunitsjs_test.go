@@ -161,11 +161,11 @@ func TestMdDiffIsWiredEverywhere(t *testing.T) {
 		{"keys.js", `} else if (e.key === "M" && diffKeys && !e.ctrlKey && !e.metaKey && !e.altKey) {`, "M in the diff pane"},
 		{"keys.js", `openRenderedDiff(); // the TUI's M`, "the key opens the view"},
 		{"index.html", `<button id="md-btn" class="hidden"`, "the pointer path: a toolbar button, hidden until a markdown file is read"},
-		{"files.js", `$("md-btn").classList.toggle("hidden", !md || !isMarkdownPath(md.path));`, "the button follows the file being read"},
+		{"files.js", `$("md-btn").classList.toggle("hidden", !md || !renderedKind(md.path));`, "the button follows the file being read"},
 		{"files.js", `$("md-btn").addEventListener("click", openRenderedDiff);`, "the button opens the view"},
-		{"palette.js", `{ label: "rendered markdown", detail: "M", run: () => openRenderedDiff() },`, "the command palette"},
-		{"palette.js", `{ label: "rendered markdown (M)", act: () => openRenderedDiff() },`, "the ☰ menu"},
-		{"mddiff.js", `key: "M · rendered markdown",`, "the ? help"},
+		{"palette.js", `{ label: "rendered view", detail: "M", run: () => openRenderedDiff() },`, "the command palette"},
+		{"palette.js", `{ label: "rendered view (M)", act: () => openRenderedDiff() },`, "the ☰ menu"},
+		{"mddiff.js", `key: "M · rendered view",`, "the ? help"},
 		{"mddiff.js", `pushLayer("mdd", $("mdd"), { onKey,`, "a layer: it owns the keys while open"},
 		{"mddiff.js", `if (e.key === "Escape") return false;`, "esc is left to the stack, which closes the view"},
 		{"mddiff.js", `doc.render(); // a kept query follows the repaint`, "a repaint re-finds a kept search"},
@@ -356,5 +356,78 @@ console.log(JSON.stringify({
 	}
 	if len(got.Junk) != 3 || got.Junk[0] != `{"old":[],"new":[]}` || got.Junk[1] != nil || got.Junk[2] != float64(1) {
 		t.Errorf("junk input = %v", got.Junk)
+	}
+}
+
+// The page decides which files get the rendered button and what kind it
+// sends; the server and the TUI ask mddiff.KindOf. One rule, held here.
+func TestRenderedKindIsTheServersRule(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed; the JS guard needs it")
+	}
+	dir := t.TempDir()
+	for _, f := range []string{"markdown.js", "mdunits.js"} {
+		src, err := os.ReadFile(filepath.Join("static", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, f), src, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"type":"module"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	paths := []string{"README.md", "a/B.MARKDOWN", "x.mdown", "x.mdx", "index.html", "A.HTM", "d/page.xhtml", "a.html.tmpl", "html", "a.go", "dir.html/x.txt", ""}
+	html := mddiff.CompareAs(mddiff.HTML, "",
+		"<h1>T</h1><p>a <a href=\"/local\">link</a> <a href=\"https://x.example/\">far</a> <img src=\"https://x.example/i.png\" alt=\"pic\"></p>"+
+			"<table><tr><td>a</td><td>&lt;script&gt;</td></tr></table><pre>x &lt; y</pre>")
+	in, _ := json.Marshal(map[string]any{"paths": paths, "res": html})
+	if err := os.WriteFile(filepath.Join(dir, "in.json"), in, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const runner = `
+import { readFileSync } from "node:fs";
+import { renderedKind, unitHTML } from "./mdunits.js";
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const inp = JSON.parse(readFileSync(new URL("./in.json", import.meta.url)));
+console.log(JSON.stringify({ kinds: inp.paths.map(renderedKind).concat([renderedKind(null)]), html: inp.res.new.map((u) => unitHTML(u, esc)) }));
+`
+	if err := os.WriteFile(filepath.Join(dir, "run.mjs"), []byte(runner), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := exec.Command(node, filepath.Join(dir, "run.mjs")).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, raw)
+	}
+	var got struct {
+		Kinds []string
+		Html  []string `json:"html"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("%v\n%s", err, raw)
+	}
+	for i, p := range paths {
+		if want := string(mddiff.KindOf(p)); got.Kinds[i] != want {
+			t.Errorf("renderedKind(%q) = %q, the server says %q", p, got.Kinds[i], want)
+		}
+	}
+	if got.Kinds[len(paths)] != "" {
+		t.Errorf("renderedKind(null) = %q", got.Kinds[len(paths)])
+	}
+	// An HTML file's units are painted by the markdown painter: a table with
+	// no header row is cells, a local link is its text, nothing is fetched.
+	page := strings.Join(got.Html, "\n")
+	for _, want := range []string{"<td>a</td>", "&lt;script&gt;", `href="https://x.example/"`, "[image: pic]", "x &lt; y"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the painted page lacks %q:\n%s", want, page)
+		}
+	}
+	for _, bad := range []string{"<th>", "<img", "<script", `href="/local"`} {
+		if strings.Contains(page, bad) {
+			t.Errorf("the painted page holds %q:\n%s", bad, page)
+		}
 	}
 }

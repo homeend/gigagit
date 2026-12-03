@@ -61,3 +61,34 @@ func TestMdDiffRefusesWhatItCannotRender(t *testing.T) {
 		t.Fatalf("no JSON content type: %d", rec.Code)
 	}
 }
+
+// An HTML file is read as its text: the kind travels with the lines.
+func TestMdDiffReadsAnHTMLFile(t *testing.T) {
+	t.Parallel()
+	rec := postMdDiff(t, `{"kind":"html","old":["<div class=\"a\"><p>one two</p></div>","<script>evil()</script>"],"new":["<section>","  <p>one","  THREE</p>","</section>"]}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body)
+	}
+	var res mddiff.Result
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Old) != 1 || len(res.New) != 1 || len(res.Rows) != 1 || res.Rows[0].Kind != mddiff.RowChange {
+		t.Fatalf("units = %d / %d, rows = %+v", len(res.Old), len(res.New), res.Rows)
+	}
+	if res.New[0].Line != 2 || res.New[0].End != 3 {
+		t.Fatalf("source lines = %d-%d, want 2-3", res.New[0].Line, res.New[0].End)
+	}
+	for _, markup := range []string{"evil", "section", "class"} {
+		if strings.Contains(rec.Body.String(), markup) {
+			t.Errorf("markup %q on the wire: %s", markup, rec.Body)
+		}
+	}
+	// the same lines with no kind are markdown: the tags are text
+	if rec := postMdDiff(t, `{"old":[],"new":["<section>"]}`); !strings.Contains(rec.Body.String(), "section") {
+		t.Fatalf("no kind is not markdown: %s", rec.Body)
+	}
+	if rec := postMdDiff(t, `{"kind":"svg","old":[],"new":["x"]}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("an unknown kind: %d %s", rec.Code, rec.Body)
+	}
+}
