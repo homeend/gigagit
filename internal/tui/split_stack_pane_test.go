@@ -223,3 +223,56 @@ func TestStackSteerToAFileTheStreamLacksMarksNothing(t *testing.T) {
 		t.Fatal("b.go exists: an anchor the stack does not list must not be marked gone")
 	}
 }
+
+// M in the stacked pane renders the file the reader is on — that file's own
+// lines, not the stream — at the reader's line; a file that is not markdown,
+// HTML or a diagram, or is folded, says why.
+func TestStackPaneRendersTheCursorsFile(t *testing.T) {
+	t.Parallel()
+	m, sv, sp := stackedSplitModel(t)
+	m = pressDrain(t, m, "tab")
+	d := sv.right.doc()
+	if h := sp.hint(m); strings.Contains(h, "[M]") {
+		t.Fatalf("a .go file offers M: %q", h)
+	}
+	m = pressDrain(t, m, "M")
+	if _, ok := m.topLayer().(*mdDiffLayer); ok || !strings.Contains(m.statusMsg, "markdown") {
+		t.Fatalf("M on a.go: %T %q", m.topLayer(), m.statusMsg)
+	}
+	// the second file becomes a markdown file
+	src := []string{"# Title", "", "First paragraph.", "", "Second paragraph."}
+	f := &sp.stream.files[1]
+	f.path, f.lines = "notes.md", nil
+	for _, s := range src {
+		f.lines = append(f.lines, contentLine{text: s, raw: s, src: true})
+	}
+	sp.rebuild(m)
+	d.p.cur = sp.stream.streamLine(1, 5)
+	rows, _ := sv.geomOf(m, sp)
+	d.p.ensureCursorVisible(rows)
+	if h := sp.hint(m); !strings.Contains(h, "[M]") {
+		t.Fatalf("no [M] on a markdown file: %q", h)
+	}
+	m = pressDrain(t, m, "M")
+	l, ok := m.topLayer().(*mdDiffLayer)
+	if !ok {
+		t.Fatalf("no rendered view: %q", m.statusMsg)
+	}
+	if l.title != "notes.md" || l.new != strings.Join(src, "\n") || l.doc != nil || !l.file {
+		t.Fatalf("view of %q, doc %v, text %q", l.title, l.doc != nil, l.new)
+	}
+	l.render(m, "")
+	if got := l.cursorLabel(); got != "line 5" {
+		t.Fatalf("opened on %q, want the reader's line 5", got)
+	}
+	m = pressDrain(t, m, "esc")
+	if m.topLayer() != layer(sv) || sv.right != sp {
+		t.Fatalf("esc did not come back to the stacked split: %T", m.topLayer())
+	}
+	// folded: said, not opened
+	m = pressDrain(t, m, "-")
+	m = pressDrain(t, m, "M")
+	if _, ok := m.topLayer().(*mdDiffLayer); ok || !strings.Contains(m.statusMsg, "folded") {
+		t.Fatalf("M on a folded file: %T %q", m.topLayer(), m.statusMsg)
+	}
+}

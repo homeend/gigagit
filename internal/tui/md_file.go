@@ -197,6 +197,74 @@ func (m Model) previewRenderedKey(msg tea.KeyMsg) (Model, tea.Cmd, bool) {
 	return nm, nil, true
 }
 
+// stackFileAt is the file of a stacked pane the reader is on: the cursor's
+// while the cursor is on screen, else the one at the top line (the pager keys
+// scroll without moving the cursor); line is the 1-based line of that file
+// there, 0 on its header. ok false before the first file.
+func (p *stackPane) stackFileAt(m Model) (f streamFile, line int, ok bool) {
+	rows, _ := p.sv.geomOf(m, p)
+	at := p.d.p.sel
+	if p.d.p.cur >= p.d.p.sel && p.d.p.cur < p.d.p.sel+max(rows, 1) {
+		at = p.d.p.cur
+	}
+	fi := p.stream.fileAt(at)
+	if fi < 0 {
+		return streamFile{}, 0, false
+	}
+	f = p.stream.files[fi]
+	if f.shows() && at >= f.body && at < f.body+len(f.lines) {
+		line = at - f.body + 1
+	}
+	return f, line, true
+}
+
+// openRenderedStackFile is M in an overview split's STACKED file pane: the
+// file the reader is on, rendered. The stream is every file one after
+// another, so the view takes that file's own lines — a snapshot, like
+// blame's: it follows nothing and draws no notes (the stream, not a file
+// document, holds them).
+func (m Model) openRenderedStackFile(p *stackPane) Model {
+	f, line, ok := p.stackFileAt(m)
+	switch {
+	case !ok || !renderedPath(f.path):
+		m.statusMsg = i18n.T("rendered view: markdown, HTML and diagram files only")
+		return m
+	case f.folded:
+		m.statusMsg = i18n.T("rendered view: the file is folded (- unfolds it)")
+		return m
+	case !f.loaded:
+		m.statusMsg = i18n.T("rendered view: the file is still loading")
+		return m
+	case !f.shows():
+		m.statusMsg = i18n.T("rendered view: not a text file")
+		return m
+	}
+	rows := make([]string, len(f.lines))
+	for i, ln := range f.lines {
+		if !ln.src {
+			m.statusMsg = i18n.T("rendered view: not a text file")
+			return m
+		}
+		rows[i] = ln.raw
+	}
+	context := ""
+	if ov := p.sv.left.doc(); ov != nil && ov.ov != nil {
+		if src := anchorSource(ov); src.kind == srcWorktree {
+			context = i18n.T("working tree")
+		} else if src.rev != "" {
+			context = shortHash(src.rev)
+		}
+	}
+	if line == 1 {
+		line = 0
+	}
+	nm, why := m.openRenderedText(f.path, context, strings.Join(rows, "\n"), line, nil)
+	if why != "" {
+		nm.statusMsg = why
+	}
+	return nm
+}
+
 // openRenderedBlame is M in blame: the blamed file rendered.
 func (m Model) openRenderedBlame(b *blameView) Model {
 	if !renderedPath(b.ctx.path) {

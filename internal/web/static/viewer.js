@@ -1924,12 +1924,24 @@ function stackKeyMove(st, e) {
       break;
     }
     case ":": gotoStackLine(st); break;
+    case "M": renderStackFile(st); break;
     case "w": cycleTextMode(); stackPaint.queue(); break; // rows re-wrap: others come near
     case "Escape": closeViewer(split.ov.stored ? "close" : "background"); break; // W3 (a stored overview closes: the TUI's escDoc)
     default: return false;
   }
   e.preventDefault();
   return true;
+}
+
+// renderStackFile is M on the stack: the cursor's file rendered — that
+// file's own lines, at the cursor's line. A snapshot without notes, as
+// blame's: the stack is read-only and no viewer of that file is open to
+// follow.
+function renderStackFile(st) {
+  const k = st.cur.k, s = st.slots[k];
+  if (!s || !renderedKind(s.path)) return opLine("rendered view: markdown, HTML and diagram files only", true);
+  if (!shows(s)) return opLine(s.collapsed ? "rendered view: the file is folded (- unfolds it)" : "rendered view: this file shows no lines", true);
+  openRenderedFile({ path: s.path, title: s.path, lines: s.lines.map((l) => l.text), line: st.cur.line || 1 }, () => !!split && split.stack === st && st.slots[k] === s && shows(s));
 }
 
 // stepStackAnchor is n / p in the stack: the next / previous band across
@@ -3055,7 +3067,7 @@ function viewerFoot() {
     return (
       `<button data-vact="sov">tab overview</button><span>N P files</span><span>n p bands</span>` +
       `<button data-vact="sfold">- fold</button><button data-vact="sfoldall">_ fold all</button><button data-vact="stack">S single file</button>` +
-      `<span>↑↓ j k line</span><button data-vact="find">/ find</button><span>] [ next / prev</span><button data-vact="goto">: line</button><button data-vact="wrap">w long lines</button><button data-vact="close">esc close</button><button data-vact="files">ctrl+\\ open files</button>`
+      `<span>↑↓ j k line</span><button data-vact="find">/ find</button><span>] [ next / prev</span><button data-vact="goto">: line</button><button data-vact="rendered" title="the cursor's file rendered: its text, not its markup (markdown, HTML, a diagram file)">M rendered</button><button data-vact="wrap">w long lines</button><button data-vact="close">esc close</button><button data-vact="files">ctrl+\\ open files</button>`
     );
   }
   if (split) {
@@ -3109,7 +3121,7 @@ $("foot").addEventListener("click", (e) => {
   switch (b.dataset.vact) {
     case "find": if (split && split.left) ovSearchBar.open(false); else viewerSearchBar.open(false); break;
     case "goto": if (split && split.stack) gotoStackLine(split.stack); else gotoViewerLine(); break;
-    case "rendered": if (canRenderViewer()) renderViewerFile(); else opLine("rendered view: not available for what is shown", true); break;
+    case "rendered": if (split && split.stack) renderStackFile(split.stack); else if (canRenderViewer()) renderViewerFile(); else opLine("rendered view: not available for what is shown", true); break;
     case "wrap": cycleTextMode(); viewerLines.queue(); stackPaint.queue(); break;
     case "menu": menuAtCursor(); break;
     case "bg": backgroundViewer(); break;

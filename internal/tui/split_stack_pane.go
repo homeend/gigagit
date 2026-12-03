@@ -288,11 +288,15 @@ func (p *stackPane) render(m Model, w, h int, focused bool) string {
 	return m.renderPreviewBoxOpts(p.d.p, p.title(), w, h, previewBoxOpts{focused: focused, cursorOff: !focused, single: true})
 }
 
-func (p *stackPane) hint(Model) string {
+func (p *stackPane) hint(m Model) string {
 	if h, on := paneCharHint(p.d); on {
 		return h
 	}
-	return i18n.T("[n/p] anchor  [N/P] file  [-] fold  [_] fold all  [S] single  [alt+↑↓] cursor  [spc] mark  [/] find  [:] line")
+	h := i18n.T("[n/p] anchor  [N/P] file  [-] fold  [_] fold all  [S] single  [alt+↑↓] cursor  [spc] mark  [/] find  [:] line")
+	if f, _, ok := p.stackFileAt(m); ok && f.shows() {
+		return renderedTail(f.path, h) // [M] while the reader's file can be read rendered
+	}
+	return h
 }
 
 // loadCmd reads file i of the stream off the UI thread, at the reviewed tip
@@ -574,6 +578,8 @@ func (p *stackPane) key(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 		return m, p.pump(m)
 	case "S":
 		return m.toggleReviewStacked(p.sv)
+	case "M": // the file the reader is on, rendered (md_file.go)
+		return m.openRenderedStackFile(p), nil
 	case "X", "ctrl+]", "y":
 		return m, nil // the stream is no open file: nothing to close, background or copy whole
 	}

@@ -998,7 +998,7 @@ registerHelp({
     "The three choices are remembered — the TUI's M in a diff. " +
     "<b>M outside a diff</b> — in the file viewer, the focused F preview and blame — shows that one file rendered in the same view: one column, nothing marked, " +
     "with the cursor, <b>:</b>, the search and <b>g</b>. It opens where the reader was (the cursor's line, else the first line on screen) and follows the file: a change on disk is rendered again, the cursor kept on its line. " +
-    "The file viewer's notes (an agent's, a review's remarks) are drawn under their block: <b>}</b> / <b>{</b> step between them, <b>d</b> deletes and <b>r</b> copies the reference of the note on the cursor's block. Blame's view is the text as it was, without notes. " +
+    "The file viewer's notes (an agent's, a review's remarks) are drawn under their block: <b>}</b> / <b>{</b> step between them, <b>d</b> deletes and <b>r</b> copies the reference of the note on the cursor's block. Blame's view is the text as it was, without notes — and so is <b>M</b> on an overview split's stacked files (S), which renders the file the cursor is in. " +
     "A <b>diagram file</b> (<b>.mmd</b>, <b>.mermaid</b>, <b>.puml</b>, <b>.plantuml</b>, <b>.pu</b>) opens the same way, in a diff and outside one: the whole file is one diagram, drawn at once without the question; " +
     "<b>g</b> shows its source for that view, and the saved choice is left alone. " +
     "Settings → <b>rendered diffs</b> ([ui] rendered_diff) opens a markdown or HTML file's diff rendered at once (M shows the source; a diagram file's diff stays source)",

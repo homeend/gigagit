@@ -109,6 +109,30 @@ My calls:
 
 ## 5. The stacked split: `M` on the cursor's file
 
+An overview's split shows its files one at a time or STACKED (`S`): every
+file one after another in one stream. `M` there did nothing — the stream is
+not a file.
+
+- TUI (`openRenderedStackFile`, `stackPane.stackFileAt`): the file the
+  reader is on — the cursor's while the cursor is on screen, else the one
+  at the top line, the rule the other file views use — is rendered from
+  ITS OWN lines, opened on the reader's line of that file. The key line
+  shows `[M] rendered` while that file is markdown, HTML or a diagram.
+- gg web (`renderStackFile`): `M` and an `M rendered` chip in the stack's
+  bar; the cursor's file (the web stack has no scroll-without-cursor).
+- A file that is folded, still loading or not text says so; another kind
+  of file gets the usual "markdown, HTML and diagram files only".
+
+My calls:
+
+- **A snapshot without notes**, as blame's view. The one-file view follows
+  a file DOCUMENT; the stack's document is the whole stream, so handing it
+  over would render every file as one text. A per-file host could be built
+  (the stream knows each file's lines and boxes); not done — the stack is
+  the place for an overview's walk, and `S` (single) then `M` gives the
+  following view with notes.
+- esc comes back to the stacked split where it was.
+
 ## 6. A heading whose level alone changed (TUI)
 
 ## 7. `[ui] rendered_diff = true` in a repository's config — proposal only
