@@ -34,7 +34,7 @@ import { openGotoLine } from "./gotoline.js";
 import { Search } from "./inviewsearch.js";
 import { bindSearchBar } from "./searchbar.js";
 import { docSearchHost } from "./docsearch.js";
-import { anchorLine, lineMaps, placeNotes, planRows, renderedKind, rowForLine, sideLines, unitCol, unitHTML, unitSpan } from "./mdunits.js";
+import { anchorLine, isDiagramKind, lineMaps, placeNotes, planRows, renderedKind, rowForLine, sideLines, unitCol, unitHTML, unitSpan } from "./mdunits.js";
 
 // The view on screen: the comparison (res) of one diff object (diff) of one
 // file (path), the folds the reader opened (true: all), the change the reader
@@ -69,7 +69,7 @@ const ask = (path, diff, draw, recheck = false) =>
 // answer, null while it is still loading; why a reason the caller already has.
 function mdDiffRefusal(src) {
   if (!src) return "rendered view: not available for this diff";
-  if (!renderedKind(src.path)) return "rendered view: markdown and HTML files only";
+  if (!renderedKind(src.path)) return "rendered view: markdown, HTML and diagram files only";
   if (src.why) return src.why;
   const d = src.diff;
   if (!d) return "rendered view: the diff is still loading";
@@ -89,7 +89,8 @@ async function openMdDiff(src, still = () => true, host = null) {
   const why = mdDiffRefusal(src);
   if (why) return src.auto ? undefined : opLine(why, true);
   const mine = ++gen;
-  const dia = prefs().diagrams === "on";
+  // a diagram file is drawn at once: opening it rendered asks for the drawing
+  const dia = prefs().diagrams === "on" || isDiagramKind(renderedKind(src.path));
   let res;
   try {
     res = await ask(src.path, src.diff, dia);
@@ -135,7 +136,7 @@ async function openMdDiff(src, still = () => true, host = null) {
 // the cursor kept on its line; the notes are drawn under their block.
 // Without a host (blame) the view is a snapshot with no notes.
 function openRenderedFile(src, still = () => true, fhost = null) {
-  if (!src || !renderedKind(src.path)) return opLine("rendered view: markdown and HTML files only", true);
+  if (!src || !renderedKind(src.path)) return opLine("rendered view: markdown, HTML and diagram files only", true);
   if (!Array.isArray(src.lines) || !src.lines.length) return opLine(src.why || "rendered view: not a text file", true);
   return openMdDiff({ path: src.path, title: src.title, diff: fileDiff(src.lines), file: true, line: src.line, lines: src.lines, fhost }, still, null);
 }
@@ -284,7 +285,7 @@ const diaInfo = () => (view && view.res && view.res.diagrams) || null;
 
 function askDiagrams() {
   const d = diaInfo();
-  if (!d || !d.count || d.drawn || prefs().diagrams !== "") return;
+  if (!d || !d.count || d.drawn || prefs().diagrams !== "" || isDiagramKind(renderedKind(view.path))) return;
   const asked = view; // a reload keeps the view object; another open makes a new one
   const prompt = d.count === 1 ? "This file has a diagram. Draw it?" : `This file has ${d.count} diagrams. Draw them?`;
   showLocalConfirm(prompt, ["Draw", "Always draw", "Never draw", "Not now"], (opt) => {
@@ -309,7 +310,9 @@ function toggleDiagrams() {
   if (!view) return;
   if (!diaInfo()) return flash(renderedKind(view.path) === "html" ? "diagrams: markdown files only" : "this file has no diagrams");
   if (view.loading) return flash("still drawing — try in a moment");
-  saveUI({ md_diagrams: view.dia ? "off" : "on" });
+  // a diagram file: the drawing ↔ its source for this view only — the saved
+  // choice is about the diagrams INSIDE a markdown file
+  if (!isDiagramKind(renderedKind(view.path))) saveUI({ md_diagrams: view.dia ? "off" : "on" });
   setDiagrams(!view.dia);
 }
 
@@ -989,14 +992,16 @@ registerHelp({
     "run sandboxed (when it is missing the bar under the header shows the install command and <b>check again</b>); <b>n</b> / <b>p</b> or <b>.</b> / <b>,</b> next / previous change; " +
     "<b>/</b> <b>@</b> <b>]</b> <b>[</b> search the rendered text; a drag selects one column only; <b>esc</b> or <b>M</b> goes back to the diff where it was. " +
     "A <b>line cursor</b> (↑ ↓ j k, pgup / pgdn, home / end, a click; <b>←</b> / <b>→</b> the old / new column) sits on one paragraph, code line or table row, and the header names the source lines it was written on; " +
-    "<b>:</b> goes to a line of the new version (a line that renders nothing — a blank, a fence — lands the next thing after it). " +
+    "<b>:</b> goes to a line of the new version (a line that renders nothing — a blank, a fence — lands the next thing after it); <b>line:column</b> lands the block holding that byte of the line (the blocks of a minified page share one line). " +
     "The diff's <b>review notes</b> are drawn under the block that holds their line: <b>c</b> writes one on the cursor's block (a paragraph's last line, a code line's or table row's own), " +
     "<b>E</b> edits and <b>R</b> answers the thread under the cursor, <b>z</b> / <b>Z</b> fold it / all, <b>}</b> / <b>{</b> step between threads, <b>a</b> hides the agents' notes; right-click a thread for the rest (resolve, mark, links, remove). " +
     "The three choices are remembered — the TUI's M in a diff. " +
     "<b>M outside a diff</b> — in the file viewer, the focused F preview and blame — shows that one file rendered in the same view: one column, nothing marked, " +
     "with the cursor, <b>:</b>, the search and <b>g</b>. It opens where the reader was (the cursor's line, else the first line on screen) and follows the file: a change on disk is rendered again, the cursor kept on its line. " +
     "The file viewer's notes (an agent's, a review's remarks) are drawn under their block: <b>}</b> / <b>{</b> step between them, <b>d</b> deletes and <b>r</b> copies the reference of the note on the cursor's block. Blame's view is the text as it was, without notes. " +
-    "Settings → <b>rendered diffs</b> ([ui] rendered_diff) opens a markdown or HTML file's diff rendered at once (M shows the source)",
+    "A <b>diagram file</b> (<b>.mmd</b>, <b>.mermaid</b>, <b>.puml</b>, <b>.plantuml</b>, <b>.pu</b>) opens the same way, in a diff and outside one: the whole file is one diagram, drawn at once without the question; " +
+    "<b>g</b> shows its source for that view, and the saved choice is left alone. " +
+    "Settings → <b>rendered diffs</b> ([ui] rendered_diff) opens a markdown or HTML file's diff rendered at once (M shows the source; a diagram file's diff stays source)",
 });
 
 export { closeMdDiff, lineOnScreen, mdDiffRefusal, openMdDiff, openRenderedFile };

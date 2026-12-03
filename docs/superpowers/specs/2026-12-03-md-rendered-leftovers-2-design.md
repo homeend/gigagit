@@ -79,6 +79,34 @@ note is drawn as, and the layer's place over the viewer.
 
 ## 4. `.mmd` and `.puml`: a file that IS one diagram
 
+`mddiff.KindOf` knows two more kinds: `mermaid` (`.mmd`, `.mermaid`) and
+`plantuml` (`.puml`, `.plantuml`, `.pu`). `mddiff.Parse` reads such a file
+as ONE code block in the diagram's language, built directly (not by
+wrapping the text in a markdown fence: a ``` inside the file would end it,
+and every line would be off by one). Line N of the block is line N of the
+file. Everything after Parse is the markdown path: `diagram.Fences` finds
+the block, the frontends draw it as they draw a fence, a changed diagram
+compares whole (old drawing, new drawing). So `M` works wherever it works
+for markdown — a diff, the file viewer, a preview, blame — in the TUI and
+gg web, with the same limits (Mermaid: flowchart / sequence / ER as text;
+PlantUML: the external program, sandboxed, with the install offer).
+
+My calls:
+
+- **Drawn at once, no question.** `M` on a diagram file asks for the
+  drawing; the "Draw / Always / Never" question is about diagrams inside a
+  prose file. A remembered "Never draw" does not apply either: rendered, the
+  file is nothing but its drawing.
+- **`g` shows the source for that view only** and does not rewrite the
+  remembered choice (which stays about markdown files).
+- **`[ui] rendered_diff` leaves a diagram file's diff as source.** The
+  setting is worded for text files; opening every `.puml` diff rendered
+  would start PlantUML (a JVM) per file walked, and raise the install offer
+  on machines without it. `M` is one key away.
+- A file of blank lines is refused like any file that shows no text.
+- The block is not syntax-coloured when shown as source (the fence
+  colouring lives inside the markdown parser).
+
 ## 5. The stacked split: `M` on the cursor's file
 
 ## 6. A heading whose level alone changed (TUI)

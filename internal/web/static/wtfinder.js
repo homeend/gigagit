@@ -668,7 +668,7 @@ function copyMarkedLink() {
 // paintPreview) when the file is read again; the preview draws no notes.
 function renderPreview() {
   const path = previewPath;
-  if (!renderedKind(path)) return opLine("rendered view: markdown and HTML files only", true);
+  if (!renderedKind(path)) return opLine("rendered view: markdown, HTML and diagram files only", true);
   if (!pv.lines.length) return opLine("rendered view: not a text file", true);
   const mine = () => wtf.on && previewPath === path;
   const host = { live: () => (mine() ? { lines: pv.lines.map((l) => l.text), notes: [] } : null), boxHTML: () => "", del: () => {}, ref: () => {} };

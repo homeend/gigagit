@@ -49,7 +49,7 @@ func (m Model) openRenderedText(path, context, text string, line int, doc *openF
 	kind := mddiff.KindOf(path)
 	switch {
 	case kind == "":
-		return m, i18n.T("rendered view: markdown and HTML files only")
+		return m, i18n.T("rendered view: markdown, HTML and diagram files only")
 	case len(text) > markdown.MaxInput:
 		return m, i18n.T("rendered view: the file is too large")
 	}
@@ -63,7 +63,8 @@ func (m Model) openRenderedText(path, context, text string, line int, doc *openF
 	if m.promptStore != nil {
 		l.pref = m.promptStore.MdDiff()
 	}
-	l.dgOn = l.pref.Diagrams == promptstate.DiagramsOn
+	// a diagram file is drawn at once: opening it rendered asks for the drawing
+	l.dgOn = l.pref.Diagrams == promptstate.DiagramsOn || l.kind.Diagram()
 	m = m.pushLayer(l)
 	if line > 0 {
 		w, h := m.overlayDims()
@@ -71,7 +72,7 @@ func (m Model) openRenderedText(path, context, text string, line int, doc *openF
 		l.layout(m, w, body)
 		m = l.jumpTo(m, line, w, body)
 	}
-	if l.pref.Diagrams == "" {
+	if l.pref.Diagrams == "" && !l.kind.Diagram() {
 		if n := l.diagramCount(); n > 0 {
 			m = m.askDiagrams(n)
 		}
@@ -199,7 +200,7 @@ func (m Model) previewRenderedKey(msg tea.KeyMsg) (Model, tea.Cmd, bool) {
 // openRenderedBlame is M in blame: the blamed file rendered.
 func (m Model) openRenderedBlame(b *blameView) Model {
 	if !renderedPath(b.ctx.path) {
-		m.statusMsg = i18n.T("rendered view: markdown and HTML files only")
+		m.statusMsg = i18n.T("rendered view: markdown, HTML and diagram files only")
 		return m
 	}
 	if b.loading || b.err != nil || len(b.lines) == 0 {
@@ -418,7 +419,8 @@ func (m Model) autoRenderedDiff(dv *diffView, tag string, parked bool) Model {
 	}
 	dv.mdAutoTag = tag
 	busy := dv.search.active() || dv.search.typing || dv.cs.on || dv.lsel.on || m.actionMenu != nil || m.modal != nil
-	if parked || busy || dv.stk != nil || dv.compare || m.topLayer() != layer(dv) || !renderedPath(dv.title) {
+	if parked || busy || dv.stk != nil || dv.compare || m.topLayer() != layer(dv) || !renderedPath(dv.title) || mddiff.KindOf(dv.title).Diagram() {
+		// (a diagram file's diff stays source: the setting is about files that are TEXT)
 		return m
 	}
 	nm, why := m.openMdDiffAs(true)

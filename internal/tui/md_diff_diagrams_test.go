@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -358,5 +359,80 @@ func TestMdNestedDiagramCutIsSaid(t *testing.T) {
 	}
 	if !cut {
 		t.Fatalf("a nested drawing cut at width %d is not said (header %q)", w, l.diagramNote())
+	}
+}
+
+// A file that IS one diagram (.mmd) is drawn at once — no question, whatever
+// the remembered choice — and g shows its source for this view only.
+func TestDiagramFileOpensDrawn(t *testing.T) {
+	t.Parallel()
+	src := "graph LR\nOnlyNode --> Other\n"
+	for _, pref := range []string{"", promptstate.DiagramsOff} {
+		m := mdModelFor("flow.mmd", "", "", 120, 30)
+		m.promptStore = promptstate.NewFileStore(filepath.Join(t.TempDir(), "prompts.toml"))
+		if err := m.promptStore.SetMdDiff(promptstate.MdDiff{Diagrams: pref}); err != nil {
+			t.Fatal(err)
+		}
+		m, why := m.openRenderedText("docs/flow.mmd", "", src, 0, nil)
+		l, ok := m.topLayer().(*mdDiffLayer)
+		if !ok {
+			t.Fatalf("pref %q: no view: %q", pref, why)
+		}
+		if m.modal != nil || !l.dgOn {
+			t.Fatalf("pref %q: asked (%v) or not on (%v)", pref, m.modal != nil, l.dgOn)
+		}
+		m = mdDrawPass(t, m)
+		if body := mdBody(m, l); !strings.Contains(body, "┌") || !strings.Contains(body, "OnlyNode") || strings.Contains(body, "graph LR") {
+			t.Fatalf("pref %q: not drawn:\n%s", pref, body)
+		}
+		m = mdKey(m, l, "g")
+		if body := mdBody(m, l); !strings.Contains(body, "graph LR") || strings.Contains(body, "┌") {
+			t.Fatalf("pref %q: g did not show the source:\n%s", pref, body)
+		}
+		if got := m.promptStore.MdDiff().Diagrams; got != pref {
+			t.Fatalf("g on a diagram file rewrote the remembered choice: %q → %q", pref, got)
+		}
+		m = mdDrawPass(t, mdKey(m, l, "g"))
+		if body := mdBody(m, l); !strings.Contains(body, "┌") {
+			t.Fatalf("pref %q: g did not draw again:\n%s", pref, body)
+		}
+	}
+}
+
+// The diff of a diagram file: old drawing and new drawing, whole.
+func TestDiagramFileDiff(t *testing.T) {
+	t.Parallel()
+	m, why := mdModelFor("flow.mmd", "graph LR\nA --> OldNode\n", "graph LR\nA --> NewNode\n", 160, 40).openMdDiff()
+	l, ok := m.topLayer().(*mdDiffLayer)
+	if !ok {
+		t.Fatalf("no view: %q", why)
+	}
+	if m.modal != nil {
+		t.Fatal("a diagram file's diff asked whether to draw")
+	}
+	l.render(m, "")
+	m = mdDrawPass(t, m)
+	body := mdBody(m, l)
+	if !strings.Contains(body, "OldNode") || !strings.Contains(body, "NewNode") || !strings.Contains(body, "┌") || len(l.starts) != 1 {
+		t.Fatalf("changes %d:\n%s", len(l.starts), body)
+	}
+	// an empty diagram file shows nothing to render
+	if m2, why := mdModelFor("flow.mmd", "", "", 100, 30).openRenderedText("flow.mmd", "", "\n\n", 0, nil); why == "" {
+		t.Fatalf("an empty diagram file opened: %T", m2.topLayer())
+	}
+}
+
+// [ui] rendered_diff is about files that are text: a diagram file's diff
+// stays the source diff (M still draws it).
+func TestRenderedDiffSettingLeavesDiagramFilesAsSource(t *testing.T) {
+	t.Parallel()
+	for title, want := range map[string]bool{"doc.md": true, "flow.mmd": false, "seq.puml": false} {
+		m := mdModelFor(title, "graph LR\nA --> B\n", "graph LR\nA --> C\n", 120, 30)
+		m.cfg.UI.RenderedDiff = true
+		dv := m.topLayer().(*diffView)
+		m = m.autoRenderedDiff(dv, "tag", false)
+		if _, got := m.topLayer().(*mdDiffLayer); got != want {
+			t.Errorf("%s: opened rendered = %v, want %v", title, got, want)
+		}
 	}
 }

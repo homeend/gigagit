@@ -17,8 +17,8 @@ import (
 // bound each, with room for JSON's escaping of them.
 const maxMdDiffBody = 6 * markdown.MaxInput
 
-// handleMdDiff answers the RENDERED comparison of two versions of a markdown
-// or HTML file (the TUI's M in a diff). The page sends the lines it is already
+// handleMdDiff answers the RENDERED comparison of two versions of a markdown,
+// HTML or diagram file (the TUI's M in a diff). The page sends the lines it is already
 // showing — the diff's own rows, whatever diff that is (a commit, the working
 // tree, a merge preview, a review, a stack's file) — so the view is of
 // exactly those bytes and no diff form needs a second route. Nothing is read
@@ -55,11 +55,11 @@ func (s *Server) handleMdDiff(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusRequestEntityTooLarge, errMdDiffTooLarge)
 		return
 	}
-	if req.Kind != mddiff.Markdown {
+	if !req.Kind.Diagrams() {
 		writeJSON(w, mddiff.CompareAs(req.Kind, old, new))
 		return
 	}
-	writeJSON(w, mdDiffWithDiagrams(r.Context(), old, new, req.Diagrams, req.Recheck))
+	writeJSON(w, mdDiffWithDiagrams(r.Context(), req.Kind, old, new, req.Diagrams, req.Recheck))
 }
 
 // mdDiffAnswer is a comparison plus what the page needs to know about the
@@ -87,19 +87,19 @@ const mdDiagramsLimit = 90 * time.Second
 
 var mdDiagramPass = make(chan struct{}, 1)
 
-func mdDiffWithDiagrams(ctx context.Context, old, new string, draw, recheck bool) mdDiffAnswer {
-	docs := [2]markdown.Doc{mddiff.Parse(mddiff.Markdown, old), mddiff.Parse(mddiff.Markdown, new)}
+func mdDiffWithDiagrams(ctx context.Context, kind mddiff.Kind, old, new string, draw, recheck bool) mdDiffAnswer {
+	docs := [2]markdown.Doc{mddiff.Parse(kind, old), mddiff.Parse(kind, new)}
 	fences := [2][]diagram.Fence{diagram.Fences(docs[0]), diagram.Fences(docs[1])}
 	count := len(fences[1]) // the file as it is now; the old text's when a diagram was removed
 	if count == 0 {
 		count = len(fences[0])
 	}
 	if count == 0 {
-		return mdDiffAnswer{Result: mddiff.CompareAs(mddiff.Markdown, old, new)}
+		return mdDiffAnswer{Result: mddiff.CompareAs(kind, old, new)}
 	}
 	info := &mdDiagrams{Count: count}
 	if !draw {
-		return mdDiffAnswer{Result: mddiff.CompareAs(mddiff.Markdown, old, new), Diagrams: info}
+		return mdDiffAnswer{Result: mddiff.CompareAs(kind, old, new), Diagrams: info}
 	}
 	ctx, cancel := context.WithTimeout(ctx, mdDiagramsLimit)
 	defer cancel()
@@ -111,7 +111,7 @@ func mdDiffWithDiagrams(ctx context.Context, old, new string, draw, recheck bool
 	case <-ctx.Done():
 		info.Drawn = true
 		info.Notes = []string{diagram.Note(diagram.Drawn{Reason: diagram.TimedOut})}
-		return mdDiffAnswer{Result: mddiff.CompareAs(mddiff.Markdown, old, new), Diagrams: info}
+		return mdDiffAnswer{Result: mddiff.CompareAs(kind, old, new), Diagrams: info}
 	}
 	if recheck {
 		diagram.Recheck()
@@ -120,7 +120,7 @@ func mdDiffWithDiagrams(ctx context.Context, old, new string, draw, recheck bool
 	results := diagram.DrawAll(ctx, fences[0], opts, nil)
 	diagram.DrawAll(ctx, fences[1], opts, results)
 	var picked [2]*diagram.Picked
-	res := mddiff.CompareWith(mddiff.Markdown, old, new, mddiff.Options{Doc: func(side int, doc markdown.Doc) markdown.Doc {
+	res := mddiff.CompareWith(kind, old, new, mddiff.Options{Doc: func(side int, doc markdown.Doc) markdown.Doc {
 		picked[side] = &diagram.Picked{Options: opts, Results: results}
 		return diagram.Replace(doc, picked[side].Pick)
 	}})

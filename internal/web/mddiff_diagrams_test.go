@@ -175,3 +175,28 @@ console.log(JSON.stringify({ art, svg, bad }));
 		t.Errorf("a hostile unit reached the markup: %s", got.Bad)
 	}
 }
+
+// A diagram file (.mmd): the whole text is one diagram, drawn when the page
+// asks (it asks at once for such a file) and compared whole.
+func TestMdDiffDrawsADiagramFile(t *testing.T) {
+	t.Parallel()
+	body := func(draw bool, last string) string {
+		lines, _ := json.Marshal([]string{"graph LR", "Web --> " + last})
+		old, _ := json.Marshal([]string{"graph LR", "Web --> Old"})
+		return `{"kind":"mermaid","diagrams":` + map[bool]string{true: "true", false: "false"}[draw] + `,"old":` + string(old) + `,"new":` + string(lines) + `}`
+	}
+	src := decodeMdDiff(t, body(false, "New"))
+	if src.Diagrams == nil || src.Diagrams.Count != 1 || src.Diagrams.Drawn || len(src.New) != 2 || src.New[0].Kind != mddiff.UnitCode {
+		t.Fatalf("undrawn: %+v units %+v", src.Diagrams, src.New)
+	}
+	res := decodeMdDiff(t, body(true, "New"))
+	if res.Diagrams == nil || !res.Diagrams.Drawn || len(res.Diagrams.Notes) != 0 {
+		t.Fatalf("diagrams = %+v", res.Diagrams)
+	}
+	if len(res.New) != 1 || res.New[0].Kind != mddiff.UnitDiagram || res.New[0].Line != 1 || res.New[0].End != 2 || len(res.Changes) != 1 {
+		t.Fatalf("new units %+v, changes %v", res.New, res.Changes)
+	}
+	if rec := postMdDiff(t, `{"kind":"dot","old":[],"new":["x"]}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("an unknown kind: %d", rec.Code)
+	}
+}

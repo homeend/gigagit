@@ -320,12 +320,22 @@ export function isMarkdownPath(path) {
   return /\.(md|markdown|mdown)$/i.test(str(path));
 }
 
-// renderedKind: what the rendered view reads path as — "md", "html", or ""
-// when the view is not offered for it. The server's rule (mddiff.KindOf),
-// which a test holds this to.
+// renderedKind: what the rendered view reads path as — "md", "html",
+// "mermaid" / "plantuml" (a file that IS one diagram), or "" when the view
+// is not offered for it. The server's rule (mddiff.KindOf), which a test
+// holds this to.
 export function renderedKind(path) {
   if (isMarkdownPath(path)) return "md";
-  return /\.(html|htm|xhtml)$/i.test(str(path)) ? "html" : "";
+  const p = str(path);
+  if (/\.(html|htm|xhtml)$/i.test(p)) return "html";
+  if (/\.(mmd|mermaid)$/i.test(p)) return "mermaid";
+  return /\.(puml|plantuml|pu)$/i.test(p) ? "plantuml" : "";
+}
+
+// isDiagramKind: a kind whose whole file is one diagram (mddiff's
+// Kind.Diagram).
+export function isDiagramKind(kind) {
+  return kind === "mermaid" || kind === "plantuml";
 }
 
 // sideLines is one side's lines of a file diff's rows, in order — what the

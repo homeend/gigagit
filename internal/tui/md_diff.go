@@ -228,7 +228,7 @@ func (m Model) openMdDiffAs(auto bool) (Model, string) {
 	d, path, ok := m.mdDiffSource()
 	switch {
 	case !ok || !renderedPath(path):
-		return m, i18n.T("rendered view: markdown and HTML files only")
+		return m, i18n.T("rendered view: markdown, HTML and diagram files only")
 	case d == nil:
 		if f := v.stk.files[v.curFile()]; f.conflict || f.load == stackLoaded {
 			return m, i18n.T("rendered view: not available for this diff")
@@ -256,7 +256,8 @@ func (m Model) openMdDiffAs(auto bool) (Model, string) {
 	if m.promptStore != nil {
 		l.pref = m.promptStore.MdDiff()
 	}
-	l.dgOn = l.pref.Diagrams == promptstate.DiagramsOn
+	// a diagram file is drawn at once: opening it rendered asks for the drawing
+	l.dgOn = l.pref.Diagrams == promptstate.DiagramsOn || l.kind.Diagram()
 	m = m.pushLayer(l)
 	if auto {
 		w, h := m.overlayDims()
@@ -266,7 +267,7 @@ func (m Model) openMdDiffAs(auto bool) (Model, string) {
 		}
 		l.auto = true
 	}
-	if l.pref.Diagrams == "" {
+	if l.pref.Diagrams == "" && !l.kind.Diagram() {
 		if n := l.diagramCount(); n > 0 {
 			m = m.askDiagrams(n)
 		}

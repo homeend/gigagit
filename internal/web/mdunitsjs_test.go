@@ -380,7 +380,7 @@ func TestRenderedKindIsTheServersRule(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"type":"module"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	paths := []string{"README.md", "a/B.MARKDOWN", "x.mdown", "x.mdx", "index.html", "A.HTM", "d/page.xhtml", "a.html.tmpl", "html", "a.go", "dir.html/x.txt", ""}
+	paths := []string{"README.md", "a/B.MARKDOWN", "x.mdown", "x.mdx", "index.html", "A.HTM", "d/page.xhtml", "a.html.tmpl", "html", "a.go", "dir.html/x.txt", "", "flow.mmd", "A.MERMAID", "s/seq.puml", "x.plantuml", "x.pu", "x.pum", "mmd"}
 	html := mddiff.CompareAs(mddiff.HTML, "",
 		"<h1>T</h1><p>a <a href=\"/local\">link</a> <a href=\"https://x.example/\">far</a> <img src=\"https://x.example/i.png\" alt=\"pic\"></p>"+
 			"<table><tr><td>a</td><td>&lt;script&gt;</td></tr></table><pre>x &lt; y</pre>")

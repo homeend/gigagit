@@ -913,7 +913,7 @@ function blameKey(e) {
     // the blamed file rendered (markdown, HTML): its text, not its markup
     e.preventDefault();
     const at = blameAt;
-    if (!at || !renderedKind(at.path)) opLine("rendered view: markdown and HTML files only", true);
+    if (!at || !renderedKind(at.path)) opLine("rendered view: markdown, HTML and diagram files only", true);
     else openRenderedFile({ path: at.path, title: at.path + (at.rev ? " @ " + at.rev.slice(0, 8) : ""), lines: blameLines.map((l) => l.text), line: lineOnScreen(blameEl(), ".bline") }, () => blameAt === at && !$("blame").classList.contains("hidden"));
     return true;
   }
