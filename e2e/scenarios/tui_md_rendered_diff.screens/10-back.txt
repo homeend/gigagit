@@ -1,4 +1,4 @@
-diff: spec.md  index → working tree                                                                                             line 3  change 1/5  rows 1–31/31
+diff: spec.md  index → working tree                                                                                             line 3  change 1/5  rows 1–36/36
   1 # Rendered diff                                                            │  1 # Rendered diff
   2                                                                            │  2
   3 This paragraph is written on one long line in the old version and is only ›│  3 This paragraph is written on one long line in the old version
@@ -8,7 +8,12 @@ diff: spec.md  index → working tree                                           
   5 ## Goals                                                                   │  7 ## Goals
   6                                                                            │  8
   7 - Show the **rendered** text                                               │  9 - Show the **rendered** text
-  8 - Hide formatting noise                                                    │ 10 - Hide formatting noise in *markdown*
+  8 - Hide formatting noise                                                    │ 10▎- Hide formatting noise in *markdown*
+                                                                               │╭─ note · gg-e2e · spec.md R10 ───────────────────────────────────────────────╮
+                                                                               ││                                                                             │
+                                                                               ││ why?                                                                        │
+                                                                               ││                                                                             │
+                                                                               │╰─────────────────────────────────────────────────────────────────────────────╯
   9 - Keep it fast                                                             │ 11 - Keep it fast
 ···············································································│ 12 - Respect the reading width
  10                                                                            │ 13
@@ -29,12 +34,7 @@ diff: spec.md  index → working tree                                           
  23                                                                            │ 28
  24 Filler five.                                                               │ 29 Filler five.
  25                                                                            │ 30
- 26 Closing paragraph.                                                         │ 31 Closing paragraph.
-
-
-
-
-  ╭─────────────╮
+ 2╭─────────────╮raph.                                                         │ 31 Closing paragraph.
   │▸ pp → bottom│
   ╰─────────────╯
 [↑↓/jk] scroll  [/] find  [spc] mark  [alt↔] side  [n/p] chg  [c}{] note  [S] stack  [:] line  [^w] scroll  [←→] pan  [H] hunks  [esc] back

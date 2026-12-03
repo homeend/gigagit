@@ -417,7 +417,12 @@ func replyableNoteTargets(ts []noteTarget, inPR bool) []noteTarget {
 
 // toggleThreadResolved resolves the thread in reach, or reopens it (x).
 func (m Model) toggleThreadResolved() (Model, tea.Cmd) {
-	all := m.notesAtCursor()
+	return m.toggleThreadResolvedIn(m.notesAtCursor())
+}
+
+// toggleThreadResolvedIn is toggleThreadResolved over the threads a host
+// names (the rendered markdown view: the ones under its own cursor).
+func (m Model) toggleThreadResolvedIn(all []noteTarget) (Model, tea.Cmd) {
 	ts := replyableNoteTargets(all, m.prOfDiff() > 0)
 	if len(ts) == 0 {
 		if len(all) > 0 {

@@ -103,6 +103,11 @@ type mdRow struct {
 	// lead is how many leading runes are LAYOUT (a list item's hang indent, a
 	// nested prefix on a continuation row — mdPrefix): a copy strips them.
 	lead int
+	// src / srcEnd are the SOURCE lines the row was laid out from (1-based,
+	// inclusive; 0: none — a separator row, or a text parsed without
+	// markdown.Options.Lines): one line for a code line and a table row, the
+	// whole block's range for prose, whose lines the inline pass joined.
+	src, srcEnd int
 }
 
 // mdRun is a stretch of runes of one class, the unit inline layout works in.
@@ -157,7 +162,37 @@ func mdBlocks(blocks []markdown.Block, width int, tight bool) []mdRow {
 	return out
 }
 
+// mdBlock lays one block out and names its rows' source lines.
 func mdBlock(b markdown.Block, width int) []mdRow {
+	rows := mdBlockRows(b, width)
+	if b.Line <= 0 {
+		return rows
+	}
+	line := func(i, no int) {
+		no = min(no, b.End)
+		rows[i].src, rows[i].srcEnd = no, no
+	}
+	switch b.Kind {
+	case markdown.KindList, markdown.KindQuote: // their children named them
+	case markdown.KindCode: // the fence line, then one row per line
+		for i := range rows {
+			if k := i - (len(rows) - len(b.Lines)); k >= 0 { // past a suggestion's caption
+				line(i, b.Line+1+k)
+			}
+		}
+	case markdown.KindTable: // the head, the delimiter row, the body
+		for i := range rows {
+			line(i, b.Line+i)
+		}
+	default:
+		for i := range rows {
+			rows[i].src, rows[i].srcEnd = b.Line, b.End
+		}
+	}
+	return rows
+}
+
+func mdBlockRows(b markdown.Block, width int) []mdRow {
 	switch b.Kind {
 	case markdown.KindHeading:
 		return mdWrapLines(mdInlineRuns(b.Inline, mdHeading), width)
@@ -218,7 +253,7 @@ func mdPrefix(rows []mdRow, first, rest string, c syntax.Class) []mdRow {
 		if i > 0 { // a continuation's prefix is layout; the first row's marker is text
 			extra = len([]rune(lead.text))
 		}
-		rows[i] = mdRow{text: lead.text + rows[i].text, cls: append(lead.cls, rows[i].cls...), pre: rows[i].pre, cont: rows[i].cont, hard: rows[i].hard, lead: rows[i].lead + extra}
+		rows[i] = mdRow{text: lead.text + rows[i].text, cls: append(lead.cls, rows[i].cls...), pre: rows[i].pre, cont: rows[i].cont, hard: rows[i].hard, lead: rows[i].lead + extra, src: rows[i].src, srcEnd: rows[i].srcEnd}
 	}
 	return rows
 }
@@ -320,7 +355,7 @@ func mdClip(row mdRow, width int) mdRow {
 		w += cw
 		n++
 	}
-	return mdRow{text: string(r[:n]), cls: row.cls[:n], pre: row.pre}
+	return mdRow{text: string(r[:n]), cls: row.cls[:n], pre: row.pre, src: row.src, srcEnd: row.srcEnd}
 }
 
 // mdTable lays a table out in aligned columns sized to their widest cell.

@@ -38,8 +38,25 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   marks the runes that look different. `esc` backs out one thing at a time:
   a typed search, the selection, a kept query, the view.
 
-Not in this step: review notes and go-to-line in the rendered view, gg web,
-HTML files and diagrams.
+- **A line cursor, go to line and review notes in the rendered view.**
+  Every rendered row knows the source lines it came from (a code line and a
+  table row exactly; prose its block's lines), so the view has a line
+  cursor (`↑`/`↓`, pgup/pgdn, home/end; `alt+←`/`alt+→` pick the column in
+  two columns) and the header names its source line. `:` + a number lands
+  the row rendered from that line (opening the folds for it). The diff's
+  review notes show as the same boxes under the block that holds their
+  line (a fold that hides one is marked ◆), and the diff's note keys work
+  on the cursor's block: `c` add (one line: the row's own, or the last line
+  of its block), `E` edit, `R` reply, `x` resolve / reopen, `o` fold,
+  `}` / `{` next / previous note. A note written here hangs off the same
+  source line in the diff. The view re-reads its text when the diff under
+  it reloads. `v` now starts at the cursor; `↑`/`↓` move the cursor rather
+  than scroll (the wheel scrolls).
+- `markdown.Options.Lines`: the parser stamps each block with its source
+  line range (`Block.Line` / `End`); off by default, so the forge wire
+  shape is unchanged.
+
+Not in this step: gg web, HTML files and diagrams.
 
 ## Branch `*` after a switch
 

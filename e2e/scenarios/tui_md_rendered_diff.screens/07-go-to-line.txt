@@ -1,0 +1,40 @@
+rendered: spec.md  index → working tree                                                                                        line 10  change 1/4  rows 1–31/31
+                     Rendered diff
+
+                     This paragraph is written on one long line in the old version and is only re-wrapped in the new one, so it is no change.
+
+                     Goals
+
+                     • Show the rendered text
+                   - • Hide formatting noise
+                   + • Hide formatting noise in markdown
+                     • Keep it fast
+                   + • Respect the reading width
+
+                   + A new paragraph.
+                   +
+                     Mode   │ Columns
+                     ───────┼────────
+                   - side   │ 2
+                   + side   │ two
+                     single │ 1
+
+                     Filler one.
+
+                     Filler two.
+
+                     Filler three.
+
+                     Filler four.
+
+                     Filler five.
+
+                     Closing paragraph.
+
+
+
+
+
+
+
+[tab] columns  [f] changes only  [n/p] change  [/] search  [v] copy  [c] note  [:] line  [esc] back

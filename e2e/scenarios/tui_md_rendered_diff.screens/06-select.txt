@@ -1,4 +1,4 @@
-rendered: spec.md  index → working tree                                                                                  /Closing  1/1  change 1/4  rows 1–31/31
+rendered: spec.md  index → working tree                                                                         /Closing  1/1  line 31  change 1/4  rows 1–31/31
                      Rendered diff
 
                      This paragraph is written on one long line in the old version and is only re-wrapped in the new one, so it is no change.

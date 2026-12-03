@@ -4,8 +4,9 @@ name = "tui: M shows a markdown file's diff rendered, in two columns or one"
 # change once rendered), a bullet is edited, a bullet and a paragraph are
 # added, a table cell changes. M renders both versions side by side; tab
 # shows one column (old rows -, new rows +); f keeps the changed rows only;
-# / searches the rendered text, v selects it to copy; esc returns to the
-# diff.
+# / searches the rendered text, v selects it to copy; : lands a source line
+# and c writes a review note there, which the diff shows too; esc returns to
+# the diff.
 [input]
 steps = [
   { write = "spec.md", content = "# Rendered diff\n\nThis paragraph is written on one long line in the old version and is only re-wrapped in the new one, so it is no change.\n\n## Goals\n\n- Show the **rendered** text\n- Hide formatting noise\n- Keep it fast\n\n| Mode | Columns |\n|------|---------|\n| side | 2 |\n| single | 1 |\n\nFiller one.\n\nFiller two.\n\nFiller three.\n\nFiller four.\n\nFiller five.\n\nClosing paragraph.\n" },
@@ -44,7 +45,7 @@ screen_excludes = ["Filler five."]
 [[tui.step]]
 name = "search"
 keys = ["f", "/", "C", "l", "o", "s", "i", "n", "g", "enter"]
-screen_contains = ["/Closing  1/1", "Closing paragraph.", "[/] search  [v] select"]
+screen_contains = ["/Closing  1/1", "Closing paragraph.", "[/] search  [v] copy"]
 
 [[tui.step]]
 name = "select"
@@ -52,9 +53,29 @@ keys = ["v"]
 screen_contains = ["[w b] word", "[space] start"]
 screen_excludes = ["[/] search"]
 
-# esc backs out one thing at a time: the selection, the query, the view.
+# esc leaves the selection and the query. : lands a SOURCE line: line 10 of
+# the new file is the edited bullet, and the header names the cursor's line.
+[[tui.step]]
+name = "go-to-line"
+keys = ["esc", "esc", ":", "1", "0", "enter"]
+screen_contains = ["line 10 ", "• Hide formatting noise in markdown"]
+
+# c writes a review note on the cursor's row, through the diff's own form;
+# the note shows under its row.
+[[tui.step]]
+name = "note-form"
+keys = ["c"]
+screen_contains = ["Add note", "new side line 10"]
+screen_excludes = ["old side"]
+
+[[tui.step]]
+name = "note-saved"
+keys = ["w", "h", "y", "?", "C-s"]
+screen_contains = ["rendered: spec.md", "why?"]
+
+# Back in the diff the same note hangs off source line 10.
 [[tui.step]]
 name = "back"
-keys = ["esc", "esc", "esc"]
-screen_contains = ["diff: spec.md"]
+keys = ["esc"]
+screen_contains = ["diff: spec.md", "why?"]
 screen_excludes = ["rendered: spec.md"]

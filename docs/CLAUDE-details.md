@@ -8280,6 +8280,26 @@ numbers (0 = absent → a dead selection row, no search line); `ea/eb` are a
 changed pair's word marks (`textdiff.WordSpans` on the rows' text, or the
 class difference when the text is equal), shown via `wordMask` (two columns:
 only with marks on). The view covers the status bar, so `statusMsg` (a copy,
-a selection notice) rides the header. Not there yet, by design: review notes
-and go-to-line (blocks carry no source lines — the link both need), a line
-cursor.
+a selection notice) rides the header. 
+
+`md_diff_notes.go` (spec 2026-12-02-md-rendered-notes-design): the line
+cursor, `:` and the notes. The link is `markdown.Options.Lines` →
+`Block.Line/End` → `mdRow.src/srcEnd` (`mdBlock` stamps: code and table rows
+one line, prose the block's range, separators none; `mdPrefix` and `mdClip`
+rebuild rows and must carry it). The cursor is a display row (`l.row`) plus
+the asked column (`l.side`); `cursorable` = a row with a source line on
+some side, so folds, note boxes and separators are stepped over. A rebuild
+keeps the cursor by row number, or by SOURCE line when the width changed
+(row numbers are a layout's own). The layer STORES no note: `placeNotes`
+reads the diff below on every layout (`noteSource`: `m.diffLayer()` for the
+fold map and agent filter, `mdDiffSource()`'s file view for the notes — a
+stack keeps them per file), lays them out with the diff's `noteBoxLines`
+and puts each under `mdRowHolding(rows, Range[1])`; `noteSig` is part of
+the layout key, so a write's reload (which lands on the diff below) redraws
+here. Writes go through the diff's forms: `c` builds a `notePopup` with its
+own anchors (never `openNotePopup(noteAdd)`, which reads the DIFF's
+cursor), `E`/`R` use `openNotePopupFor`, `x` `toggleThreadResolvedIn`.
+`refresh` re-reads both texts when the diff's `full` rows are replaced —
+a stale text would put a note on the wrong line. `unfolded` opens the
+folds for a landing without touching the remembered `f`. Not ported: line
+marks (ranged notes), the `.` menu's note rows, `O`, `a`.

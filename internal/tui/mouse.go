@@ -231,7 +231,7 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		// list popup loses nothing. Text-entry popups and the editors stay
 		// inert — an accidental wheel-press must never discard typed input.
 		ml, md := l.(*mdDiffLayer)
-		md = md && !ml.search.typing && !ml.cs.on // a typed query, a selection: kept
+		md = md && !ml.search.typing && !ml.cs.on && !ml.jump.typing // a typed query or line, a selection: kept
 		if msg.Button == tea.MouseButtonMiddle && (clickEnterLayer(l) || rightClickMenuLayer(l) || md) {
 			nm, cmd := l.update(m, synthKey("esc"))
 			return nm, cmd

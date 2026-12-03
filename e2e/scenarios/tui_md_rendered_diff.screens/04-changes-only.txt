@@ -1,4 +1,4 @@
-rendered: spec.md  index → working tree                                                                                                 change 1/4  rows 1–19/19
+rendered: spec.md  index → working tree                                                                                         line 7  change 1/4  rows 1–19/19
                    ⋯ 4 unchanged lines
                      Goals
 
@@ -37,4 +37,4 @@ rendered: spec.md  index → working tree                                       
 
 
 
-[tab] 1/2 columns  [m] marks  [f] changes only  [n/p] change  [/] search  [v] select  [esc] back
+[tab] columns  [f] changes only  [n/p] change  [/] search  [v] copy  [c] note  [:] line  [esc] back
