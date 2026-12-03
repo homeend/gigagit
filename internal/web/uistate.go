@@ -63,6 +63,9 @@ type uiStateWire struct {
 	MdSingle  bool `json:"md_single"`
 	MdMarks   bool `json:"md_marks"`
 	MdPartial bool `json:"md_partial"`
+	// MdDiagrams is the answer to "draw this file's diagrams?" in that view:
+	// "" (ask), "on" or "off".
+	MdDiagrams string `json:"md_diagrams"`
 	// Sorts is the per-list display order (list name -> sort mode). Always
 	// emitted (never null) so the client can index it without a guard.
 	Sorts map[string]string `json:"sorts"`
@@ -105,6 +108,7 @@ func (s *Server) handleUIStateGet(w http.ResponseWriter, r *http.Request) {
 		MdSingle:           st.MdSingle,
 		MdMarks:            st.MdMarks,
 		MdPartial:          st.MdPartial,
+		MdDiagrams:         allowedDiagrams(st.MdDiagrams),
 	})
 }
 
@@ -137,6 +141,7 @@ func (s *Server) handleUIStateSet(w http.ResponseWriter, r *http.Request) {
 		MdSingle:           in.MdSingle,
 		MdMarks:            in.MdMarks,
 		MdPartial:          in.MdPartial,
+		MdDiagrams:         allowedDiagrams(in.MdDiagrams),
 	}); err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
@@ -210,4 +215,13 @@ func clampPaneWidth(px int) int {
 		return uiMaxPaneWidth
 	}
 	return px
+}
+
+// allowedDiagrams resolves the stored diagrams answer; anything unknown is
+// "ask".
+func allowedDiagrams(v string) string {
+	if v == promptstate.DiagramsOn || v == promptstate.DiagramsOff {
+		return v
+	}
+	return ""
 }

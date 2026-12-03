@@ -2273,6 +2273,12 @@ body.lm-scroll .vline.vcur .vno { background: var(--sel); }
 
 /* --- rendered markdown diff (mddiff.js): M in a diff ------------------------ */
 #md-btn.hidden, #mdd.hidden, #mdd-search.hidden, #mdd-truncated.hidden { display: none; }
+#mdd-dia.hidden, #mdd-diabar.hidden, #mdd-diacmd.hidden, #mdd-diacopy.hidden, #mdd-diacheck.hidden { display: none; }
+#mdd-diabar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 5px 14px; border-bottom: 1px solid var(--border); color: var(--dim); font-size: 11px; }
+#mdd-diacmd { color: var(--fg); background: var(--bg); padding: 1px 6px; border-radius: 3px; user-select: all; }
+#mdd-body .mdd-dia { margin: 0 0 8px; padding: 6px 8px; background: #fff; border-radius: 4px; overflow-x: auto; max-width: 100%; }
+#mdd-body .mdd-dia img { display: block; max-width: none; }
+#mdd-body pre.mdd-art { line-height: 1.2; }
 #mdd { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 21; }
 #mdd-box { background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; width: min(94vw, 1500px); height: 90vh; display: flex; flex-direction: column; }
 #mdd-box.single { width: min(94vw, 820px); }

@@ -28,7 +28,11 @@ const (
 	UnitPara    = "p"
 	UnitHeading = "h"
 	UnitCode    = "code" // one line of a fenced block
-	UnitRow     = "row"  // one table row
+	// UnitDiagram is a whole drawn diagram (a code block internal/diagram
+	// turned into its drawing): one unit, compared whole — text-art is never
+	// compared line by line.
+	UnitDiagram = "diagram"
+	UnitRow     = "row" // one table row
 	UnitRule    = "hr"
 )
 
@@ -70,6 +74,8 @@ type Unit struct {
 	Head   bool                `json:"head,omitempty"`  // row: the header row
 	Align  []string            `json:"align,omitempty"` // row
 	Pos    string              `json:"pos,omitempty"`   // code, row
+	Art    []string            `json:"art,omitempty"`   // diagram: its rows as text
+	SVG    string              `json:"svg,omitempty"`   // diagram: its picture, when the tool made one
 	// Line / End are the unit's source lines in its version's text, 1-based
 	// and inclusive; 0 when it has none (an empty list item).
 	Line int `json:"l,omitempty"`
@@ -149,8 +155,19 @@ func Compare(old, new string) Result { return CompareAs(Markdown, old, new) }
 
 // CompareAs renders and aligns the two texts of a file of kind k. A blank
 // text has no units.
-func CompareAs(k Kind, old, new string) Result {
-	a, b := UnitsOf(k, old), UnitsOf(k, new)
+func CompareAs(k Kind, old, new string) Result { return CompareWith(k, old, new, Options{}) }
+
+// Options change what a comparison is made of. Doc, when set, is handed each
+// parsed text before it is flattened (0 the old one, 1 the new) and returns
+// the doc to show — how a caller puts drawn diagrams in (internal/diagram);
+// this package draws nothing itself.
+type Options struct {
+	Doc func(side int, doc markdown.Doc) markdown.Doc
+}
+
+// CompareWith is CompareAs with options.
+func CompareWith(k Kind, old, new string, o Options) Result {
+	a, b := unitsOf(k, old, 0, o), unitsOf(k, new, 1, o)
 	res := Result{Old: a, New: b, Rows: []Row{}, Changes: []int{}}
 	if len(a) == 0 && len(b) == 0 {
 		return res
@@ -197,12 +214,18 @@ func CompareAs(k Kind, old, new string) Result {
 func Units(text string) []Unit { return UnitsOf(Markdown, text) }
 
 // UnitsOf parses one text as a file of kind k and flattens it.
-func UnitsOf(k Kind, text string) []Unit {
+func UnitsOf(k Kind, text string) []Unit { return unitsOf(k, text, 0, Options{}) }
+
+func unitsOf(k Kind, text string, side int, o Options) []Unit {
 	if strings.TrimSpace(text) == "" {
 		return []Unit{}
 	}
+	doc := Parse(k, text)
+	if o.Doc != nil {
+		doc = o.Doc(side, doc)
+	}
 	f := flattener{out: []Unit{}}
-	f.blocks(Parse(k, text).Blocks)
+	f.blocks(doc.Blocks)
 	return f.out
 }
 
@@ -253,6 +276,14 @@ func (f *flattener) blocks(blocks []markdown.Block) {
 				f.lead = f.lead[:len(f.lead)-1]
 			}
 		case markdown.KindCode:
+			if b.Diagram != "" { // a drawing: one unit, the fence's lines
+				art := make([]string, len(b.Lines))
+				for i, l := range b.Lines {
+					art[i] = l.Text
+				}
+				f.emit(Unit{Kind: UnitDiagram, Lang: b.Diagram, Art: art, SVG: b.SVG, Line: b.Line, End: b.End})
+				continue
+			}
 			lines := b.Lines
 			if len(lines) == 0 {
 				lines = []markdown.CodeLine{{}}

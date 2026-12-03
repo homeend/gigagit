@@ -9,6 +9,29 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
 ## Rendered markdown diff
 
 ### Added
+- **Diagrams in the rendered view** (TUI and `gg web`). In the rendered
+  view of a markdown file, a fenced block written in **Mermaid**
+  (` ```mermaid `, `mmd`) or **PlantUML** (` ```plantuml `, `puml`) can be
+  shown as the diagram instead of its source. gg asks first — *"This file
+  has N diagrams. Draw them?"* (draw / always / never / not now; esc = not
+  now) — and `g` (the **diagrams** button in `gg web`) switches them on and
+  off at any time, remembered. A changed diagram shows WHOLE, old picture
+  and new picture, never line by line; two sources that draw the same
+  picture are no change; a diagram that cannot be drawn keeps its source
+  and the header says why. Mermaid is drawn as text (flowcharts, sequence and ER
+  diagrams — nothing to install) by a short-lived child process of gg that
+  ends itself past a memory or time limit: a hostile diagram cannot take gg
+  down. PlantUML is a separate
+  program: gg runs it sandboxed (`PLANTUML_SECURITY_PROFILE=SANDBOX`, an
+  empty working directory, time and size limits), refuses a version too old
+  to honour the sandbox (before 1.2020.26), and — when it is missing —
+  offers the install command for this system (`brew install plantuml`; apt
+  only when its version is new enough; scoop on Windows): the TUI runs it
+  in the terminal on your confirm, `gg web` shows it with **copy** and
+  **check again**. In a terminal PlantUML draws sequence diagrams only; in
+  `gg web` every PlantUML diagram is a picture. New package
+  `internal/diagram`; new dependency `github.com/AlexanderGrooff/mermaid-ascii`
+  (MIT). Spec: `docs/superpowers/specs/2026-12-03-md-diagrams-design.md`.
 - **HTML files in the rendered view** (TUI and `gg web`). `M` in the diff of
   an `.html`, `.htm` or `.xhtml` file shows the TEXT a browser would show —
   headings, paragraphs, lists, quotes, preformatted text, tables — for the

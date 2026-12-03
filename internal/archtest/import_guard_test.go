@@ -84,7 +84,10 @@ func TestLayeringDAG(t *testing.T) {
 		"markdown":    {"config", "model", "git", "engine", "domain", "tui", "cli", "mcp", "web", "app", "i18n", "theme"},
 		// htmldoc and mddiff are pure: a text in, a tree or a comparison out.
 		"htmldoc": {"config", "model", "git", "engine", "domain", "tui", "cli", "mcp", "web", "app", "i18n", "theme", "syntax", "textdiff"},
-		"mddiff":  {"config", "model", "git", "engine", "domain", "tui", "cli", "mcp", "web", "app", "i18n", "theme"},
+		"mddiff":  {"config", "model", "git", "engine", "domain", "tui", "cli", "mcp", "web", "app", "i18n", "theme", "diagram"},
+		// diagram draws a markdown doc's diagram blocks; it is handed to
+		// mddiff through a hook, so the comparison itself stays pure.
+		"diagram": {"config", "model", "git", "engine", "domain", "tui", "cli", "mcp", "web", "app", "i18n", "theme", "mddiff", "htmldoc", "textdiff"},
 		"steer":   {"config", "model", "git", "engine", "domain", "tui", "cli", "mcp", "web", "app", "gitwatch", "i18n", "theme"},
 		// linknav sits between domain and the frontends: the one link→navigate
 		// builder cli AND tui share, so it may reach neither.

@@ -37,4 +37,4 @@ rendered: spec.md  index → working tree                                       
 
 
 
-[tab] columns  [f] changes only  [n/p] change  [/] search  [v] copy  [c] note  [:] line  [esc] back
+[tab] cols  [f] changes  [g] charts  [n/p] next  [/] find  [v] copy  [c] note  [:] line  [esc] back

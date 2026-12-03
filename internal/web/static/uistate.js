@@ -62,6 +62,7 @@ function saveUI(patch) {
     md_single: false,
     md_marks: false,
     md_partial: false,
+    md_diagrams: "",
   };
   loaded = { ...base, ...patch, saved: true };
   state.ui = loaded;

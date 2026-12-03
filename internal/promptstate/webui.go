@@ -55,6 +55,9 @@ type WebUI struct {
 	MdSingle  bool `toml:"md_single,omitempty"`
 	MdMarks   bool `toml:"md_marks,omitempty"`
 	MdPartial bool `toml:"md_partial,omitempty"`
+	// MdDiagrams is gg web's answer to "draw this file's diagrams?" in that
+	// view: "" asks each time, DiagramsOn draws, DiagramsOff shows the source.
+	MdDiagrams string `toml:"md_diagrams,omitempty"`
 }
 
 // WebUIState returns the stored layout and whether anything was ever stored.

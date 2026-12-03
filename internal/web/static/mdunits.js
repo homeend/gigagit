@@ -223,6 +223,7 @@ export function unitHTML(u, esc) {
       break;
     }
     case "code": html = codeHTML(u, esc); break;
+    case "diagram": html = diagramHTML(u, esc); break;
     case "row": html = rowHTML(u, esc); break;
     case "hr": html = `<hr class="md-hr">`; break;
     default: html = `<p>${mdInlineHTML(u.in, esc)}</p>`;
@@ -241,6 +242,19 @@ export function unitHTML(u, esc) {
 }
 
 const posClass = (u) => (POS[u.pos] === 1 ? ` mdd-${u.pos}` : " mdd-only");
+
+// diagramHTML paints a drawn diagram (a Mermaid or PlantUML block the server
+// drew): the tool's picture as an IMAGE — an image cannot run a script or
+// fetch anything, and the SVG never enters this page's DOM — else its text
+// drawing. Nothing of the unit is written as markup.
+function diagramHTML(u, esc) {
+  const lang = LANG.test(str(u.lang)) ? str(u.lang) : "diagram";
+  if (typeof u.svg === "string" && u.svg) {
+    return `<div class="mdd-dia" data-lang="${esc(lang)}"><img alt="${esc(lang)} diagram" src="data:image/svg+xml;charset=utf-8,${esc(encodeURIComponent(u.svg))}"></div>`;
+  }
+  const rows = arr(u.art).map((l) => esc(str(l))).join("\n");
+  return `<pre class="md-code mdd-art" data-lang="${esc(lang)}"><code>${rows}</code></pre>`;
+}
 
 // One line of a fenced block: its token runs become .tk-* spans and its
 // changed rune ranges <mark>s, walked together rune by rune. A malformed run

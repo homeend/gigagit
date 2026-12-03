@@ -16,6 +16,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/homeend/gigagit/internal/diagram"
 	"github.com/homeend/gigagit/internal/i18n"
 	"github.com/homeend/gigagit/internal/markdown"
 	"github.com/homeend/gigagit/internal/mddiff"
@@ -106,6 +107,20 @@ type mdDiffLayer struct {
 	// geometry part of key, the text generation).
 	geo      string
 	builtGen int
+	// Diagrams (md_diff_diagrams.go): dgOn shows them drawn; dgGen counts
+	// the background passes that landed, dgSig names what the last one was
+	// started for and dgEpoch forces a new one; dgWaiting / dgNotes / dgCut
+	// are what the layout found (not drawn yet, refused and why, cut at the
+	// column); dgAsked: the install offer was made in this view.
+	dgOn      bool
+	dgGen     int
+	dgSig     string
+	dgEpoch   int
+	dgWaiting bool
+	dgBusy    bool // a pass for dgSig is in flight
+	dgNotes   [2][]diagram.Drawn
+	dgCut     bool
+	dgAsked   bool
 }
 
 // isMarkdownPath reports whether path names a markdown file.
@@ -198,7 +213,14 @@ func (m Model) openMdDiff() (Model, string) {
 	if m.promptStore != nil {
 		l.pref = m.promptStore.MdDiff()
 	}
-	return m.pushLayer(l), ""
+	l.dgOn = l.pref.Diagrams == promptstate.DiagramsOn
+	m = m.pushLayer(l)
+	if l.pref.Diagrams == "" {
+		if n := mdDiagramCount(l.kind, l.old, l.new); n > 0 {
+			m = m.askDiagrams(n)
+		}
+	}
+	return m, ""
 }
 
 // mdDiffTexts is the two whole texts of a diff's rows, line N of each being
@@ -245,7 +267,7 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 		return // a reload under a selection waits: a rebuild would end it
 	}
 	l.refresh(m)
-	key := fmt.Sprintf("%s/%d/%s", geo, l.gen, l.noteSig(m))
+	key := fmt.Sprintf("%s/%d/%s/%v/%d", geo, l.gen, l.noteSig(m), l.dgOn, l.dgGen)
 	if key == l.key {
 		return
 	}
@@ -258,8 +280,9 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 		ca, cb = l.disp[l.row].na, l.disp[l.row].nb
 	}
 	l.key, l.colW, l.margin = key, colW, margin
-	oldR := mdRows(mddiff.Parse(l.kind, l.old), colW)
-	newR := mdRows(mddiff.Parse(l.kind, l.new), colW)
+	l.dgWaiting, l.dgNotes, l.dgCut = false, [2][]diagram.Drawn{}, false
+	oldR := mdRows(l.drawn(mddiff.Parse(l.kind, l.old), colW, 0), colW)
+	newR := mdRows(l.drawn(mddiff.Parse(l.kind, l.new), colW, 1), colW)
 	if strings.TrimSpace(l.old) == "" { // an added file has no old rows, not one blank one
 		oldR = nil
 	}
@@ -379,6 +402,10 @@ func mdRowsText(rows []mdRow) []byte {
 		for _, c := range r.cls {
 			b.WriteByte('a' + byte(c)%26)
 		}
+		if r.art != "" { // a drawing's row: equal only to a row of the same drawing
+			b.WriteByte(0x1e)
+			b.WriteString(r.art)
+		}
 	}
 	return []byte(b.String())
 }
@@ -473,6 +500,8 @@ func (l *mdDiffLayer) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 		l.pref.Single, save = !l.pref.Single, true
 	case "m":
 		l.pref.Marks, save = !l.pref.Marks, true
+	case "g":
+		return l.toggleDiagrams(m), nil
 	case "f":
 		if l.unfolded && l.pref.Partial { // a landing opened the folds: f closes them again
 			l.unfolded = false
@@ -513,7 +542,7 @@ func (l *mdDiffLayer) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 
 // mdDiffHint is the view's key line.
 func mdDiffHint() string {
-	return i18n.T("[tab] columns  [f] changes only  [n/p] change  [/] search  [v] copy  [c] note  [:] line  [esc] back")
+	return i18n.T("[tab] cols  [f] changes  [g] charts  [n/p] next  [/] find  [v] copy  [c] note  [:] line  [esc] back")
 }
 
 // paint styles display row i at width w.
@@ -614,6 +643,7 @@ func (l *mdDiffLayer) render(m Model, below string) string {
 	if l.truncated {
 		note = i18n.T("  (alignment skipped: large file)")
 	}
+	note += l.diagramNote()
 	avail := max(w-lipgloss.Width(right)-2, 1)
 	tail := "  " + l.context + note
 	// A path that does not fit is cut in the middle: the file name stays.

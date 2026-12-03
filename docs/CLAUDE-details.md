@@ -8348,6 +8348,47 @@ refuses a note whose lines changed — the page never re-reads an open
 working-tree diff on a file event. The fold CSS of a note box is
 `table.diff`-scoped; `.mdd-note` has its own copy.
 
+**Diagrams (2026-12-03, spec `docs/superpowers/specs/2026-12-03-md-diagrams-design.md`).**
+`internal/diagram` draws a markdown doc's Mermaid / PlantUML fences:
+`Kind(lang)` is the one rule, `Draw` draws and remembers (a process-wide
+LRU cache with a byte budget, keyed by kind, format, width, source; callers
+asking for the same drawing share one run; a "busy now" refusal is
+`transient` and not remembered), `Lookup` only reads, `Replace`
+turns a drawn fence into a code block with `Block.Diagram` set (its `Lines`
+the drawing's rows, every `RowLines` entry the FENCE's span, `SVG` the
+picture). Gotchas:
+- Mermaid is `mermaid-ascii`'s library, which cannot be cancelled and can
+  be made to allocate without end by a small graph (1000 crossing edges:
+  34 GB). So it is drawn in a CHILD: `gg __mermaid` (`cmd/gg` routes it to
+  `diagram.MermaidChild` and names itself with `SetMermaidChild`), which
+  exits past 512 MB of heap or 3 s; at most two at once; a source over
+  16 KB is refused. A host that never called `SetMermaidChild` (every test
+  binary) draws in-process with an in-flight cap — never point a test at a
+  hostile graph without `withChild`; logrus's standard logger is silenced in `init` (a
+  line on stderr would land on the TUI's screen). Fuzzed (`FuzzDrawMermaid`).
+- PlantUML is run ONLY with `PLANTUML_SECURITY_PROFILE=SANDBOX` in an empty
+  temp directory. Without it `!include /abs/path` shows another file in the
+  picture; 1.2020.02 (Ubuntu 24.04's apt) ignores the profile, so a version
+  below `plantumlFloor` (1.2020.26, the oldest tested safe) is refused,
+  never run. `TestRealPlantUML` (opt-in, `GG_PLANTUML_REAL=<program>`) is the
+  sandbox test against the real thing.
+- The TUI never draws on the UI thread: the layout reads `diagram.Lookup`,
+  and `Model.syncDiagrams` (run after every message, like `syncDiffWidths`)
+  starts a background pass when the texts or the column width changed
+  (`dgSig`); its `mdDiagramsMsg` bumps `dgGen`, which is in the layout key.
+- A drawing compares WHOLE: the TUI tags its rows (`mdRow.art`, in
+  `mdRowsText`'s compare key, skipped by `mdWordMarks`); `mddiff` emits ONE
+  `UnitDiagram` whose compare text is a hash. `mddiff` stays pure — the
+  caller hands the drawer in through `Options.Doc`.
+- gg web gets the count of diagrams with every answer (the page asks before
+  anything is drawn) and paints an SVG as `<img src="data:…">`, never as
+  markup. It shows the install command and never runs it. The modal's esc
+  word list (`ESCAPE_WORDS` in ops.js) gained "not now".
+- `InstallCommand` offers only a command that would work: brew; apt only
+  when `apt-cache policy` names a version at or above the floor; scoop only
+  on Windows with the `extras` bucket (never under WSL, where the scoop on
+  PATH is the Windows one).
+
 **HTML files (2026-12-03, spec `docs/superpowers/specs/2026-12-03-html-rendered-diff-design.md`).**
 The view reads `.html` / `.htm` / `.xhtml` too, through ONE seam:
 `mddiff.KindOf(path)` decides which files get it (the TUI's `renderedPath`,

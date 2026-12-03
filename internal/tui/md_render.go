@@ -108,6 +108,10 @@ type mdRow struct {
 	// markdown.Options.Lines): one line for a code line and a table row, the
 	// whole block's range for prose, whose lines the inline pass joined.
 	src, srcEnd int
+	// art names the DRAWING a row belongs to (a diagram block's row,
+	// md_diff_diagrams.go mdArtID): such rows are compared whole, never
+	// word by word.
+	art string
 }
 
 // mdRun is a stretch of runes of one class, the unit inline layout works in.
@@ -305,6 +309,10 @@ func mdCodeBlock(b markdown.Block) []mdRow {
 	if strings.EqualFold(b.Lang, markdown.LangSuggestion) {
 		out = append(out, mdPlainRow(i18n.T("suggestion"), mdDim))
 	}
+	art := ""
+	if b.Diagram != "" {
+		art = mdArtID(b)
+	}
 	for _, l := range b.Lines {
 		disp, at := mdSanitizeMapped(l.Text)
 		cls := make([]syntax.Class, len(disp))
@@ -318,7 +326,7 @@ func mdCodeBlock(b markdown.Block) []mdRow {
 				cls[k] = c
 			}
 		}
-		out = append(out, mdRow{text: "  " + string(disp), cls: append([]syntax.Class{syntax.Plain, syntax.Plain}, cls...), pre: true})
+		out = append(out, mdRow{text: "  " + string(disp), cls: append([]syntax.Class{syntax.Plain, syntax.Plain}, cls...), pre: true, art: art})
 	}
 	return out
 }

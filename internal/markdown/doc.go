@@ -106,6 +106,12 @@ type Block struct {
 	// never sets it: a fenced block's lines and a table's rows are counted
 	// from Line. internal/htmldoc does.
 	RowLines []LineSpan `json:"rl,omitempty"`
+	// Diagram marks a code block whose Lines are a DRAWN diagram (text-art)
+	// rather than source, and names what drew it ("mermaid", "plantuml");
+	// SVG is its picture when the tool made one. Set by internal/diagram
+	// only — neither parser draws.
+	Diagram string `json:"dg,omitempty"`
+	SVG     string `json:"svg,omitempty"`
 }
 
 // LineSpan is a range of source lines, 1-based and inclusive.

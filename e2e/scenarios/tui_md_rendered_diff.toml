@@ -45,13 +45,13 @@ screen_excludes = ["Filler five."]
 [[tui.step]]
 name = "search"
 keys = ["f", "/", "C", "l", "o", "s", "i", "n", "g", "enter"]
-screen_contains = ["/Closing  1/1", "Closing paragraph.", "[/] search  [v] copy"]
+screen_contains = ["/Closing  1/1", "Closing paragraph.", "[/] find  [v] copy"]
 
 [[tui.step]]
 name = "select"
 keys = ["v"]
 screen_contains = ["[w b] word", "[space] start"]
-screen_excludes = ["[/] search"]
+screen_excludes = ["[/] find"]
 
 # esc leaves the selection and the query. : lands a SOURCE line: line 10 of
 # the new file is the edited bullet, and the header names the cursor's line.

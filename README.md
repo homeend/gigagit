@@ -749,6 +749,19 @@ one there, `E` edits, `R` answers, `z` / `Z` fold, `}` / `{` step between
 threads, right-click a thread for resolve, mark and remove. It is the TUI's
 `M`.
 
+**Diagrams.** A markdown file's ` ```mermaid ` and ` ```plantuml ` blocks can
+be shown as diagrams in the rendered view, in the TUI and in `gg web`. gg
+asks when the view opens (draw / always / never / not now); `g` — the
+**diagrams** button in `gg web` — switches them on and off, and the choice is
+remembered. A changed diagram is shown whole, old and new. Mermaid needs
+nothing installed (flowcharts, sequence and ER diagrams, drawn as text).
+PlantUML is a separate program that gg runs sandboxed — a file in a
+repository cannot make it read another file or fetch a URL — and when it is
+missing gg offers the command that installs it (`brew install plantuml`, or
+your system's). In the terminal PlantUML draws sequence diagrams; `gg web`
+shows every PlantUML diagram as a picture. A diagram that cannot be drawn
+keeps its source, and the header says why.
+
 `refs/gg/pr/<n>` is local only: never pushed, never shown in the commit graph.
 The fetch goes through whichever of your remotes names the base repository, so
 it uses your own ssh/https setup. `gh` is detected once per run; without a

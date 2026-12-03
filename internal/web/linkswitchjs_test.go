@@ -15,7 +15,7 @@ func TestGotoLinkAsksToSwitchJS(t *testing.T) {
 		{"live.js", `postJSON("/api/link-switch", { link })`, "the server re-resolves and arms the landing"},
 		{"live.js", `doReroot(ans.checkout)`, "the page's own switch lane"},
 		{"live.js", `if (opBusy()) return opLine("another operation is running — switch when it ends", true);`, "a busy page says so, before anything is armed"},
-		{"ops.js", `const ESCAPE_WORDS = /^(abort|cancel|no|stop|keep|skip|stay)$/i;`, "esc answers stay"},
+		{"ops.js", `const ESCAPE_WORDS = /^(abort|cancel|no|stop|keep|skip|stay|not now)$/i;`, "esc answers stay"},
 	} {
 		if !strings.Contains(staticSrc(t, c.file), c.want) {
 			t.Errorf("%s: missing %q — %s", c.file, c.want, c.why)

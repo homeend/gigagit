@@ -99,6 +99,12 @@ boxes, the details overlay — the TUI's PR hub — the comment re-poll, and the
 any-state **search** — the TUI's `A` — as a field + state chip in the section;
 PR text is rendered as markdown in both — the web paints the parsed tree
 as HTML, the TUI lays it out in rows) ·
+**diagrams in the rendered view** (`g`: a markdown file's Mermaid / PlantUML
+blocks drawn, asked first, remembered per frontend; one rule for which
+blocks, `diagram.Kind`, one drawer, `internal/diagram` — Mermaid is text in
+both; PlantUML is text in the TUI, sequence diagrams only, and an SVG image
+in the web; the TUI runs the install command in the terminal, the web shows
+it with copy + check again) ·
 the **rendered markdown / HTML diff** (`M` in a diff of a `.md` or `.html`
 file — an HTML file through the same converter in both, read as its text:
 both versions rendered, the changes marked, formatting-only changes gone; tab / m / f /
