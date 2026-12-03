@@ -26,6 +26,8 @@ import { isSwitcherKey, openSwitcher } from "./openfiles.js";
 import { openGotoLine } from "./gotoline.js";
 import { closeConsole } from "./console.js";
 import { closeFinder } from "./wtfinder.js";
+import { openRenderedFile } from "./mddiff.js";
+import { renderedKind } from "./mdunits.js";
 
 // --- viewer model (pure; guarded against Go) ---
 function clampLine(n, count) {
@@ -2669,6 +2671,7 @@ function fileKey(e) {
     case "{": stepNote(-1); break;
     case "D": if (!canFlip()) return false; flipDiff(); break;
     case ":": if (!gotoViewerLine()) return false; break;
+    case "M": if (!canRenderViewer()) return false; renderViewerFile(); break;
     case "n": stepViewerAnchor(1); break; // always ours: a p in the viewer is never pull
     case "p": stepViewerAnchor(-1); break;
     // A noted file steps aside on esc (the TUI's rule); the server decides
@@ -2678,6 +2681,21 @@ function fileKey(e) {
   }
   e.preventDefault();
   return true;
+}
+
+// ---- the file rendered (M; spec 2026-12-03-md-rendered-files) ----------------
+// canRenderViewer: the viewer shows a markdown or HTML file's own text (not
+// an overview, which is rendered already, nor D's diff, an image or a notice).
+function canRenderViewer() {
+  return !view.ov && !view.diff && !view.image && !view.placeholder && view.lines.length > 0 && !!renderedKind(view.path);
+}
+
+// renderViewerFile opens the rendered view over the viewer, at the cursor's
+// line: a snapshot of the lines on screen.
+function renderViewerFile() {
+  const id = view.id;
+  const where = view.src === "commit" && view.rev ? " @ " + view.rev.slice(0, 8) : view.src === "shelf" ? " (shelf)" : "";
+  openRenderedFile({ path: view.path, title: view.path + where, lines: view.lines.map((l) => l.text), line: view.cur }, () => view.id === id && canRenderViewer());
 }
 
 // ---- go to line (spec 2026-10-23-go-to-line) --------------------------------
@@ -3036,7 +3054,7 @@ function viewerFoot() {
       (view.notes.length ? `<button data-vact="delete">d delete</button><button data-vact="ref">r reference</button>` : "");
     return (
       `<button data-vact="sov">tab overview</button><span>N P overview links</span>` + bandKeysS + `<button data-vact="stack">S stack files</button>` + diffChips() +
-      `<span>↑↓ j k line</span><button data-vact="find">/ find</button><span>] [ next / prev</span><button data-vact="goto">: line</button>` + notesS +
+      `<span>↑↓ j k line</span><button data-vact="find">/ find</button><span>] [ next / prev</span><button data-vact="goto">: line</button>` + renderedChip() + notesS +
       `<button data-vact="wrap">w long lines</button><button data-vact="menu">. menu</button><button data-vact="close">esc close</button><button data-vact="files">ctrl+\\ open files</button>`
     );
   }
@@ -3062,10 +3080,13 @@ function viewerFoot() {
   const notes = (shownNotes().length ? `<span>} { notes</span>` : "") +
     (view.notes.length ? `<button data-vact="delete">d delete</button><button data-vact="ref">r reference</button>` : "");
   return (
-    back + bandKeys + diffChips() + `<span>↑↓ j k line</span><button data-vact="find">/ find</button><span>] [ next / prev</span><button data-vact="goto">: line</button>` + notes +
+    back + bandKeys + diffChips() + `<span>↑↓ j k line</span><button data-vact="find">/ find</button><span>] [ next / prev</span><button data-vact="goto">: line</button>` + renderedChip() + notes +
     `<button data-vact="wrap">w long lines</button><button data-vact="menu">. menu</button><button data-vact="bg">ctrl+] background</button><button data-vact="files">ctrl+\\ open files</button><button data-vact="close">esc close</button>`
   );
 }
+
+// renderedChip is M in the footer, for a file that can be read rendered.
+const renderedChip = () => (!view.ov && renderedKind(view.path) ? `<button data-vact="rendered" title="this file rendered: its text, not its markup">M rendered</button>` : "");
 
 function swapFoot(on) {
   if (on) pushFoot("viewer", viewerFoot());
@@ -3078,6 +3099,7 @@ $("foot").addEventListener("click", (e) => {
   switch (b.dataset.vact) {
     case "find": if (split && split.left) ovSearchBar.open(false); else viewerSearchBar.open(false); break;
     case "goto": if (split && split.stack) gotoStackLine(split.stack); else gotoViewerLine(); break;
+    case "rendered": if (canRenderViewer()) renderViewerFile(); else opLine("rendered view: not available for what is shown", true); break;
     case "wrap": cycleTextMode(); viewerLines.queue(); stackPaint.queue(); break;
     case "menu": menuAtCursor(); break;
     case "bg": backgroundViewer(); break;

@@ -8348,6 +8348,26 @@ refuses a note whose lines changed — the page never re-reads an open
 working-tree diff on a file event. The fold CSS of a note box is
 `table.diff`-scoped; `.mdd-note` has its own copy.
 
+**Rendered files outside a diff (2026-12-03, spec `docs/superpowers/specs/2026-12-03-md-rendered-files-design.md`).**
+`M` on one file's own text opens the diff's rendered layer in a one-text
+mode: TUI `mdDiffLayer.file` (`tui/md_file.go`: `openRenderedText`, the
+shared `previewRenderedKey` hook for the viewer / previews / split file
+side, `openRenderedBlame`), web `view.file` (`openRenderedFile` in
+`mddiff.js`, called from `viewer.js`, `wtfinder.js`, `filehist.js`; it posts
+the one text as both sides of `/api/mddiff`). Gotchas: a file-mode layer
+must never reach `m.diffLayer()` (`noteSource` returns false first — a diff
+further down the stack is not its source); read the choices through
+`single()` / `partial()` / `marks()`, never `l.pref` directly (the file view
+must not apply or save the diff's layout); the text is the `.raw` of the
+`src` lines, never `docText` (sanitized). `[ui] rendered_diff`: TUI
+`autoRenderedDiff` runs when `diffMsg` lands, once per load tag
+(`diffView.mdAutoTag`, kept across the reload's overwrite), skipped when a
+landing is parked for the diff; `mdDiffLayer.auto` makes esc leave the diff
+too. Web: `openFileByHand` (enter, click) arms it, the `gg:diffpaint`
+listener in `files.js` opens the view; `followFile` stays a plain
+`openFile`. `#mdd` is appended last in the body on open (same z-index as
+the viewer, which is mounted later).
+
 **Diagrams (2026-12-03, spec `docs/superpowers/specs/2026-12-03-md-diagrams-design.md`).**
 `internal/diagram` draws a markdown doc's Mermaid / PlantUML fences:
 `Kind(lang)` is the one rule, `Draw` draws and remembers (a process-wide

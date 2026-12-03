@@ -251,6 +251,7 @@ async function saveSettings() {
     state.settings = await getJSON("/api/settings");
   } catch {}
   if ("file_width" in patch) fetchHealth(); // the open views take the width in effect (a repo's own wins)
+  if ("rendered_diff" in patch) fetchHealth(); // the next file opened follows the value in effect
   const err = box.querySelector(".serr");
   if (err) err.textContent = "";
   // Fresh render: the edits were just saved, so the server state IS the truth.
@@ -487,6 +488,7 @@ function renderSettings(opts = {}) {
     <div class="srow"><span class="slbl">show graph</span>${toggleBtn("show_graph", d.show_graph)}<span class="snote">lane graph vs flat list (per repo)</span></div>
     <div class="srow"><span class="slbl">commit sort</span><button class="sact" data-act="commit-sort">${esc(d.commit_sort)}</button><span class="snote">date-order: perfect lanes · plain: fastest (per repo)</span></div>
     <div class="srow"><span class="slbl">file width</span><input type="text" inputmode="numeric" id="s-file-width" value="${d.file_width}"><span class="snote">characters of text in View file, the F preview and blame; -1 = unlimited, min 20 (global)</span></div>
+    <div class="srow"><span class="slbl">rendered diffs</span>${toggleBtn("rendered_diff", d.rendered_diff)}<span class="snote">a markdown or HTML file you open (enter, a click) shows its diff rendered at once — M shows the source; also the TUI's (global)</span></div>
     <div class="srow"><span class="slbl">commit-graph file</span>${commitGraphRow(d)}<span class="snote">speeds up history walks on big repos</span></div>
     <h3>refresh${sectionRepo(d, "refresh")}</h3>
     <div class="srow"><span class="slbl">auto-refresh</span>${toggleBtn("auto_refresh", d.auto_refresh)}<span class="snote">background refresh master switch (global)</span></div>

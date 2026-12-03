@@ -2354,4 +2354,6 @@ body.lm-scroll .vline.vcur .vno { background: var(--sel); }
 #mdd-nav button { background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 0 8px; font: inherit; font-size: 11px; cursor: pointer; line-height: 20px; }
 #mdd-nav button:hover:not(:disabled) { border-color: var(--accent); }
 #mdd-nav button:disabled { opacity: .45; cursor: default; }
+/* one file's text (M outside a diff): nothing to step, lay out or mark */
+#mdd-box.file #mdd-count, #mdd-box.file #mdd-prev, #mdd-box.file #mdd-next, #mdd-box.file #mdd-layout, #mdd-box.file #mdd-marks, #mdd-box.file #mdd-fold { display: none; }
 #mdd-nav button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--bg); }

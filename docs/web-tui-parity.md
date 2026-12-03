@@ -99,6 +99,13 @@ boxes, the details overlay — the TUI's PR hub — the comment re-poll, and the
 any-state **search** — the TUI's `A` — as a field + state chip in the section;
 PR text is rendered as markdown in both — the web paints the parsed tree
 as HTML, the TUI lays it out in rows) ·
+**rendered files outside a diff** (`M` in the file viewer, the focused `F`
+preview and blame — the TUI also in the View-file preview and an overview
+split's file side: the diff's rendered view on ONE text, one column, at the
+reader's line, a snapshot with no notes; `[ui] rendered_diff` opens a
+markdown / HTML diff rendered at once — in the TUI when the diff loads, esc
+leaving both; in the web only for a file opened by enter or a click, never
+for one the list's cursor passes, since the view is a layer) ·
 **diagrams in the rendered view** (`g`: a markdown file's Mermaid / PlantUML
 blocks drawn, asked first, remembered per frontend; one rule for which
 blocks, `diagram.Kind`, one drawer, `internal/diagram` — Mermaid is text in

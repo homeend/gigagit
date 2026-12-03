@@ -9,6 +9,21 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
 ## Rendered markdown diff
 
 ### Added
+- **Rendered markdown / HTML outside a diff** (TUI and `gg web`). `M` now
+  works wherever one file's own text is on screen, not only in a diff: the
+  file viewer (View file), a focused View-file or `F` preview, the file side
+  of an overview split, and blame. It opens the same rendered view on that
+  one file — one column, nothing marked — at the line you were on, with the
+  line cursor, `:` go to line, search, copy (TUI) and `g` diagrams. `esc` or
+  `M` goes back. The view's key line shows `[M] rendered` when the file is a
+  markdown or HTML file. The view is the text as it was when `M` was
+  pressed and shows no notes.
+- **`[ui] rendered_diff`** (Settings → Rendered diffs; off by default). With
+  it on, the diff of a markdown or HTML file opens rendered at once: in the
+  TUI `esc` leaves the diff and `M` shows the source; in `gg web` a file you
+  open with `enter` or a click shows rendered (walking the list with the
+  arrow keys does not). A change the rendered text does not show, a stacked
+  diff, and a file that cannot be rendered open as the source diff.
 - **Diagrams in the rendered view** (TUI and `gg web`). In the rendered
   view of a markdown file, a fenced block written in **Mermaid**
   (` ```mermaid `, `mmd`) or **PlantUML** (` ```plantuml `, `puml`) can be
