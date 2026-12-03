@@ -1,6 +1,8 @@
 package htmldoc
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -179,5 +181,60 @@ func TestPreLineColumnOnALaterLine(t *testing.T) {
 	}
 	if l2 := pre.RowLines[1]; l2.Line != 2 || l2.Col != 1 || z.Line != 2 || z.Col <= l2.Col {
 		t.Fatalf("l2 at %d:%d, z at %d:%d", l2.Line, l2.Col, z.Line, z.Col)
+	}
+}
+
+// leafCols lists every leaf's "line:col" in reading order.
+func leafCols(doc markdown.Doc) []string {
+	var out []string
+	var walk func(bs []markdown.Block)
+	walk = func(bs []markdown.Block) {
+		for _, b := range bs {
+			switch b.Kind {
+			case markdown.KindList:
+				for _, it := range b.Items {
+					walk(it.Blocks)
+				}
+			case markdown.KindQuote:
+				walk(b.Blocks)
+			case markdown.KindCode, markdown.KindTable:
+				for _, sp := range b.RowLines {
+					out = append(out, fmt.Sprintf("%d:%d", sp.Line, sp.Col))
+				}
+			default:
+				out = append(out, fmt.Sprintf("%d:%d", b.Line, b.Col))
+			}
+		}
+	}
+	walk(doc.Blocks)
+	return out
+}
+
+// A block that starts on the line an earlier block ENDS on shares that line
+// too: it carries its column, or "line 2" would name two places.
+func TestColumnWhereAnEarlierBlockEndsOnTheLine(t *testing.T) {
+	t.Parallel()
+	got := leafCols(Parse("<p>a\nb</p><p>c</p>"))
+	if want := []string{"1:0", "2:9"}; !slices.Equal(got, want) {
+		t.Fatalf("leaves at %v, want %v", got, want)
+	}
+	got = leafCols(Parse("<p>x</p><p>a\nb</p><p>c</p>"))
+	if want := []string{"1:4", "1:12", "2:9"}; !slices.Equal(got, want) {
+		t.Fatalf("leaves at %v, want %v", got, want)
+	}
+	// an ordinary page, however its lines break, carries none
+	for _, src := range []string{
+		"<p>a\nb</p>\n<p>c</p>\n",
+		"<p>a\n</p>\n<p>b</p>\n",
+		"<ul>\n<li>a\n<li>b\n</ul>\n",
+		"<ul>\n  <li>one\n    <ul>\n      <li>in</li>\n    </ul>\n  </li>\n  <li>two</li>\n</ul>\n",
+		"<h1>T</h1>\n\n<p>long\ntext\nhere</p>\n<pre>l1\nl2\n</pre>\n<table>\n<tr><td>a</td></tr>\n<tr><td>b\n</td></tr>\n</table>\n<p>end</p>\n",
+		"<blockquote>\n<p>q\nq2</p>\n</blockquote>\n<hr>\n<p>z</p>\n",
+	} {
+		for _, at := range leafCols(Parse(src)) {
+			if !strings.HasSuffix(at, ":0") {
+				t.Errorf("%q: a leaf at %s carries a column", src, at)
+			}
+		}
 	}
 }

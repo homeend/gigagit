@@ -197,20 +197,30 @@ export function placeNotes(res, maps, notes) {
 // rowForLine is where `:` lands a file line of one side: the row of the unit
 // that holds it, else of the next unit after it (the line renders nothing);
 // past the last unit, the last one and past = true. null: the side renders
-// nothing. last is the side's last file line. col > 0 names a place INSIDE
-// the line (a unit's c: a minified page's units share one line): the first
-// unit at or past it.
-export function rowForLine(res, maps, side, line, col = 0) {
+// nothing. last is the side's last file line.
+// col > 0 names a place INSIDE the line (a unit's c: the units of a minified
+// page share one line). A unit's place is where it STARTS — (first line, c);
+// one that began on an earlier line starts before any column of this one.
+// Then the unit is the first starting at or past (line, col) — a place kept
+// across a re-read — or, with hold, the one that HOLDS that byte: the last
+// starting at or before the column among those whose lines hold the line
+// (what a typed line:column asks for).
+export function rowForLine(res, maps, side, line, col = 0, hold = false) {
   const units = arr(res && res[side]);
   const map = arr(maps && maps[side]);
   let no = 0;
   let lastNo = 0;
+  let held = 0;
   for (let i = 0; i < units.length; i++) {
     const sp = unitSpan(units[i], map);
     if (!sp) continue;
     lastNo = i + 1;
-    if (!no && (sp.last > line || (sp.last === line && unitCol(units[i]) >= col))) no = i + 1;
+    const c = unitCol(units[i]);
+    if (!no && (col > 0 ? sp.first > line || (sp.first === line && c >= col) : sp.last >= line)) no = i + 1;
+    if (col > 0 && sp.first <= line && line <= sp.last && (!held || sp.first < line || c <= col)) held = i + 1;
   }
+  if (hold && held) no = held;
+  else if (hold && col > 0) return rowForLine(res, maps, side, line);
   const last = map.length ? map[map.length - 1] : 0;
   const past = line > last;
   if (past || !no) no = lastNo;

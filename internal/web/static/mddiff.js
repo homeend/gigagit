@@ -54,9 +54,9 @@ const prefs = () => {
 };
 const mddHome = document.createComment("mdd"); // the layer's own place in the page
 $("mdd").before(mddHome);
-const DIFF_HINT = "tab columns · f changes only · g diagrams · n / p change · / find · : line · c note · E edit · R reply · z fold · } { notes · esc back";
-const FILE_HINT = "g diagrams · / find · : line · ↑ ↓ cursor · esc back";
-const FILE_NOTE_HINT = "} { notes · d delete / r reference the note under the cursor · g diagrams · / find · : line · esc back";
+const DIFF_HINT = "tab columns · f changes only · g diagrams · n / p change · / find · : line (or line:column) · c note · E edit · R reply · z fold · } { notes · esc back";
+const FILE_HINT = "g diagrams · / find · : line (or line:column) · ↑ ↓ cursor · esc back";
+const FILE_NOTE_HINT = "} { notes · d delete / r reference the note under the cursor · g diagrams · / find · : line (or line:column) · esc back";
 
 // ask is the request for one diff's rendered comparison: draw = the file's
 // Mermaid / PlantUML blocks as diagrams (the reader said yes), recheck = look
@@ -568,11 +568,12 @@ function landRow(row, side) {
 
 // gotoLine is : — a line of the new side, or of the old one when the file has
 // no new side (the diff's rule). A line that renders nothing lands the next
-// unit after it.
-function gotoLine(n) {
+// unit after it. col > 0 (line:column): the unit holding that byte of the
+// line — the units of a minified page share one line.
+function gotoLine(n, col = 0) {
   if (!view || !fresh()) return;
   const side = view.maps.new.length ? "new" : "old";
-  const hit = rowForLine(view.res, view.maps, side, n);
+  const hit = rowForLine(view.res, view.maps, side, n, col, true);
   if (!hit) return flash("nothing is rendered on that side");
   landRow(hit.row, side);
   if (hit.past) flash(`line ${n} is past the end of ${view.path} (${hit.last} lines)`, true);
@@ -864,7 +865,7 @@ function onKey(e) {
     case "End": return take(() => edgeCursor(true));
     case "ArrowLeft": return view && view.file ? false : take(() => sideCursor("old"));
     case "ArrowRight": return view && view.file ? false : take(() => sideCursor("new"));
-    case ":": return take(() => openGotoLine(gotoLine));
+    case ":": return take(() => openGotoLine(gotoLine, { cols: true }));
     case "g": return take(toggleDiagrams);
     case " ": return take(() => pageCursor(1));
     case "M": return take(closeMdDiff);

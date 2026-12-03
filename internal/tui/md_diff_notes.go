@@ -83,21 +83,51 @@ func mdRowHolding(rows []mdRow, line int) int {
 // one. 0: no row has a line.
 func mdRowAt(rows []mdRow, line int) int { return mdRowAtCol(rows, line, 0) }
 
-// mdRowAtCol is mdRowAt for a place inside a line: the first row at or past
-// byte column col of line (rows of a minified page share one line and are
-// told apart by their column — mdRow.col). col 0: the line's first row.
+// mdRowAtCol is mdRowAt for a place inside a line: rows of blocks that share
+// a line are told apart by the byte column they START at (mdRow.col), so the
+// place of a row is (its first line, its column). col 0 is mdRowAt: the
+// line's first row. col > 0: the first row starting at or past (line, col) —
+// a block that began on an earlier line starts before any column of this one.
+// The last row when none does.
 func mdRowAtCol(rows []mdRow, line, col int) int {
 	last := 0
 	for i, r := range rows {
 		if r.src <= 0 {
 			continue
 		}
-		if r.srcEnd > line || (r.srcEnd == line && r.col >= col) {
+		if col <= 0 && r.srcEnd >= line {
+			return i + 1
+		}
+		if col > 0 && (r.src > line || (r.src == line && r.col >= col)) {
 			return i + 1
 		}
 		last = i + 1
 	}
 	return last
+}
+
+// mdRowHoldingCol is where : lands "line:col": the first row of the block
+// that HOLDS that byte of the line — the last block starting at or before
+// the column among those whose lines hold the line (one that began on an
+// earlier line holds the line's first bytes). A column before the line's
+// first block lands that block; a line no row holds lands as mdRowAt.
+func mdRowHoldingCol(rows []mdRow, line, col int) int {
+	best, bsrc, bcol := 0, 0, 0
+	for i, r := range rows {
+		if r.src <= 0 || r.src > line || r.srcEnd < line {
+			continue
+		}
+		if best > 0 && r.src == bsrc && r.col == bcol {
+			continue // a later row of the block already chosen
+		}
+		if best == 0 || r.src < line || r.col <= col {
+			best, bsrc, bcol = i+1, r.src, r.col
+		}
+	}
+	if best == 0 {
+		return mdRowAt(rows, line)
+	}
+	return best
 }
 
 // cursorCol is the column of the cursor's row inside its source line (0:
@@ -313,18 +343,24 @@ func (l *mdDiffLayer) jumpKey(m Model, msg tea.KeyMsg, w, body int) (Model, tea.
 		if !jumpOpenKey(msg) || l.cs.on || l.search.typing {
 			return m, nil, false
 		}
+		l.jump.cols = true // "line:column": blocks of a minified page share a line
 		l.jump.open()
 		return m, nil, true
 	}
 	if ev, n := l.jump.key(msg); ev == jumpGo {
-		m = l.jumpTo(m, n, w, body)
+		m = l.jumpToCol(m, n, l.jump.col, w, body)
 	}
 	return m, nil, true
 }
 
 // jumpTo lands source line n: the new side's, the old side's for a file with
 // no new side (the diff's rule). A line under a fold opens the folds.
-func (l *mdDiffLayer) jumpTo(m Model, n, w, body int) Model {
+func (l *mdDiffLayer) jumpTo(m Model, n, w, body int) Model { return l.jumpToCol(m, n, 0, w, body) }
+
+// jumpToCol is jumpTo for "line:col": the block holding byte col of line n
+// (col 0: the line). In a file whose blocks each have their own line the
+// column changes nothing.
+func (l *mdDiffLayer) jumpToCol(m Model, n, col, w, body int) Model {
 	side := 1
 	if len(l.rows[1]) == 0 {
 		side = 0
@@ -335,9 +371,9 @@ func (l *mdDiffLayer) jumpTo(m Model, n, w, body int) Model {
 	}
 	if n > total {
 		m.statusMsg = i18n.T("line %d is past the end of %s (%d lines)", n, l.title, total)
-		n = total
+		n, col = total, 0
 	}
-	if !l.landRow(m, side, mdRowAt(l.rows[side], n), w, body) {
+	if !l.landRow(m, side, mdRowHoldingCol(l.rows[side], n, col), w, body) {
 		return m
 	}
 	l.offset = l.row - body/2
