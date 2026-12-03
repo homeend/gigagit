@@ -183,11 +183,178 @@ func TestMdDiffIsWiredEverywhere(t *testing.T) {
 		{"style.css", `#md-btn.hidden, #mdd.hidden, #mdd-search.hidden, #mdd-truncated.hidden { display: none; }`, "there is no global .hidden rule"},
 		{"style.css", `#prdetails .tk-kw, #mdd-body .tk-kw`, "token colours are selector-scoped: the view joins the list"},
 		{"style.css", `#mdd-body table.mdd-trow { width: 100%; table-layout: fixed; }`, "separately painted table rows line up"},
+		{"mddiff.js", `case ":": return take(() => openGotoLine(gotoLine));`, "go to line is the shared prompt"},
+		{"mddiff.js", `if (!view || !fresh()) return;`, "a write and a landing first check the diff under the view is still the one rendered"},
+		{"mddiff.js", `if (!l.diff || l.path !== view.path || !l.ctx || l.ctx.path !== view.path || !view.host.armed(l.ctx)) return null;`, "notes are another file's the moment the pane under the view is: none shown, none written"},
+		{"mddiff.js", `if (cur.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) pick = el; // the last thread ABOVE the cursor`, "E / R / z with no thread on the cursor's unit: the nearest ABOVE, never one below"},
+		{"mddiff.js", `view.loading = diff;`, "a newer diff is not the rendered one until its answer lands"},
+		{"mddiff.js", `if (view.loading) {`, "no write while the newer text is being read"},
+		{"mddiff.js", `Object.assign(view, { loading: null, failed: diff, gone: true });`, "a diff that could not be rendered never passes for the rendered one"},
+		{"files.js", `const was = rangeRows(diff.rows, at.side, 1, at.no).block;`, "the guard compares every line down to the note's, not its text alone"},
+		{"mddiff.js", `document.addEventListener("gg:diffpaint", () => {`, "the view follows the pane under it (a note write, a CLI note, a refreshed diff)"},
+		{"mddiff.js", `document.addEventListener("gg:operr", (e) => {`, "a refusal on the covered op line is said in the view"},
+		{"mddiff.js", `if (was || noteSig(notesNow()) !== view.sig) paint(false);`, "nothing changed: no repaint (it would drop a selection)"},
+		{"files.js", `queueMicrotask(() => document.dispatchEvent(new Event("gg:diffpaint")));`, "the single diff says when it painted"},
+		{"stackview.js", `queueMicrotask(() => document.dispatchEvent(new Event("gg:diffpaint")));`, "so does a stack's file"},
+		{"ops.js", `if (text && isErr) document.dispatchEvent(new CustomEvent("gg:operr", { detail: text }));`, "failures are announced for a covering layer"},
+		{"files.js", `}, mdNoteHost);`, "the view is handed the diff pane's own note code"},
+		{"files.js", `if (!(await noteLinesStill(ctx, diff, at))) {`, "a working-tree note is refused when its lines no longer read as the diff shows them"},
+		{"files.js", `if (state.stack) rerenderDiffKeepingPlace(true); // every loaded file of the stack`, "a: the agent layer toggles in a stack too"},
+		{"index.html", `<span id="mdd-line"`, "the header names the cursor's source lines"},
+		{"style.css", `#mdd-body .mdd-note.collapsed .notebox { padding: 8px 12px 2px; }`, "the fold rules are table.diff-scoped: the view has its own"},
 		{"markdown.js", `case "mark": out += ` + "`<mark class=\"md-mark\">${kids()}</mark>`", "the changed text's node"},
 	}
 	for _, c := range checks {
 		if !strings.Contains(read(c.file), c.want) {
 			t.Errorf("%s: missing %q — %s", c.file, c.want, c.why)
 		}
+	}
+}
+
+// Where a thread sits and where a line lands are pure: run against the
+// server's own units, whose l / e the page maps back to file lines.
+func TestMdUnitsNotesJS(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed; the JS guard needs it")
+	}
+	dir := t.TempDir()
+	for _, f := range []string{"markdown.js", "mdunits.js"} {
+		src, err := os.ReadFile(filepath.Join("static", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, f), src, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"type":"module"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// line: 1 title, 3-4 para (two lines), 6 code fence, 7-8 code, 9 fence,
+	// 11 table head, 12 delimiter, 13 row, 15.. p1–p9, last.
+	lines := []string{
+		"# Title", "", "first line", "second line", "",
+		"```go", "x := 1", "y := 2", "```", "",
+		"| a | b |", "|---|---|", "| 1 | 2 |", "",
+		"p1", "", "p2", "", "p3", "", "p4", "", "p5", "", "p6", "", "p7", "", "p8", "", "p9", "", "the end",
+	}
+	old := strings.Join(lines, "\n")
+	new := strings.Replace(strings.Replace(old, "second line", "second LINE", 1), "the end", "the END", 1)
+	res, _ := json.Marshal(mddiff.Compare(old, new))
+	if err := os.WriteFile(filepath.Join(dir, "res.json"), res, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const runner = `
+import { readFileSync } from "node:fs";
+import { planRows, lineMaps, unitSpan, anchorLine, placeNotes, rowForLine } from "./mdunits.js";
+const res = JSON.parse(readFileSync(new URL("./res.json", import.meta.url)));
+const N = 33;
+// the diff's rows: every line on both sides, the file's lines shifted by 100
+// on the new side (a diff's numbers are not the sent text's)
+const rows = Array.from({ length: N }, (_, i) => ({ left_no: i + 1, right_no: i + 101 }));
+const maps = lineMaps(rows);
+const note = (id, side, line, extra) => Object.assign({ id, side, line }, extra || {});
+const notes = [
+  note("para", "new", 104), note("paraFirst", "new", 103), note("blank", "new", 105), note("fence", "new", 109),
+  note("code", "new", 108), note("delim", "new", 112), note("old", "old", 4), note("file", "new", 0, { file_level: true }),
+  note("hidden", "new", 123), note("past", "new", 999), note("top", "old", 0),
+];
+const place = placeNotes(res, maps, notes);
+const where = (id) => {
+  for (const side of ["old", "new"]) for (const [no, list] of place[side]) if (list.some((n) => n.id === id)) return side + ":" + JSON.stringify(unitSpan(res[side][no - 1], maps[side]));
+  return place.file.some((n) => n.id === id) ? "file" : "LOST";
+};
+const count = (plan) => plan.reduce((s, e) => s + (e.kind !== "notes" ? 0 : e.list ? e.list.length : e.l.length + e.r.length), 0);
+const shape = (plan) => plan.map((e) => e.kind === "fold" ? "F" + e.n + (e.notes ? "◆" + e.notes : "") : e.kind === "notes" ? "N" + (e.file ? "f" : e.list ? e.list.map((n) => n.id).join("+") : "[" + e.l.map((n) => n.id) + "|" + e.r.map((n) => n.id) + "]") : e.kind[0]).join(" ");
+const land = (side, line) => { const r = rowForLine(res, maps, side, line); return r ? [r.row, r.past, r.last, JSON.stringify(unitSpan(res[side][r.no - 1], maps[side]))].join(",") : "null"; };
+console.log(JSON.stringify({
+  where: Object.fromEntries(notes.map((n) => [n.id, where(n.id)])),
+  counts: [count(planRows(res, { place })), count(planRows(res, { single: true, place })), count(planRows(res, { partial: true, open: true, place }))],
+  two: shape(planRows(res, { place })),
+  one: shape(planRows(res, { single: true, place })),
+  partial: shape(planRows(res, { partial: true, place })),
+  none: shape(planRows(res, {})).includes("N"),
+  land: [land("new", 104), land("new", 105), land("new", 106), land("new", 112), land("new", 133), land("new", 500), land("old", 3), land("new", 1)],
+  anchor: [anchorLine(res.new[1], maps.new), anchorLine(res.new[2], maps.new), anchorLine({ k: "p" }, maps.new), anchorLine(null, null)],
+  junk: [JSON.stringify(lineMaps(null)), rowForLine(null, null, "new", 1), placeNotes(null, null, [null, 3, { id: "x" }]).file.length],
+}));
+`
+	if err := os.WriteFile(filepath.Join(dir, "run.mjs"), []byte(runner), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := exec.Command(node, filepath.Join(dir, "run.mjs")).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, raw)
+	}
+	var got struct {
+		Where   map[string]string
+		Counts  []int
+		Two     string
+		One     string
+		Partial string
+		None    bool
+		Land    []string
+		Anchor  []int
+		Junk    []any
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("%v\n%s", err, raw)
+	}
+	para, code2, head := `new:{"first":103,"last":104}`, `new:{"first":108,"last":108}`, `new:{"first":111,"last":111}`
+	want := map[string]string{
+		"para": para, "paraFirst": para, // anywhere in the block: under the block
+		"blank":  para,                           // a line that renders nothing: the unit before
+		"fence":  code2,                          // the closing fence: the last code line
+		"code":   code2,                          // a code line is its own unit
+		"delim":  head,                           // the delimiter row: the header row before it
+		"old":    `old:{"first":3,"last":4}`,     // its own side's numbers
+		"file":   "file",                         // a whole-file thread leads
+		"hidden": `new:{"first":123,"last":123}`, // p5, under a fold in changes-only
+		"past":   `new:{"first":133,"last":133}`, // past the end: the last unit
+		"top":    "file",                         // no line at all
+	}
+	for id, w := range want {
+		if got.Where[id] != w {
+			t.Errorf("thread %q sits at %s, want %s", id, got.Where[id], w)
+		}
+	}
+	for i, c := range got.Counts {
+		if c != len(want) {
+			t.Errorf("layout %d shows %d threads, want each of the %d exactly once", i, c, len(want))
+		}
+	}
+	if w := "Nf p p N[old|para,paraFirst,blank] p p N[|fence,code] p N[|delim] p p p p p p N[|hidden] p p p p p N[|past]"; got.Two != w {
+		t.Errorf("two columns = %q\nwant         %q", got.Two, w)
+	}
+	if w := "Nf s d Nold a Npara+paraFirst+blank s s Nfence+code s Ndelim s s s s s s Nhidden s s s s d a Npast"; got.One != w {
+		t.Errorf("one column = %q\nwant        %q", got.One, w)
+	}
+	// rows: 0 title, 1 para, 2-3 code, 4-5 table, 6–14 p1–p9, 15 the end
+	if w := "Nf p p N[old|para,paraFirst,blank] p p N[|fence,code] p N[|delim] F7◆1 p p p p N[|past]"; got.Partial != w {
+		t.Errorf("changes only = %q\nwant          %q", got.Partial, w)
+	}
+	if got.None {
+		t.Error("no placement given: no note entries")
+	}
+	wantLand := []string{
+		`1,false,133,{"first":103,"last":104}`, // inside the paragraph
+		`2,false,133,{"first":107,"last":107}`, // a blank line: the next unit
+		`2,false,133,{"first":107,"last":107}`, // the opening fence: the first code line
+		`5,false,133,{"first":113,"last":113}`, // the delimiter row: the row after
+		`15,false,133,{"first":133,"last":133}`,
+		`15,true,133,{"first":133,"last":133}`, // past the end: the last row, said so
+		`1,false,33,{"first":3,"last":4}`,
+		`0,false,133,{"first":101,"last":101}`, // before the first line of this diff
+	}
+	if strings.Join(got.Land, " ") != strings.Join(wantLand, " ") {
+		t.Errorf("landings = %q\nwant       %q", got.Land, wantLand)
+	}
+	if len(got.Anchor) != 4 || got.Anchor[0] != 104 || got.Anchor[1] != 107 || got.Anchor[2] != 0 || got.Anchor[3] != 0 {
+		t.Errorf("anchors = %v, want a paragraph's last line, a code line's own, 0 for none", got.Anchor)
+	}
+	if len(got.Junk) != 3 || got.Junk[0] != `{"old":[],"new":[]}` || got.Junk[1] != nil || got.Junk[2] != float64(1) {
+		t.Errorf("junk input = %v", got.Junk)
 	}
 }

@@ -40,7 +40,7 @@ func TestDiffNoteBoxMetaJS(t *testing.T) {
 	if err != nil {
 		t.Skip("node not installed; the JS guard needs it")
 	}
-	fns := jsFunc(t, "files.js", "noteRowsHTML") + "\n" + jsFunc(t, "files.js", "noteBoxHTML") +
+	fns := jsFunc(t, "files.js", "noteRowsHTML") + "\n" + jsFunc(t, "files.js", "noteBoxHTML") + "\n" + jsFunc(t, "files.js", "noteBoxParts") +
 		"\n" + jsFunc(t, "files.js", "notesArmed") + "\n" + jsFunc(t, "files.js", "globalNoteCtx")
 	disp := map[string]any{
 		"badges":   []map[string]any{{"key": "kind", "value": "issue", "color": "red", "style": "filled"}, {"key": "x", "value": "<b>", "style": "text"}},

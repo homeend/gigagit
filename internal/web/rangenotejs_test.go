@@ -67,7 +67,7 @@ func TestRangeNoteWiring(t *testing.T) {
 		"let at = ranged || ad.row || firstChangedRow(scope);",
 		"const fwd = !ranged && !ad.row && firstNewSideRow(scope);",
 		"first: ranged ? at.first : 0,",
-		"ranged ? () => (rd.slot ? rd.slot.range : state.diffRange) === rd.range && clearDiffRange() : null,",
+		"ranged ? () => (rd.slot ? rd.slot.range : state.diffRange) === rd.range && clearDiffRange() : null, ad.slot ? ad.slot.diff : state.lastDiff);",
 		"const where = ranged && rd.slot && rd.slot !== activeDiff().slot ? ` of ${q.get(\"path\")}` : \"\";",
 	} {
 		if !strings.Contains(files, pin) {

@@ -2479,6 +2479,9 @@ function abortDiffTok() {
 let tokFor = null;
 
 function renderDiff(d) {
+  // Once this paint is done, say so: a view above the pane that shows the
+  // same file — the rendered markdown view (mddiff.js) — follows it.
+  queueMicrotask(() => document.dispatchEvent(new Event("gg:diffpaint")));
   // A single diff never paints over a stack: the stack owns #diff-body.
   if (state.stack) return;
   // A NEW diff starts with every run folded; a re-render of the same one (a
@@ -3402,6 +3405,26 @@ new ResizeObserver(() => {
 
 
 function noteBoxHTML(n, cols, nctx = null) {
+  const p = noteBoxParts(n, nctx, () => noteTitleRoom(cols, n));
+  if (!p) return "";
+  const cell = (span) => `<td class="note" colspan="${span}">${p.box}</td>`;
+  const gap = `<td class="note-gap" colspan="2"></td>`;
+  // A whole-file thread belongs to neither pane: it spans the row.
+  const cells = cols === 4 && !n.file_level ? (n.side === "old" ? cell(2) + gap : gap + cell(2)) : cell(cols);
+  return `<tr class="note${p.rowCls}" data-note="${esc(n.id)}">${cells}</tr>`;
+}
+
+// noteThreadHTML is the same box for a host that is not a diff table (the
+// rendered markdown view): a block of its own. room is the title's budget in
+// columns (0: unfitted).
+function noteThreadHTML(n, nctx, room) {
+  const p = noteBoxParts(n, nctx, () => room);
+  return p ? `<div class="mdd-note${p.rowCls}" data-note="${esc(n.id)}">${p.box}</div>` : "";
+}
+
+// noteBoxParts is one thread's box and the classes its host element wears;
+// null when the agent layer hides all of it. room() is the title's budget.
+function noteBoxParts(n, nctx, room) {
   const nc = nctx || globalNoteCtx();
   const off = state.notesAgentOff;
   // A forge review thread is never the agent layer's to hide, whatever its
@@ -3409,7 +3432,7 @@ function noteBoxHTML(n, cols, nctx = null) {
   const hidden = (x) => off && x.source === "agent" && !x.read_only;
   const rootOn = !hidden(n);
   const reps = (n.replies || []).filter((r) => !hidden(r));
-  if (!rootOn && !reps.length) return "";
+  if (!rootOn && !reps.length) return null;
   // A preview names it "outdated": there, a note whose lines a later commit
   // changed is the expected case, not an edge one — so the server sends that
   // word and the row wears a class of its own.
@@ -3432,9 +3455,9 @@ function noteBoxHTML(n, cols, nctx = null) {
   const meta = rootOn ? n.display : null; // a hidden root's chips go with it
   const frame = meta ? frameClass(n.display) : "";
   const path = nc.ctx ? nc.ctx.path : "";
-  const room = rootOn ? noteTitleRoom(cols, n) : 0;
+  const cols = rootOn ? room() : 0;
   const fit = fitNoteTitle(meta ? badgeRunCols(n.display) : 0, parts.words, path,
-    parts.at.slice(path.length) + parts.tail, room > 0 && mark ? Math.max(1, room - 3) : room, elidePath); // a sync mark takes 3 columns
+    parts.at.slice(path.length) + parts.tail, cols > 0 && mark ? Math.max(1, cols - 3) : cols, elidePath); // a sync mark takes 3 columns
   // A FORGE note is markdown, and the server sends it parsed (summary_md, md):
   // those trees are painted. A note written here is shown exactly as typed —
   // it carries no tree, so it falls to the escaped text.
@@ -3471,13 +3494,9 @@ function noteBoxHTML(n, cols, nctx = null) {
       `</div>`;
   }
   box += `</div>`;
-  const cell = (span) => `<td class="note" colspan="${span}">${box}</td>`;
-  const gap = `<td class="note-gap" colspan="2"></td>`;
-  // A whole-file thread belongs to neither pane: it spans the row.
-  const cells = cols === 4 && !n.file_level ? (n.side === "old" ? cell(2) + gap : gap + cell(2)) : cell(cols);
   const rowCls = (stale ? " " + cls : "") + (agent ? " agent" : "") + (n.read_only ? " forge" : "") +
     (n.file_level ? " filenote" : "") + (folded ? " collapsed" : "");
-  return `<tr class="note${rowCls}" data-note="${esc(n.id)}">${cells}</tr>`;
+  return { box, rowCls };
 }
 
 
@@ -3525,6 +3544,7 @@ function toggleNoteCollapsed(id) {
   const on = toggleCollapsed(state.noteCollapsed, root.id);
   const tr = noteRowEls().find((el) => el.dataset.note === root.id);
   if (tr) tr.classList.toggle("collapsed", on);
+  queueMicrotask(() => document.dispatchEvent(new Event("gg:diffpaint"))); // a view above shows the same fold
 }
 
 
@@ -3990,6 +4010,85 @@ function noteAnchorLabel(at) {
 }
 
 
+// noteAddRefusal is why no note can be written on `at` in ctx ("" when one
+// can): the one rule the diff pane and the rendered view share. A preview's
+// old side is the MERGE BASE, which no stored address names
+// (domain.ErrPreviewOldSide) — refused here, so the prompt never opens on a
+// line the write would reject afterwards.
+function noteAddRefusal(ctx, at) {
+  if (ctx && ctx.review) return "a review's notes are read-only";
+  if (!ctx || !notesArmed(ctx) || !noteQuery(ctx)) return "this diff takes no notes";
+  if (ctx.preview && at && at.side === "old")
+    return ctx.preview.pair ? "notes in a compare anchor on the new side" : "notes in a preview anchor on the new side"; // a commit pair is a compare on screen
+  return "";
+}
+
+// addNoteAt asks for a note on ONE line of ad's file (ad: activeDiff's
+// shape; at: {side, no}); refused → the reason, "" when the prompt opened.
+function addNoteAt(ad, at) {
+  const why = noteAddRefusal(ad && ad.ctx, at);
+  if (why) return why;
+  promptAddNote(ad.ctx, at, false, "", null, ad.slot ? ad.slot.diff : state.lastDiff);
+  return "";
+}
+
+// noteLinesStill reports whether the lines a note is about to be written on
+// still read as the diff on screen shows them. A working-tree diff is read
+// once and not again when the file is edited on disk, so its line numbers can
+// be those of an older text: a note would land on another line. Asked for
+// the working tree only (a commit's lines never move); a failed read lets
+// the write go on — the server has the last word.
+async function noteLinesStill(ctx, diff, at) {
+  if (!ctx || ctx.state === "commit" || !diff || !diff.url || !Array.isArray(diff.rows)) return true;
+  let now;
+  try {
+    now = await getJSON(diff.url);
+  } catch {
+    return true;
+  }
+  // Every line down to the note's: a line inserted above moves the noted one
+  // even when a line of the same text (a blank, a brace) takes its number.
+  const was = rangeRows(diff.rows, at.side, 1, at.no).block;
+  const is = rangeRows(now && now.rows, at.side, 1, at.no).block;
+  return was.length === is.length && was.every((t, i) => t === is[i]);
+}
+
+function promptAddNote(ctx, at, ranged, where, saved, diff = null, typed = null) {
+  const q = noteQuery(ctx);
+  openPrompt({
+    title: `Add note on ${noteAnchorLabel(at)}${where}`,
+    placeholder: "summary",
+    value: typed ? typed.summary : "",
+    body: { label: "rationale (optional)", value: typed ? typed.rationale : "" },
+    onSubmit: async (summary, rationale) => {
+      if (!(await noteLinesStill(ctx, diff, at))) {
+        // The prompt comes back holding what was typed (to copy out): the
+        // note itself has to be written on the file as it is now.
+        promptAddNote(ctx, at, ranged, where, saved, diff, { summary, rationale });
+        opLine("note: the file changed since this diff was read — esc, open the file again, then write the note", true);
+        return;
+      }
+      noteWrite(
+        "note",
+        "/api/notes/add",
+        {
+          path: q.get("path"),
+          rev: q.get("rev") || "",
+          state: q.get("state"),
+          side: at.side,
+          line: at.no,
+          first: ranged ? at.first : 0,
+          summary,
+          rationale,
+          preview: noteScopeSpec(ctx.preview),
+          pr: (ctx.preview && ctx.preview.pr) || 0,
+        },
+        saved,
+      );
+    },
+  });
+}
+
 // addNotePrompt asks for a summary + optional rationale (the prompt's two-field
 // shape) and anchors the note on the marked range (one note over its lines,
 // in the file that holds the band), else the clicked row, else the first
@@ -4025,8 +4124,7 @@ function addNotePrompt() {
     const fwd = !ranged && !ad.row && firstNewSideRow(scope);
     if (fwd) at = fwd;
     if (at.side === "old") {
-      // A commit pair is a compare on screen, not a preview: say so.
-      opLine(ad.ctx.preview.pair ? "notes in a compare anchor on the new side" : "notes in a preview anchor on the new side", true);
+      opLine(noteAddRefusal(ad.ctx, at), true);
       return;
     }
   }
@@ -4040,31 +4138,9 @@ function addNotePrompt() {
       return;
     }
   }
-  openPrompt({
-    title: `Add note on ${noteAnchorLabel(at)}${where}`,
-    placeholder: "summary",
-    body: { label: "rationale (optional)" },
-    onSubmit: (summary, rationale) =>
-      noteWrite(
-        "note",
-        "/api/notes/add",
-        {
-          path: q.get("path"),
-          rev: q.get("rev") || "",
-          state: q.get("state"),
-          side: at.side,
-          line: at.no,
-          first: ranged ? at.first : 0,
-          summary,
-          rationale,
-          preview: noteScopeSpec(ad.ctx.preview),
-          pr: (ad.ctx.preview && ad.ctx.preview.pr) || 0,
-        },
-        // The note now says what the band said: the saved note's bar takes over.
-        // Only THIS band — one marked while the write ran is not this note's.
-        ranged ? () => (rd.slot ? rd.slot.range : state.diffRange) === rd.range && clearDiffRange() : null,
-      ),
-  });
+  // The note now says what the band said: the saved note's bar takes over.
+  // Only THIS band — one marked while the write ran is not this note's.
+  promptAddNote(ad.ctx, at, !!ranged, where, ranged ? () => (rd.slot ? rd.slot.range : state.diffRange) === rd.range && clearDiffRange() : null, ad.slot ? ad.slot.diff : state.lastDiff);
 }
 
 
@@ -4176,7 +4252,8 @@ registerHelp({
 // toggleNotesAgent is the TUI's `a`: fold the agent layer away and back.
 function toggleNotesAgent() {
   state.notesAgentOff = !state.notesAgentOff;
-  if (state.lastDiff) renderDiff(state.lastDiff);
+  if (state.stack) rerenderDiffKeepingPlace(true); // every loaded file of the stack
+  else if (state.lastDiff) renderDiff(state.lastDiff);
 }
 
 
@@ -4471,6 +4548,11 @@ diffBodyEl().addEventListener("contextmenu", (e) => {
   const n = findNote(tr.dataset.note);
   if (!n) return;
   e.preventDefault();
+  showNoteMenu(n, e.clientX, e.clientY);
+});
+
+// showNoteMenu is a thread's (or one reply's) own menu, at x / y.
+function showNoteMenu(n, x, y) {
   // A note has no address of its OWN: `gg://` names places, and a note id is
   // machine-local (internal/notes is a per-machine store), so it would mean
   // nothing on the machine the link is pasted into. What travels is the note's
@@ -4549,8 +4631,8 @@ diffBodyEl().addEventListener("contextmenu", (e) => {
         act: () => removeNote(n.id),
       }
     );
-  showCtxMenu(noteRows, e.clientX, e.clientY);
-});
+  showCtxMenu(noteRows, x, y);
+}
 
 
 // --- diff-pane navigation (the diff-header toolbar) ---
@@ -5144,6 +5226,29 @@ function mdDiffSrc() {
   return path ? { path, diff: d } : null;
 }
 
+// mdNoteHost is what the rendered view reads and does through the diff under
+// it: it stores no notes and writes none itself. live() is the file being
+// read NOW — the view checks it against the one it was opened on before every
+// write, so a note never lands on another file or on lines of an older text.
+const mdNoteHost = {
+  live() {
+    const src = mdDiffSrc();
+    const ad = activeDiff();
+    return { path: src ? src.path : "", diff: src ? src.diff : null, ctx: ad.ctx || null, notes: ad.notes || [], ad };
+  },
+  armed: (ctx) => notesArmed(ctx) && !!noteQuery(ctx),
+  boxHTML: noteThreadHTML,
+  shown: noteShown,
+  addAt: addNoteAt,
+  edit: (n) => editNotePrompt(n),
+  reply: (n) => replyNotePrompt(n),
+  fold: (id) => toggleNoteCollapsed(id),
+  agents: () => toggleNotesAgent(),
+  menu: showNoteMenu,
+  openLink: gotoNoteLink,
+  find: findNote,
+};
+
 // openRenderedDiff is M and the rendered button: the markdown file being read,
 // rendered (mddiff.js) — or the reason it cannot be.
 function openRenderedDiff() {
@@ -5152,7 +5257,7 @@ function openRenderedDiff() {
   openMdDiff(src, () => {
     const now = mdDiffSrc();
     return !!now && now.diff === src.diff;
-  });
+  }, mdNoteHost);
 }
 
 

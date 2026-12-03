@@ -61,7 +61,7 @@ func TestNoteRowsHTMLJS(t *testing.T) {
 	if err != nil {
 		t.Skip("node not installed; the JS guard needs it")
 	}
-	fns := jsFunc(t, "files.js", "noteRowsHTML") + "\n" + jsFunc(t, "files.js", "noteBoxHTML") +
+	fns := jsFunc(t, "files.js", "noteRowsHTML") + "\n" + jsFunc(t, "files.js", "noteBoxHTML") + "\n" + jsFunc(t, "files.js", "noteBoxParts") +
 		"\n" + jsFunc(t, "files.js", "notesArmed") + "\n" + jsFunc(t, "files.js", "globalNoteCtx")
 
 	notes := []map[string]any{
@@ -164,7 +164,7 @@ func TestNotesInertOnAComparisonJS(t *testing.T) {
 		t.Skip("node not installed; the JS guard needs it")
 	}
 	fns := jsFunc(t, "files.js", "notesArmed") + "\n" + jsFunc(t, "files.js", "noteQuery") +
-		"\n" + jsFunc(t, "files.js", "noteRowsHTML") + "\n" + jsFunc(t, "files.js", "noteBoxHTML") +
+		"\n" + jsFunc(t, "files.js", "noteRowsHTML") + "\n" + jsFunc(t, "files.js", "noteBoxHTML") + "\n" + jsFunc(t, "files.js", "noteBoxParts") +
 		"\n" + jsFunc(t, "files.js", "globalNoteCtx")
 
 	script := "const esc = (x) => String(x);\n" +
@@ -445,7 +445,7 @@ func TestForgeNoteBoxesJS(t *testing.T) {
 		t.Skip("node not installed; the JS guard needs it")
 	}
 	fns := jsFunc(t, "files.js", "notesArmed") + "\n" + jsFunc(t, "files.js", "noteQuery") + "\n" +
-		jsFunc(t, "files.js", "noteRowsHTML") + "\n" + jsFunc(t, "files.js", "noteBoxHTML") + "\n" +
+		jsFunc(t, "files.js", "noteRowsHTML") + "\n" + jsFunc(t, "files.js", "noteBoxHTML") + "\n" + jsFunc(t, "files.js", "noteBoxParts") + "\n" +
 		jsFunc(t, "files.js", "fileNoteRowsHTML") + "\n" + jsFunc(t, "files.js", "globalNoteCtx")
 	script := "const esc = (x) => String(x);\n" +
 		"const state = { notesAgentOff: true, noteCollapsed: new Set(['forge:C3']),\n" +
@@ -507,7 +507,7 @@ func TestForgeNoteBoxesRenderMarkdownJS(t *testing.T) {
 	if err != nil {
 		t.Skip("node not installed; the JS guard needs it")
 	}
-	fns := jsFunc(t, "files.js", "notesArmed") + "\n" + jsFunc(t, "files.js", "noteRowsHTML") + "\n" + jsFunc(t, "files.js", "noteBoxHTML") + "\n" + jsFunc(t, "files.js", "globalNoteCtx")
+	fns := jsFunc(t, "files.js", "notesArmed") + "\n" + jsFunc(t, "files.js", "noteRowsHTML") + "\n" + jsFunc(t, "files.js", "noteBoxHTML") + "\n" + jsFunc(t, "files.js", "noteBoxParts") + "\n" + jsFunc(t, "files.js", "globalNoteCtx")
 	script := `const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const list = { blocks: [{ k: "list", items: [{ blocks: [{ k: "p", in: [{ k: "text", t: "shorter" }] }] }] }] };
 const state = { notesAgentOff: false, noteCollapsed: new Set(),

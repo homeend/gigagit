@@ -8329,5 +8329,21 @@ keeps the top row (`topRow` / `restoreTop`) and the current change's bar.
 The source is `files.js` `mdDiffSrc` (the open diff, or the stack's anchor
 slot). A table row is its own fixed-layout table so columns line up across
 rows and sides. Gotchas: the `tk-*` colour rules are selector-scoped
-(`#mdd-body` joined them); the ☰ menu's UI group is alphabetical (a test);
-the view is a snapshot of the diff at open.
+(`#mdd-body` joined them); the ☰ menu's UI group is alphabetical (a test).
+Cursor / go to line / notes (spec 2026-12-03-web-md-rendered-notes): a
+unit's `l` / `e` number the SENT lines, so `mdunits.js` `lineMaps` maps them
+to the diff's file lines and everything else speaks file lines
+(`unitSpan`, `anchorLine`, `placeNotes`, `rowForLine`; `planRows` takes the
+placement and emits `notes` entries and a fold's thread count). The view
+stores no notes: `files.js` hands `openMdDiff` a host (`mdNoteHost`:
+`live()` = the pane's current path / diff / note context, the box builder
+`noteThreadHTML`, `addNoteAt`, edit / reply / fold / agents / menu). The
+pane announces a paint with `gg:diffpaint` (a microtask from `renderDiff`
+and `repaintSlot`); the view then drops the notes if the pane is on another
+file, renders again if the diff object is another, repaints only when the
+notes' signature changed. `fresh()` runs before every write and `:`. An
+error on the covered op line reaches `#mdd-flash` through `gg:operr`.
+`noteLinesStill` (working tree only) re-reads the diff at submit and
+refuses a note whose lines changed — the page never re-reads an open
+working-tree diff on a file event. The fold CSS of a note box is
+`table.diff`-scoped; `.mdd-note` has its own copy.

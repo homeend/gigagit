@@ -740,9 +740,13 @@ A **markdown file's diff** can be read rendered in `gg web` as well: `M` (or
 the **rendered** button, shown for a `.md` file) puts the old and the new
 version side by side as formatted text, the changes marked and
 formatting-only changes gone — `tab` one column, `m` marks, `f` changed rows
-only, `n` / `p` step the changes, `/` searches, `esc` goes back. It is the
-TUI's `M`; the line cursor, go to line and review notes of that view are TUI
-only so far.
+only, `n` / `p` step the changes, `/` searches, `esc` goes back. A line
+cursor (arrows, `j` / `k`, a click; `←` / `→` the old / new column) names
+the source lines of the block it is on, `:` goes to a line, and the diff's
+review notes are drawn under the block that holds their line: `c` writes
+one there, `E` edits, `R` answers, `z` / `Z` fold, `}` / `{` step between
+threads, right-click a thread for resolve, mark and remove. It is the TUI's
+`M`.
 
 `refs/gg/pr/<n>` is local only: never pushed, never shown in the commit graph.
 The fetch goes through whichever of your remotes names the base repository, so

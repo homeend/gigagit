@@ -393,6 +393,7 @@ function sectionElRaw(k) {
 // by the screen, a refresh) keeps the current search hit where it is on
 // screen; a fold or unfold by hand keeps what was clicked instead.
 function repaintSlot(st, k, pinHit = false) {
+  queueMicrotask(() => document.dispatchEvent(new Event("gg:diffpaint"))); // a view above the pane follows (files.js renderDiff)
   const el = sectionElRaw(k);
   if (!el) return;
   const s = st.slots[k];

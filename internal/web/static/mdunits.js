@@ -30,11 +30,16 @@ const unitAt = (units, no) => (Number.isInteger(no) && no >= 1 && no <= units.le
 //   same   one column: {row, u}
 //   del    one column: {row, u}          an old unit of a changed stretch
 //   add    one column: {row, u}
-//   fold   {from, n}                     n unchanged rows hidden (partial)
+//   fold   {from, n, notes}              n unchanged rows hidden (partial);
+//                                        notes = the threads under them
+//   notes  two columns: {row, l, r}      the threads under row's old / new unit
+//          one column: {row, side, list} under the entry before it
+//          {row: -1, file: true, list}   whole-file threads, first
 // `change` on an entry is the 0-based number of the change that STARTS there.
 // One column shows a changed stretch as its old units, then its new ones.
-// open is the set of fold starts the reader opened.
-export function planRows(res, { single = false, partial = false, open = null } = {}) {
+// open is the set of fold starts the reader opened, or true for all of them.
+// place is placeNotes' answer (null: no notes are shown).
+export function planRows(res, { single = false, partial = false, open = null, place = null } = {}) {
   const rows = arr(res && res.rows);
   const oldU = arr(res && res.old);
   const newU = arr(res && res.new);
@@ -53,6 +58,8 @@ export function planRows(res, { single = false, partial = false, open = null } =
   const runStart = keep ? new Array(rows.length) : null;
   if (keep) for (let i = 0; i < rows.length; i++) runStart[i] = !keep[i] && i > 0 && !keep[i - 1] ? runStart[i - 1] : i;
   const out = [];
+  const under = (side, no) => (place && no > 0 && place[side].get(no)) || [];
+  if (place && place.file.length) out.push({ kind: "notes", row: -1, file: true, list: place.file });
   let dels = [];
   let adds = [];
   let change = -1;
@@ -71,11 +78,13 @@ export function planRows(res, { single = false, partial = false, open = null } =
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     if (!r || typeof r !== "object") continue;
-    if (keep && !keep[i] && !(open && open.has(runStart[i]))) {
+    if (keep && !keep[i] && !(open === true || (open && open.has(runStart[i])))) {
       flush();
       let n = 1;
       while (i + n < rows.length && !keep[i + n]) n++;
-      out.push({ kind: "fold", from: i, n });
+      let notes = 0;
+      for (let k = i; k < i + n; k++) if (rows[k] && typeof rows[k] === "object") notes += under("old", rows[k].a).length + under("new", rows[k].b).length;
+      out.push({ kind: "fold", from: i, n, notes });
       i += n - 1;
       continue;
     }
@@ -93,16 +102,114 @@ export function planRows(res, { single = false, partial = false, open = null } =
         pending = false;
       }
       out.push(e);
+      const l = a ? under("old", r.a) : [];
+      const rr = b ? under("new", r.b) : [];
+      if (l.length || rr.length) out.push({ kind: "notes", row: i, l, r: rr });
     } else if (!changed(r)) {
       flush();
-      out.push({ kind: "same", row: i, u: b || a });
+      out.push({ kind: "same", row: i, u: b || a, side: b ? "new" : "old" });
+      // an old-side thread on an unchanged line sits under the unchanged row
+      const list = (a ? under("old", r.a) : []).concat(b ? under("new", r.b) : []);
+      if (list.length) out.push({ kind: "notes", row: i, side: b ? "new" : "old", list });
     } else {
-      if (a) dels.push({ kind: "del", row: i, u: a });
-      if (b) adds.push({ kind: "add", row: i, u: b });
+      if (a) {
+        dels.push({ kind: "del", row: i, u: a });
+        if (under("old", r.a).length) dels.push({ kind: "notes", row: i, side: "old", list: under("old", r.a) });
+      }
+      if (b) {
+        adds.push({ kind: "add", row: i, u: b });
+        if (under("new", r.b).length) adds.push({ kind: "notes", row: i, side: "new", list: under("new", r.b) });
+      }
     }
   }
   flush();
   return out;
+}
+
+// --- source lines ------------------------------------------------------------
+// A unit's l / e number the lines of the text the server was SENT (sideLines),
+// which a diff's own line numbers need not equal. lineMaps is each side's
+// sent line → file line; everything below speaks FILE lines.
+export function lineMaps(rows) {
+  const maps = { old: [], new: [] };
+  for (const r of arr(rows)) {
+    if (!r || typeof r !== "object") continue;
+    if (r.left_no > 0) maps.old.push(r.left_no);
+    if (r.right_no > 0) maps.new.push(r.right_no);
+  }
+  return maps;
+}
+
+// unitSpan is the file lines a unit was written on, {first, last}; null when
+// it has none (an empty list item).
+export function unitSpan(u, map) {
+  if (!u || typeof u !== "object" || !Number.isInteger(u.l) || u.l < 1) return null;
+  const e = Number.isInteger(u.e) && u.e >= u.l ? u.e : u.l;
+  const first = arr(map)[u.l - 1];
+  const last = arr(map)[e - 1];
+  return first > 0 && last >= first ? { first, last } : null;
+}
+
+// anchorLine is the ONE line a note written on a unit hangs off: a code line's
+// or a table row's own, else the last line of its block (a note shows under
+// the block that holds its range's end). 0: the unit has no line.
+export function anchorLine(u, map) {
+  const sp = unitSpan(u, map);
+  return sp ? sp.last : 0;
+}
+
+// placeNotes hangs each thread off a unit of its side: the LAST unit whose
+// lines hold the thread's line; a line that renders nothing (a blank, a
+// fence) uses the nearest unit before it, else the side's first; a whole-file
+// thread, or one whose side renders nothing, leads the view. Every thread is
+// placed exactly once. → {old: Map(unit no → [thread]), new: Map, file: []}
+export function placeNotes(res, maps, notes) {
+  const place = { old: new Map(), new: new Map(), file: [] };
+  const spans = { old: arr(res && res.old).map((u) => unitSpan(u, maps && maps.old)), new: arr(res && res.new).map((u) => unitSpan(u, maps && maps.new)) };
+  for (const n of arr(notes)) {
+    if (!n || typeof n !== "object") continue;
+    const side = n.side === "old" ? "old" : "new";
+    let at = 0;
+    if (n.file_level !== true && n.line > 0) {
+      let before = 0;
+      let first = 0;
+      spans[side].forEach((sp, i) => {
+        if (!sp) return;
+        if (!first) first = i + 1;
+        if (sp.first <= n.line && n.line <= sp.last) at = i + 1;
+        else if (sp.last < n.line) before = i + 1;
+      });
+      at = at || before || first;
+    }
+    if (!at) place.file.push(n);
+    else if (place[side].has(at)) place[side].get(at).push(n);
+    else place[side].set(at, [n]);
+  }
+  return place;
+}
+
+// rowForLine is where `:` lands a file line of one side: the row of the unit
+// that holds it, else of the next unit after it (the line renders nothing);
+// past the last unit, the last one and past = true. null: the side renders
+// nothing. last is the side's last file line.
+export function rowForLine(res, maps, side, line) {
+  const units = arr(res && res[side]);
+  const map = arr(maps && maps[side]);
+  let no = 0;
+  let lastNo = 0;
+  for (let i = 0; i < units.length; i++) {
+    const sp = unitSpan(units[i], map);
+    if (!sp) continue;
+    lastNo = i + 1;
+    if (!no && sp.last >= line) no = i + 1;
+  }
+  const last = map.length ? map[map.length - 1] : 0;
+  const past = line > last;
+  if (past || !no) no = lastNo;
+  if (!no) return null;
+  const key = side === "old" ? "a" : "b";
+  const row = arr(res && res.rows).findIndex((r) => r && r[key] === no);
+  return row < 0 ? null : { row, no, past, last };
 }
 
 // unitHTML paints one unit, inside its containers.
