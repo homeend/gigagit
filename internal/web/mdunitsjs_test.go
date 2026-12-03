@@ -46,7 +46,7 @@ func TestMdUnitsJS(t *testing.T) {
 	}
 	const runner = `
 import { readFileSync } from "node:fs";
-import { planRows, unitHTML, isMarkdownPath, sideLines } from "./mdunits.js";
+import { planRows, unitHTML, isMarkdownPath, sideLines, diffPathOf } from "./mdunits.js";
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const res = JSON.parse(readFileSync(new URL("./res.json", import.meta.url)));
 const shape = (plan) => plan.map((e) => e.kind === "fold" ? "F" + e.n : e.kind[0] + (e.change !== undefined ? e.change : "")).join(" ");
@@ -62,6 +62,7 @@ const out = {
   evil: unitHTML(evil, esc),
   junk: [unitHTML(null, esc), unitHTML({ k: "code", line: 7, marks: [{ s: -4, e: 99 }] }, esc), unitHTML({ k: "row", cells: "x" }, esc), shape(planRows(null)), shape(planRows({ rows: [{ k: "change", a: 9, b: -1 }, 3] }))],
   md: [isMarkdownPath("a/README.MD"), isMarkdownPath("x.markdown"), isMarkdownPath("x.mdown"), isMarkdownPath("x.mdx"), isMarkdownPath(null)],
+  paths: [diffPathOf({ url: "/api/diff?sha=abc&path=docs%2Fa%20b.md&status=M" }), diffPathOf({ url: "/api/entry-diff?left=x&right=y&path=n.md" }), diffPathOf({ url: "/api/diff" }), diffPathOf({}), diffPathOf(null)],
   lines: [sideLines([{ left: "a", left_no: 1, right: "a", right_no: 1 }, { left: "b", left_no: 2 }, { right: "c", right_no: 2 }], "old"), sideLines([{ left: "a", left_no: 1, right: "a", right_no: 1 }, { right: "c", right_no: 2 }], "new")],
 };
 console.log(JSON.stringify(out));
@@ -81,6 +82,7 @@ console.log(JSON.stringify(out));
 		Junk                                     []string
 		Md                                       []bool
 		Lines                                    [][]string
+		Paths                                    []string
 	}
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatalf("%v\n%s", err, raw)
@@ -129,6 +131,9 @@ console.log(JSON.stringify(out));
 	if len(got.Md) != 5 || !got.Md[0] || !got.Md[1] || !got.Md[2] || got.Md[3] || got.Md[4] {
 		t.Errorf("markdown paths = %v", got.Md)
 	}
+	if strings.Join(got.Paths, "|") != "docs/a b.md|n.md|||" {
+		t.Errorf("diff paths = %q", got.Paths)
+	}
 	if len(got.Lines) != 2 || strings.Join(got.Lines[0], ",") != "a,b" || strings.Join(got.Lines[1], ",") != "a,c" {
 		t.Errorf("side lines = %v", got.Lines)
 	}
@@ -164,7 +169,11 @@ func TestMdDiffIsWiredEverywhere(t *testing.T) {
 		{"mddiff.js", `pushLayer("mdd", $("mdd"), { onKey,`, "a layer: it owns the keys while open"},
 		{"mddiff.js", `if (e.key === "Escape") return false;`, "esc is left to the stack, which closes the view"},
 		{"mddiff.js", `doc.render(); // a kept query follows the repaint`, "a repaint re-finds a kept search"},
-		{"mddiff.js", `if (mine !== gen) return; // another open, or the reader moved on`, "a late answer never opens over a newer view"},
+		{"mddiff.js", `if (mine !== gen || !still()) return; // another open, or the reader moved on`, "a late answer never opens over a newer view or another diff"},
+		{"files.js", `return !!now && now.diff === src.diff;`, "still(): the diff on screen is the one that was sent"},
+		{"files.js", `const path = diffPathOf(d);`, "the path is the diff's own, never a list cursor's"},
+		{"files.js", `if (shown.startsWith("loading")) return ctxPath ? { path: ctxPath, diff: null } : null;`, "a file still loading is refused, not shown as the previous file"},
+		{"style.css", `#mdd-box.sel-l:not(.single) #mdd-body .mdd-cell.r, #mdd-box.sel-r:not(.single) #mdd-body .mdd-cell.l { user-select: none; }`, "two columns select one column; one column selects across a change"},
 		{"index.html", `id="mdd-close"`, "a pointer-only reader can leave"},
 		{"index.html", `id="mdd-layout"`, "tab has a button"},
 		{"index.html", `id="mdd-marks"`, "m has a button"},
@@ -173,7 +182,6 @@ func TestMdDiffIsWiredEverywhere(t *testing.T) {
 		{"uistate.js", "    md_single: false,\n    md_marks: false,\n    md_partial: false,\n", "the PUT replaces the record: every field is in saveUI's base"},
 		{"style.css", `#md-btn.hidden, #mdd.hidden, #mdd-search.hidden, #mdd-truncated.hidden { display: none; }`, "there is no global .hidden rule"},
 		{"style.css", `#prdetails .tk-kw, #mdd-body .tk-kw`, "token colours are selector-scoped: the view joins the list"},
-		{"style.css", `#mdd-box.sel-l #mdd-body .mdd-cell.r, #mdd-box.sel-r #mdd-body .mdd-cell.l { user-select: none; }`, "a drag selects one column only"},
 		{"style.css", `#mdd-body table.mdd-trow { width: 100%; table-layout: fixed; }`, "separately painted table rows line up"},
 		{"markdown.js", `case "mark": out += ` + "`<mark class=\"md-mark\">${kids()}</mark>`", "the changed text's node"},
 	}

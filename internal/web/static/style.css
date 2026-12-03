@@ -2307,6 +2307,10 @@ body.lm-scroll .vline.vcur .vno { background: var(--sel); }
 #mdd-body .mdd-row:has(pre.mdd-mid, pre.mdd-last) > .mdd-cell { padding-top: 0; }
 #mdd-body .mdd-row:has(pre.mdd-mid, pre.mdd-first) > .mdd-cell { padding-bottom: 0; }
 #mdd-body table.mdd-trow { width: 100%; table-layout: fixed; }
+/* a unit never scrolls on its own: a long code line or cell wraps, so a
+   block's lines stay one box (no per-line scrollbar) */
+#mdd-body pre.mdd-code { white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: visible; }
+#mdd-body table.mdd-trow th, #mdd-body table.mdd-trow td { overflow-wrap: anywhere; }
 #mdd-body .mdd-row:has(table.mdd-mid, table.mdd-last) > .mdd-cell { padding-top: 0; }
 #mdd-body .mdd-row:has(table.mdd-mid, table.mdd-first) > .mdd-cell { padding-bottom: 0; }
 #mdd-body table.mdd-mid td, #mdd-body table.mdd-last td { border-top: 0; }
@@ -2320,7 +2324,7 @@ body.lm-scroll .vline.vcur .vno { background: var(--sel); }
 #mdd-body .mdd-fold { color: var(--dim); font-size: 11px; text-align: center; padding: 4px 0; margin: 4px 0; border-top: 1px dashed var(--border); border-bottom: 1px dashed var(--border); cursor: pointer; user-select: none; }
 #mdd-body .mdd-fold:hover { color: var(--fg); }
 #mdd-body .mdd-empty { color: var(--dim); padding: 20px; text-align: center; }
-#mdd-box.sel-l #mdd-body .mdd-cell.r, #mdd-box.sel-r #mdd-body .mdd-cell.l { user-select: none; }
+#mdd-box.sel-l:not(.single) #mdd-body .mdd-cell.r, #mdd-box.sel-r:not(.single) #mdd-body .mdd-cell.l { user-select: none; }
 #mdd-body .hit { background: var(--hit-bg); color: inherit; }
 #mdd-body .hit.cur { background: var(--hit-cur-bg); outline: 1px solid var(--accent); outline-offset: -1px; }
 #mdd-nav button { background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 0 8px; font: inherit; font-size: 11px; cursor: pointer; line-height: 20px; }

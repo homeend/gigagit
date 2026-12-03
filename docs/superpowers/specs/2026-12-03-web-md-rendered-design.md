@@ -96,6 +96,9 @@ parser's 256 KB bound is refused (413), never drawn degraded.
   "row" here is a paragraph, and `f` keeps three PARAGRAPHS around a change.
 - Pairing ignores how text is drawn (the TUI's row aligner does not): a
   restyled paragraph beside a newly added one pairs with itself.
+- Pairing also ignores WHICH marker an item has: an item renumbered by one
+  inserted above it, or a task ticked off, pairs with itself and shows as a
+  changed row (review, 2026-12-03).
 - Changing a link's target only is no change (the text is the same) — as in
   the TUI.
 - The page posts the lines instead of the server re-reading the diff: one
@@ -110,6 +113,10 @@ parser's 256 KB bound is refused (413), never drawn degraded.
   open.
 
 ## Left for later
+- Review minors not taken: none — the eight findings of the 2026-12-03
+  review were fixed (the diff's own path and a "still on screen" check for
+  the source; renumbered items; one-column selection; fold starts in one
+  pass; code lines and cells wrap instead of scrolling; refusal wording).
 - Cursor, `:` and notes (above).
 - The view is a snapshot: a refresh of the diff under it does not repaint it
   (the TUI re-reads); close and reopen.

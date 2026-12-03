@@ -130,9 +130,10 @@ func Texts(rows []textdiff.Row) (old, new string) {
 // own \r goes, and a bare \r or \n inside a line becomes a space — the parser
 // would read it as a line end and shift every later line number.
 func Join(lines []string) string {
+	inner := strings.NewReplacer("\r", " ", "\n", " ")
 	clean := make([]string, len(lines))
 	for i, l := range lines {
-		clean[i] = strings.NewReplacer("\r", " ", "\n", " ").Replace(strings.TrimSuffix(l, "\r"))
+		clean[i] = inner.Replace(strings.TrimSuffix(l, "\r"))
 	}
 	return strings.Join(clean, "\n")
 }
@@ -171,7 +172,7 @@ func Compare(old, new string) Result {
 			row.Kind = RowAdd
 		case rt == 0:
 			row.Kind = RowDel
-		case r.Kind == textdiff.Same && string(sa[l-1].sty) == string(sb[rt-1].sty):
+		case r.Kind == textdiff.Same && drawnSame(a[l-1], b[rt-1], sa[l-1], sb[rt-1]):
 			row.Kind = RowSame
 		default:
 			row.Kind = RowChange

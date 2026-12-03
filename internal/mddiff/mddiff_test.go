@@ -65,6 +65,25 @@ func shownText(u Unit, brackets bool) string {
 	return b.String()
 }
 
+// hasMarks reports whether any of the unit's text is marked as changed.
+func hasMarks(u Unit) bool {
+	var in func([]markdown.Inline) bool
+	in = func(ns []markdown.Inline) bool {
+		for _, n := range ns {
+			if n.Kind == InMark || in(n.In) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, c := range u.Cells {
+		if in(c) {
+			return true
+		}
+	}
+	return len(u.Marks) > 0 || in(u.Inline)
+}
+
 func leads(u Unit) string {
 	var b strings.Builder
 	for _, l := range u.Lead {
@@ -300,6 +319,9 @@ func check(t *testing.T, old, new string) {
 				t.Fatalf("row %d: new unit %d, want %d", i, row.B, b)
 			}
 		}
+		if row.Kind == RowSame && (hasMarks(r.Old[row.A-1]) || hasMarks(r.New[row.B-1])) {
+			t.Fatalf("row %d is unchanged and carries marks", i)
+		}
 		ok := map[string]bool{RowSame: row.A > 0 && row.B > 0, RowChange: row.A > 0 && row.B > 0, RowDel: row.A > 0 && row.B == 0, RowAdd: row.A == 0 && row.B > 0}[row.Kind]
 		if !ok {
 			t.Fatalf("row %d = %+v", i, row)
@@ -383,5 +405,34 @@ func TestRestyledUnitPairsWithItself(t *testing.T) {
 	}
 	if a, b, c := text(r.Old[1]), text(r.New[2]), text(r.New[1]); a != "third with [bold] text" || b != "third with [bold] text" || c != "a new item" {
 		t.Fatalf("marks = %q / %q / %q", a, b, c)
+	}
+}
+
+// Inserting an item renumbers every later one: each still pairs with ITSELF
+// (its number changed — a change, with nothing to mark in its text).
+func TestRenumberedItemsStayPaired(t *testing.T) {
+	t.Parallel()
+	r := Compare("1. a\n2. b\n3. c", "1. N\n2. a\n3. b\n4. c")
+	if kinds(r.Rows) != "accc" {
+		t.Fatalf("rows = %q", kinds(r.Rows))
+	}
+	for i, want := range [][2]int{{0, 1}, {1, 2}, {2, 3}, {3, 4}} {
+		if r.Rows[i].A != want[0] || r.Rows[i].B != want[1] {
+			t.Fatalf("row %d = %+v, want %v", i, r.Rows[i], want)
+		}
+	}
+	for _, u := range append(append([]Unit{}, r.Old...), r.New...) {
+		if strings.Contains(text(u), "[") {
+			t.Fatalf("a renumbered item's text was marked: %q", text(u))
+		}
+	}
+}
+
+// A ticked task is still its item: one changed row, not a removal and an addition.
+func TestTickedTaskStaysPaired(t *testing.T) {
+	t.Parallel()
+	r := Compare("- [ ] a\n- [ ] b", "- [ ] a\n- [x] b")
+	if kinds(r.Rows) != "sc" || r.New[1].Lead[0].Mark != "☑" {
+		t.Fatalf("rows = %q, new = %+v", kinds(r.Rows), r.New)
 	}
 }

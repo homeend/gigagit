@@ -48,6 +48,10 @@ export function planRows(res, { single = false, partial = false, open = null } =
       for (let k = Math.max(0, i - CONTEXT); k <= Math.min(rows.length - 1, i + CONTEXT); k++) keep[k] = true;
     });
   }
+  // runStart[i]: the first row of the hidden run that holds row i (one pass:
+  // asking per row would walk a long opened run once for each of its rows).
+  const runStart = keep ? new Array(rows.length) : null;
+  if (keep) for (let i = 0; i < rows.length; i++) runStart[i] = !keep[i] && i > 0 && !keep[i - 1] ? runStart[i - 1] : i;
   const out = [];
   let dels = [];
   let adds = [];
@@ -67,7 +71,7 @@ export function planRows(res, { single = false, partial = false, open = null } =
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     if (!r || typeof r !== "object") continue;
-    if (keep && !keep[i] && !(open && open.has(foldStart(keep, i)))) {
+    if (keep && !keep[i] && !(open && open.has(runStart[i]))) {
       flush();
       let n = 1;
       while (i + n < rows.length && !keep[i + n]) n++;
@@ -99,12 +103,6 @@ export function planRows(res, { single = false, partial = false, open = null } =
   }
   flush();
   return out;
-}
-
-// foldStart is the first row of the hidden run that holds row i.
-function foldStart(keep, i) {
-  while (i > 0 && !keep[i - 1]) i--;
-  return i;
 }
 
 // unitHTML paints one unit, inside its containers.
@@ -191,4 +189,18 @@ export function sideLines(rows, side) {
   const out = [];
   for (const r of arr(rows)) if (r && r[no] > 0) out.push(str(r[text]));
   return out;
+}
+
+// diffPathOf is the path of the file a diff answer is OF, read from the URL
+// it was fetched from (getDiff stamps d.url) — never from a list beside it,
+// which may already be on another file. "" when it names none.
+export function diffPathOf(d) {
+  const url = d && typeof d === "object" ? str(d.url) : "";
+  const q = url.indexOf("?");
+  if (q < 0) return "";
+  try {
+    return new URLSearchParams(url.slice(q + 1)).get("path") || "";
+  } catch {
+    return "";
+  }
 }

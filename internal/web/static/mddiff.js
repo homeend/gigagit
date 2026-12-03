@@ -38,10 +38,12 @@ const prefs = () => {
 };
 
 // mdDiffRefusal is why src cannot be shown rendered ("" when it can): never a
-// silently degraded render. src is {path, diff} — diff an /api/diff answer,
-// null while it is still loading.
+// silently degraded render. src is {path, diff, why} — diff an /api/diff
+// answer, null while it is still loading; why a reason the caller already has.
 function mdDiffRefusal(src) {
-  if (!src || !isMarkdownPath(src.path)) return "rendered view: markdown files only";
+  if (!src) return "rendered view: not available for this diff";
+  if (!isMarkdownPath(src.path)) return "rendered view: markdown files only";
+  if (src.why) return src.why;
   const d = src.diff;
   if (!d) return "rendered view: the diff is still loading";
   if (d.binary || d.images) return "rendered view: not a text file";
@@ -50,8 +52,10 @@ function mdDiffRefusal(src) {
   return "";
 }
 
-// openMdDiff shows src rendered, or says why it cannot (the op line).
-async function openMdDiff(src) {
+// openMdDiff shows src rendered, or says why it cannot (the op line). still()
+// is asked when the answer lands: false = the reader left that diff meanwhile
+// (another file, esc), and the view must not open over what they see now.
+async function openMdDiff(src, still = () => true) {
   const why = mdDiffRefusal(src);
   if (why) return opLine(why, true);
   const mine = ++gen;
@@ -59,15 +63,16 @@ async function openMdDiff(src) {
   try {
     res = await postJSON("/api/mddiff", { old: sideLines(src.diff.rows, "old"), new: sideLines(src.diff.rows, "new") });
   } catch (err) {
-    if (mine !== gen) return;
+    if (mine !== gen || !still()) return;
     return opLine(/too large/i.test(err.message) ? "rendered view: the file is too large" : "rendered view: " + err.message, true);
   }
-  if (mine !== gen) return; // another open, or the reader moved on
+  if (mine !== gen || !still()) return; // another open, or the reader moved on
   view = { res, title: src.title || src.path, open: new Set(), cur: -1 };
   search.clear();
   bar.reset();
   $("mdd-title").textContent = "rendered: " + view.title;
   pushLayer("mdd", $("mdd"), { onKey, onClose: () => { view = null; gen++; } });
+  $("mdd-box").classList.remove("sel-l", "sel-r");
   paint(true);
   bodyEl().scrollTop = 0;
   bodyEl().focus({ preventScroll: true });

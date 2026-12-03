@@ -133,8 +133,12 @@ func keys(units []Unit, views []view) []byte {
 			b.WriteString("," + a)
 		}
 		b.WriteString(keySep)
-		for _, l := range u.Lead {
-			b.WriteString(l.Kind + ":" + l.Mark + ";")
+		for _, l := range u.Lead { // WHICH marker is left out: an inserted item renumbers the rest, a ticked box is still its item
+			m := l.Mark
+			if m != "" {
+				m = "*"
+			}
+			b.WriteString(l.Kind + ":" + m + ";")
 		}
 		b.WriteString(keySep)
 		for _, r := range views[i].text {
@@ -333,4 +337,18 @@ func markInline(in []markdown.Inline, pos *int, on []bool, depth int) []markdown
 		}
 	}
 	return out
+}
+
+// drawnSame reports whether a paired old and new unit look the same: the
+// same containers with the same markers, every rune drawn the same way.
+func drawnSame(a, b Unit, va, vb view) bool {
+	if len(a.Lead) != len(b.Lead) || string(va.sty) != string(vb.sty) {
+		return false
+	}
+	for i := range a.Lead {
+		if a.Lead[i] != b.Lead[i] {
+			return false
+		}
+	}
+	return true
 }

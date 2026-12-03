@@ -69,8 +69,9 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   The browser wraps the text itself, so the page compares whole rendered
   UNITS (a paragraph, a heading, a code line, a table row) instead of the
   TUI's wrapped rows: the changes are the same, a "row" is a paragraph. A
-  paragraph that only changed its look (bold → plain) still pairs with
-  itself. New pure package `internal/mddiff` (units, alignment, word marks)
+  paragraph that only changed its look (bold → plain), a list item
+  renumbered by one inserted above it and a task ticked off still pair with
+  themselves. New pure package `internal/mddiff` (units, alignment, word marks)
   and `POST /api/mddiff`, which renders the lines the page already shows.
 
 Not in this step: the line cursor, go to line and review notes in gg web's
