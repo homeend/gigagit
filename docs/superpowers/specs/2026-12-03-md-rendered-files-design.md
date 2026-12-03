@@ -139,3 +139,40 @@ The key line of each view shows `[M] rendered` (TUI) / an `M rendered` chip
   the diff-only buttons are hidden; a Go file is refused; the setting on:
   a click and `enter` open rendered, walking the list with the arrows does
   not.
+
+## Review (read-only, 2026-12-03)
+
+No crash and no path where the one-file view reads a diff below. Fixed:
+
+- **The setting only acts on a diff opened fresh** (TUI). A view reused for
+  another file — a file step, a navigate, leaving a stack — is a reader
+  walking the source diff: the view took the next step key and its esc
+  closed the diff. Such a view is marked (`mdAutoReused`) and left alone;
+  this also keeps the source the reader chose with `M` when an agent
+  navigates to the same file.
+- **The setting yields to what is on screen** (TUI): a search or selection
+  on the loading diff, the `.` menu, and any modal — an operation's question
+  was replaced by the diagram question and never answered.
+- **A drawing pass keeps the cursor on its source line** (TUI): the rows
+  under a drawn diagram shift, and the view had only just landed on the
+  reader's line.
+- **gg web's layer goes back to its place on close**, and moves last only
+  for a one-file view: left at the end it painted over a viewer opened
+  later, which had the keys.
+- gg web: the open by hand is tied to its row (a conflict resolved or a
+  hunk staged no longer opens the next file rendered); blame's late answer
+  no longer opens over a closed blame; the `M rendered` chip shows only
+  when `M` would work.
+- TUI: a narrow resize no longer removes a one-file view with a diff that
+  is not its own; the landing line is the cursor only while it is on
+  screen, else the top line; blame's `[M]` sits after the way back.
+
+Left as is:
+
+- `[ui] rendered_diff = true` in a REPOSITORY's config cannot be switched
+  off from Settings (the toggle writes the global file; the bool overlay
+  only turns on) — the project's rule for default-off bools.
+- gg web lands on the cursor's line, not on the scrolled-to line; blame
+  (no cursor there) opens at the top.
+- gg web's tests for this step pin the wiring; the behaviour was checked in
+  Chromium and Firefox by hand-driven probes.

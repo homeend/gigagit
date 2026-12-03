@@ -19,6 +19,13 @@ import (
 // plus the load's messages (to replay a reload).
 func autoDiff(t *testing.T, committed, working string, on bool) (Model, []tea.Msg) {
 	t.Helper()
+	return autoDiffWith(t, committed, working, on, nil)
+}
+
+// autoDiffWith is autoDiff; loading runs on the model while the diff is
+// still loading (what the reader, or an operation, did meanwhile).
+func autoDiffWith(t *testing.T, committed, working string, on bool, loading func(Model) Model) (Model, []tea.Msg) {
+	t.Helper()
 	dir := gittest.BasicRepo(t, "hi\n")
 	write := func(s string) {
 		if err := os.WriteFile(filepath.Join(dir, "doc.md"), []byte(s), 0o644); err != nil {
@@ -26,9 +33,15 @@ func autoDiff(t *testing.T, committed, working string, on bool) (Model, []tea.Ms
 		}
 	}
 	write(committed)
-	gitRun(t, dir, "add", "doc.md")
+	if err := os.WriteFile(filepath.Join(dir, "more.md"), []byte("# More\n\none\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, dir, "add", "doc.md", "more.md")
 	gitRun(t, dir, "commit", "-m", "doc")
 	write(working)
+	if err := os.WriteFile(filepath.Join(dir, "more.md"), []byte("# More\n\ntwo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	m := New(domain.Open(dir))
 	m.cfg = config.Defaults()
 	m.cfg.UI.RenderedDiff = on
@@ -52,6 +65,9 @@ func autoDiff(t *testing.T, committed, working string, on bool) (Model, []tea.Ms
 	tm, cmd := m.openStatusDiff(f, false)
 	msgs := flattenCmd(t, cmd)
 	m = tm.(Model)
+	if loading != nil {
+		m = loading(m)
+	}
 	for _, msg := range msgs {
 		tm, next := m.Update(msg)
 		m = pumpAll(t, tm.(Model), next)
@@ -119,5 +135,52 @@ func TestRenderedDiffSettingOffAndFormattingOnly(t *testing.T) {
 	}
 	if m.diffNotice == "" {
 		t.Error("no notice says why the source diff is shown")
+	}
+}
+
+// A view reused for another file is a reader walking the source diff: the
+// setting leaves it alone (the view would take the next step key, and its
+// esc would close the diff under them).
+func TestRenderedDiffSettingSkipsAFileStep(t *testing.T) {
+	t.Parallel()
+	m, _ := autoDiff(t, "# Doc\n\nold words\n", "# Doc\n\nnew words\n", true)
+	l, ok := m.topLayer().(*mdDiffLayer)
+	if !ok {
+		t.Fatalf("%T on top", m.topLayer())
+	}
+	m, _ = l.update(m, keyMsg("M")) // the reader chose the source
+	var next model.FileStatus
+	for _, s := range m.status.Files {
+		if s.Path == "more.md" {
+			next = s
+		}
+	}
+	tm, cmd := m.openStatusDiff(next, false)
+	m = pumpAll(t, tm.(Model), cmd)
+	dv, ok := m.topLayer().(*diffView)
+	if !ok || dv.title != "more.md" {
+		t.Fatalf("after the step: %T", m.topLayer())
+	}
+}
+
+// What the reader does on the loading diff is theirs, and a question on
+// screen is never replaced by the view's own.
+func TestRenderedDiffSettingYieldsToWhatIsOnScreen(t *testing.T) {
+	t.Parallel()
+	withDiagram := "# Doc\n\nnew words\n\n```mermaid\ngraph LR\n  A --> B\n```\n"
+	asked := &decisionState{}
+	m, _ := autoDiffWith(t, "# Doc\n\nold words\n", withDiagram, true, func(m Model) Model {
+		m.modal = asked
+		return m
+	})
+	if _, ok := m.topLayer().(*mdDiffLayer); ok || m.modal != asked {
+		t.Fatalf("a modal was up: top %T, modal kept %v", m.topLayer(), m.modal == asked)
+	}
+	m, _ = autoDiffWith(t, "# Doc\n\nold words\n", "# Doc\n\nnew words\n", true, func(m Model) Model {
+		m.diffLayer().search.typing = true
+		return m
+	})
+	if _, ok := m.topLayer().(*mdDiffLayer); ok {
+		t.Fatal("the view opened under a search being typed")
 	}
 }

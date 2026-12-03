@@ -52,6 +52,8 @@ const prefs = () => {
   if (view && view.file) return { single: true, marks: false, partial: false, diagrams };
   return { single: !!ui.md_single, marks: !!ui.md_marks, partial: !!ui.md_partial, diagrams };
 };
+const mddHome = document.createComment("mdd"); // the layer's own place in the page
+$("mdd").before(mddHome);
 const DIFF_HINT = "tab columns · f changes only · g diagrams · n / p change · / find · : line · c note · E edit · R reply · z fold · } { notes · esc back";
 const FILE_HINT = "g diagrams · / find · : line · ↑ ↓ cursor · esc back";
 
@@ -105,10 +107,12 @@ async function openMdDiff(src, still = () => true, host = null) {
   search.clear();
   bar.reset();
   $("mdd-title").textContent = "rendered: " + view.title;
-  // Last in the body: the file viewer shares its z-index and is mounted
-  // later, so M from the viewer would otherwise open the view UNDER it.
-  if ($("mdd").nextElementSibling) document.body.append($("mdd"));
-  pushLayer("mdd", $("mdd"), { onKey, onClose: () => { view = null; gen++; } });
+  // One file's view goes last in the body while it is open: the file viewer
+  // shares its z-index and is mounted later, so M from the viewer would
+  // otherwise open the view UNDER it. It goes back on close — a viewer
+  // opened later over a diff's view must paint over it, as it takes the keys.
+  if (view.file) document.body.append($("mdd"));
+  pushLayer("mdd", $("mdd"), { onKey, onClose: () => { view = null; gen++; mddHome.after($("mdd")); } });
   $("mdd-box").classList.remove("sel-l", "sel-r");
   paint(true);
   edgeCursor(false);

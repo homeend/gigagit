@@ -83,6 +83,15 @@ func renderedLead(path, hint string) string {
 	return i18n.T("[M] rendered") + "  " + hint
 }
 
+// renderedTail is renderedLead with [M] last: for a key line whose way back
+// must stay on screen when it is cut.
+func renderedTail(path, hint string) string {
+	if !renderedPath(path) {
+		return hint
+	}
+	return hint + "  " + i18n.T("[M] rendered")
+}
+
 // previewRenderedLead is renderedLead for the focused preview's footer.
 func (m Model) previewRenderedLead(hint string) string {
 	if !renderable(m.filesPreview) {
@@ -146,7 +155,13 @@ func (m Model) previewRenderedKey(msg tea.KeyMsg) (Model, tea.Cmd, bool) {
 		}
 		return m, nil, true
 	}
-	line := max(d.p.cur, d.p.sel) + 1 // where the reader is: the line cursor, else the top line
+	// Where the reader is: the line cursor while it is on screen, else the
+	// top line (the pager keys scroll without moving the cursor).
+	_, rows, _, _ := m.activePreview()
+	line := d.p.sel + 1
+	if d.p.cur >= d.p.sel && d.p.cur < d.p.sel+max(rows, 1) {
+		line = d.p.cur + 1
+	}
 	if line == 1 {
 		line = 0
 	}
@@ -213,12 +228,20 @@ func (l *mdDiffLayer) updateFile(m Model, msg tea.KeyMsg, body int) (Model, tea.
 // reload of the same diff must not bring back a view the reader left), one
 // file's diff only, and never over a landing something parked for the diff
 // (a navigate, a note step). A diff that cannot be rendered stays as it is.
+//
+// Only a diff opened FRESH: a view reused for another file (a file step, a
+// navigate, leaving a stack — mdAutoReused) is a reader already in the
+// source diff, walking it; the view would take their next key, and its esc
+// would throw them out of the walk. And never under something the reader is
+// doing on the loading diff (a search, a selection, the . menu) or over a
+// modal — an operation's question must not be replaced by the diagram one.
 func (m Model) autoRenderedDiff(dv *diffView, tag string, parked bool) Model {
-	if !m.cfg.UI.RenderedDiff || dv.mdAutoTag == tag {
+	if !m.cfg.UI.RenderedDiff || dv.mdAutoTag != "" {
 		return m
 	}
 	dv.mdAutoTag = tag
-	if parked || dv.stk != nil || dv.compare || m.topLayer() != layer(dv) || !renderedPath(dv.title) {
+	busy := dv.search.active() || dv.search.typing || dv.cs.on || dv.lsel.on || m.actionMenu != nil || m.modal != nil
+	if parked || busy || dv.stk != nil || dv.compare || m.topLayer() != layer(dv) || !renderedPath(dv.title) {
 		return m
 	}
 	nm, why := m.openMdDiffAs(true)
@@ -227,6 +250,10 @@ func (m Model) autoRenderedDiff(dv *diffView, tag string, parked bool) Model {
 	}
 	return nm
 }
+
+// mdAutoReused marks a diff view reused for another file: [ui] rendered_diff
+// leaves it alone (autoRenderedDiff).
+const mdAutoReused = "-"
 
 // leave closes the view. A view the setting opened by itself ([ui]
 // rendered_diff) stands for its diff: esc leaves both, M shows the source.

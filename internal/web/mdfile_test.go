@@ -34,7 +34,7 @@ func TestRenderedFileIsWiredEverywhere(t *testing.T) {
 		{"filehist.js", `if (e.key === "M") {`, "M in blame"},
 		{"index.html", `M rendered (markdown, HTML)`, "blame's hint names it"},
 		{"style.css", `#mdd-box.file #mdd-count, #mdd-box.file #mdd-prev, #mdd-box.file #mdd-next, #mdd-box.file #mdd-layout, #mdd-box.file #mdd-marks, #mdd-box.file #mdd-fold { display: none; }`, "the diff-only buttons are hidden for one text"},
-		{"files.js", `autoRendered = byHand && !!(state.health && state.health.rendered_diff);`, "the setting acts on a file the reader opened, never on one the list's cursor passed"},
+		{"files.js", `autoRendered = byHand && !!(state.health && state.health.rendered_diff) ? { i } : null;`, "the setting acts on a file the reader opened, never on one the list's cursor passed"},
 		{"files.js", `if (!src || state.stack || !renderedKind(src.path) || mdDiffRefusal(src)) return; // stays the source diff`, "a stack and a diff that cannot be rendered stay as they are"},
 		{"keys.js", `openFileByHand(state.fileCursor);`, "enter on a file is an open by hand"},
 		{"mddiff.js", `if (src.auto && !(res.changes || []).length && !res.truncated) return opLine(`, "a change the rendered text does not show stays the source diff"},

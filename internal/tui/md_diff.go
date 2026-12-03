@@ -107,6 +107,7 @@ type mdDiffLayer struct {
 	// geometry part of key, the text generation).
 	geo      string
 	builtGen int
+	builtDg  int // the drawing pass (dgGen) the rows were laid out with
 	// Diagrams (md_diff_diagrams.go): dgOn shows them drawn; dgGen counts
 	// the background passes that landed, dgSig names what the last one was
 	// started for and dgEpoch forces a new one; dgWaiting / dgNotes / dgCut
@@ -391,7 +392,7 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 	if first {
 		l.row = l.snap(0, 1)
 	} else { // the cursor stays on its row, and where it was on screen
-		if (colW != wasW || l.gen != l.builtGen) && cline > 0 { // the rows were laid out anew: only the source line still names the place
+		if (colW != wasW || l.gen != l.builtGen || l.dgGen != l.builtDg) && cline > 0 { // the rows were laid out anew: only the source line still names the place
 			ca, cb = 0, 0
 			if no := mdRowAt(l.rows[cside], cline); cside == 0 {
 				ca = no
@@ -407,7 +408,7 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 		l.clamp(body)
 		l.follow()
 	}
-	l.builtGen = l.gen
+	l.builtGen, l.builtDg = l.gen, l.dgGen
 	// The rows moved: a selection over them is gone, a kept query is found
 	// again from the top row.
 	l.cs.leave()

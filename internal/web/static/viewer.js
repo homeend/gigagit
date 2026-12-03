@@ -3086,7 +3086,7 @@ function viewerFoot() {
 }
 
 // renderedChip is M in the footer, for a file that can be read rendered.
-const renderedChip = () => (!view.ov && renderedKind(view.path) ? `<button data-vact="rendered" title="this file rendered: its text, not its markup">M rendered</button>` : "");
+const renderedChip = () => (canRenderViewer() ? `<button data-vact="rendered" title="this file rendered: its text, not its markup">M rendered</button>` : "");
 
 function swapFoot(on) {
   if (on) pushFoot("viewer", viewerFoot());

@@ -1539,16 +1539,20 @@ function fileDiffURL(f) {
 // A diff that only follows the list's cursor never does: the view is a layer
 // and would take the keys the list is being walked with.
 let byHand = false;
-let autoRendered = false;
+let autoRendered = null; // {i}: the row opened by hand
 function openFileByHand(i) {
   byHand = true;
   return openFile(i);
 }
 document.addEventListener("gg:diffpaint", () => {
   if (!autoRendered) return;
+  const want = autoRendered;
+  // another file is on screen now (a conflict resolved, a hunk staged, a
+  // step): the open by hand was not of this one
+  if (want.i !== state.fileCursor || conflictPick) return void (autoRendered = null);
   const src = mdDiffSrc();
   if (src && !src.diff && !src.why) return; // still loading: its own paint follows
-  autoRendered = false;
+  autoRendered = null;
   if (!src || state.stack || !renderedKind(src.path) || mdDiffRefusal(src)) return; // stays the source diff
   openMdDiff({ ...src, auto: true }, () => {
     const now = mdDiffSrc();
@@ -1557,7 +1561,7 @@ document.addEventListener("gg:diffpaint", () => {
 });
 
 async function openFile(i) {
-  autoRendered = byHand && !!(state.health && state.health.rendered_diff);
+  autoRendered = byHand && !!(state.health && state.health.rendered_diff) ? { i } : null;
   byHand = false;
   leaveSoloDiff(); // a row of the list is on screen again, with its list
   clearDiffHunks();

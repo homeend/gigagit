@@ -819,6 +819,7 @@ func (m Model) openStatusDiff(f model.FileStatus, staged bool) (tea.Model, tea.C
 	if dv := m.diffLayer(); dv != nil {
 		dv.cancelTok() // the file left behind needs its colours no more
 		*dv = *v       // stepping: reuse the entry already on the stack
+		dv.mdAutoTag = mdAutoReused
 	} else {
 		m = m.pushLayer(v)
 	}

@@ -785,7 +785,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if dv := m.diffLayer(); dv != nil && msg.Width > 0 {
 			if msg.Width < 60 {
-				if ml := layerOf[*mdDiffLayer](m); ml != nil { // the rendered view goes with its diff
+				if ml := layerOf[*mdDiffLayer](m); ml != nil && !ml.file { // the rendered view goes with its diff
 					m = m.removeLayer(ml)
 				}
 				m = m.removeLayer(dv)
