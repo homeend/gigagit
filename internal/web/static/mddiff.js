@@ -198,15 +198,18 @@ function setTitle() {
   $("mdd-title").textContent = "rendered: " + view.title + (view.stale ? " — the file changed: this is the last text read" : "");
 }
 
+// onFilePaint is the host saying it repainted (gg:filepaint): the view
+// follows on the next frame, once however many paints came.
 let filePending = false;
-document.addEventListener("gg:filepaint", () => {
+function onFilePaint() {
   if (!view || !view.file || filePending) return;
   filePending = true;
   requestAnimationFrame(() => {
     filePending = false;
     followFile();
   });
-});
+}
+document.addEventListener("gg:filepaint", onFilePaint);
 
 // fileNoteAt is the note on the cursor's unit: the first whose lines the
 // unit's lines hold (the viewer's rule: the note on the cursor's line).
@@ -247,6 +250,27 @@ function onFileNote(fn) {
   if (n.readonly) flash("review remarks are read-only", true);
   else fn(n);
   return true;
+}
+
+// fileKey is a key of the one-file view alone — one text has no columns or
+// changes, and its notes take the viewer's keys; false: not the view's key
+// (d / r with no note under the cursor).
+function fileKey(key) {
+  switch (key) {
+    case "}": stepFileNote(1); return true;
+    case "{": stepFileNote(-1); return true;
+    case "d": return onFileNote((n) => view.fhost.del(n));
+    case "r": return onFileNote((n) => view.fhost.ref(n));
+  }
+  return false;
+}
+
+// fileNoteClick is a click on a file note's own button (the viewer's box):
+// the action runs through the viewer.
+function fileNoteClick(act) {
+  const n = fileNotes().find((x) => x.id === act.closest(".vnote").dataset.note);
+  if (n && act.dataset.nact === "delete") view.fhost.del(n);
+  else if (n) view.fhost.ref(n);
 }
 
 // --- diagrams ------------------------------------------------------------------
@@ -870,16 +894,7 @@ function onKey(e) {
     case " ": return take(() => pageCursor(1));
     case "M": return take(closeMdDiff);
   }
-  if (view && view.file) {
-    // one text: no columns or changes; its notes take the viewer's keys
-    switch (e.key) {
-      case "}": return take(() => stepFileNote(1));
-      case "{": return take(() => stepFileNote(-1));
-      case "d": return onFileNote((n) => view.fhost.del(n)) ? take(() => {}) : false;
-      case "r": return onFileNote((n) => view.fhost.ref(n)) ? take(() => {}) : false;
-    }
-    return false;
-  }
+  if (view && view.file) return fileKey(e.key) ? take(() => {}) : false;
   switch (e.key) {
     case "c": return take(addNote);
     case "E": return take(() => onNote((n) => view.host.edit(n)));
@@ -922,13 +937,7 @@ bodyEl().addEventListener("click", (e) => {
   }
   if (!getSelection().isCollapsed) return; // a drag selects, it does not click
   const act = view.file ? e.target.closest(".vnote [data-nact]") : null;
-  if (act) {
-    // a file note's own buttons (the viewer's box): through the viewer
-    const n = fileNotes().find((x) => x.id === act.closest(".vnote").dataset.note);
-    if (n && act.dataset.nact === "delete") view.fhost.del(n);
-    else if (n) view.fhost.ref(n);
-    return;
-  }
+  if (act) return fileNoteClick(act);
   const box = e.target.closest(".mdd-note[data-note]");
   if (box) {
     // A thread's link opens what it points at; its title is its fold handle.
