@@ -128,3 +128,33 @@ func TestMdDiffParsesEachTextOnce(t *testing.T) {
 		t.Fatalf("after a new text: %d parses, want 2", l.parses)
 	}
 }
+
+// The focused change is the one n / p landed, across tab and a resize: a
+// re-layout must not hand the focus to an earlier change that happens to be
+// on screen above it.
+func TestMdDiffFocusedChangeSurvivesARelayout(t *testing.T) {
+	t.Parallel()
+	old := paras(12)
+	new := strings.Replace(strings.Replace(old, "number 6 stays", "number 6 moved", 1), "number 7 stays", "number 7 moved", 1)
+	m := mdModelFor("spec.md", old, new, 140, 30)
+	m = tempPromptStore(t, m)
+	m, _ = m.openMdDiff()
+	l := m.topLayer().(*mdDiffLayer)
+	mdScreen(m, l)
+	if len(l.starts) != 2 {
+		t.Fatalf("changes: %d, want 2", len(l.starts))
+	}
+	m = mdKey(m, l, "n", "n")
+	if l.cur != 1 {
+		t.Fatalf("n n focused change %d, want the second", l.cur+1)
+	}
+	m = mdKey(m, l, "tab")
+	if l.cur != 1 {
+		t.Fatalf("tab moved the focus to change %d", l.cur+1)
+	}
+	m.width = 100
+	mdScreen(m, l)
+	if l.cur != 1 {
+		t.Fatalf("a resize moved the focus to change %d", l.cur+1)
+	}
+}

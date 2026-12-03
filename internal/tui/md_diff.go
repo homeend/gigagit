@@ -440,6 +440,19 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 		l.offset = l.row - rel
 		l.clamp(body)
 		l.follow()
+		// A change the cursor stands in keeps the focus (n / p put the cursor
+		// on the change they land): an earlier change on screen above it must
+		// not take the focus because the rows were laid out again.
+		if l.row >= 0 && l.row < len(l.disp) {
+			d := l.disp[l.row]
+			if d.kind == mdLineDel || d.kind == mdLineAdd || (d.kind == mdLinePair && d.rk != textdiff.Same) {
+				for i, s := range l.starts {
+					if s <= l.row {
+						l.cur = i
+					}
+				}
+			}
+		}
 	}
 	l.builtGen, l.builtDg = l.gen, l.dgGen
 	// The rows moved: a selection over them is gone, a kept query is found
