@@ -183,7 +183,7 @@ func TestMdDiffIsWiredEverywhere(t *testing.T) {
 		{"style.css", `#md-btn.hidden, #mdd.hidden, #mdd-search.hidden, #mdd-truncated.hidden { display: none; }`, "there is no global .hidden rule"},
 		{"style.css", `#prdetails .tk-kw, #mdd-body .tk-kw`, "token colours are selector-scoped: the view joins the list"},
 		{"style.css", `#mdd-body table.mdd-trow { width: 100%; table-layout: fixed; }`, "separately painted table rows line up"},
-		{"mddiff.js", `case ":": return take(() => openGotoLine(gotoLine));`, "go to line is the shared prompt"},
+		{"mddiff.js", `case ":": return take(() => openGotoLine(gotoLine, { cols: true }));`, "go to line is the shared prompt"},
 		{"mddiff.js", `if (!view || !fresh()) return;`, "a write and a landing first check the diff under the view is still the one rendered"},
 		{"mddiff.js", `if (!l.diff || l.path !== view.path || !l.ctx || l.ctx.path !== view.path || !view.host.armed(l.ctx)) return null;`, "notes are another file's the moment the pane under the view is: none shown, none written"},
 		{"mddiff.js", `if (cur.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) pick = el; // the last thread ABOVE the cursor`, "E / R / z with no thread on the cursor's unit: the nearest ABOVE, never one below"},
@@ -380,7 +380,7 @@ func TestRenderedKindIsTheServersRule(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"type":"module"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	paths := []string{"README.md", "a/B.MARKDOWN", "x.mdown", "x.mdx", "index.html", "A.HTM", "d/page.xhtml", "a.html.tmpl", "html", "a.go", "dir.html/x.txt", ""}
+	paths := []string{"README.md", "a/B.MARKDOWN", "x.mdown", "x.mdx", "index.html", "A.HTM", "d/page.xhtml", "a.html.tmpl", "html", "a.go", "dir.html/x.txt", "", "flow.mmd", "A.MERMAID", "s/seq.puml", "x.plantuml", "x.pu", "x.pum", "mmd"}
 	html := mddiff.CompareAs(mddiff.HTML, "",
 		"<h1>T</h1><p>a <a href=\"/local\">link</a> <a href=\"https://x.example/\">far</a> <img src=\"https://x.example/i.png\" alt=\"pic\"></p>"+
 			"<table><tr><td>a</td><td>&lt;script&gt;</td></tr></table><pre>x &lt; y</pre>")

@@ -34,7 +34,7 @@ import { openGotoLine } from "./gotoline.js";
 import { Search } from "./inviewsearch.js";
 import { bindSearchBar } from "./searchbar.js";
 import { docSearchHost } from "./docsearch.js";
-import { anchorLine, lineMaps, placeNotes, planRows, renderedKind, rowForLine, sideLines, unitCol, unitHTML, unitSpan } from "./mdunits.js";
+import { anchorLine, isDiagramKind, lineMaps, placeNotes, planRows, renderedKind, rowForLine, sideLines, unitCol, unitPlace, unitHTML, unitSpan } from "./mdunits.js";
 
 // The view on screen: the comparison (res) of one diff object (diff) of one
 // file (path), the folds the reader opened (true: all), the change the reader
@@ -54,9 +54,9 @@ const prefs = () => {
 };
 const mddHome = document.createComment("mdd"); // the layer's own place in the page
 $("mdd").before(mddHome);
-const DIFF_HINT = "tab columns · f changes only · g diagrams · n / p change · / find · : line · c note · E edit · R reply · z fold · } { notes · esc back";
-const FILE_HINT = "g diagrams · / find · : line · ↑ ↓ cursor · esc back";
-const FILE_NOTE_HINT = "} { notes · d delete / r reference the note under the cursor · g diagrams · / find · : line · esc back";
+const DIFF_HINT = "tab columns · f changes only · g diagrams · n / p change · / find · : line (or line:column) · c note · E edit · R reply · z fold · } { notes · esc back";
+const FILE_HINT = "g diagrams · / find · : line (or line:column) · ↑ ↓ cursor · esc back";
+const FILE_NOTE_HINT = "} { notes · d delete / r reference the note under the cursor · g diagrams · / find · : line (or line:column) · esc back";
 
 // ask is the request for one diff's rendered comparison: draw = the file's
 // Mermaid / PlantUML blocks as diagrams (the reader said yes), recheck = look
@@ -69,7 +69,7 @@ const ask = (path, diff, draw, recheck = false) =>
 // answer, null while it is still loading; why a reason the caller already has.
 function mdDiffRefusal(src) {
   if (!src) return "rendered view: not available for this diff";
-  if (!renderedKind(src.path)) return "rendered view: markdown and HTML files only";
+  if (!renderedKind(src.path)) return "rendered view: markdown, HTML and diagram files only";
   if (src.why) return src.why;
   const d = src.diff;
   if (!d) return "rendered view: the diff is still loading";
@@ -89,7 +89,8 @@ async function openMdDiff(src, still = () => true, host = null) {
   const why = mdDiffRefusal(src);
   if (why) return src.auto ? undefined : opLine(why, true);
   const mine = ++gen;
-  const dia = prefs().diagrams === "on";
+  // a diagram file is drawn at once: opening it rendered asks for the drawing
+  const dia = prefs().diagrams === "on" || isDiagramKind(renderedKind(src.path));
   let res;
   try {
     res = await ask(src.path, src.diff, dia);
@@ -135,7 +136,7 @@ async function openMdDiff(src, still = () => true, host = null) {
 // the cursor kept on its line; the notes are drawn under their block.
 // Without a host (blame) the view is a snapshot with no notes.
 function openRenderedFile(src, still = () => true, fhost = null) {
-  if (!src || !renderedKind(src.path)) return opLine("rendered view: markdown and HTML files only", true);
+  if (!src || !renderedKind(src.path)) return opLine("rendered view: markdown, HTML and diagram files only", true);
   if (!Array.isArray(src.lines) || !src.lines.length) return opLine(src.why || "rendered view: not a text file", true);
   return openMdDiff({ path: src.path, title: src.title, diff: fileDiff(src.lines), file: true, line: src.line, lines: src.lines, fhost }, still, null);
 }
@@ -198,15 +199,18 @@ function setTitle() {
   $("mdd-title").textContent = "rendered: " + view.title + (view.stale ? " — the file changed: this is the last text read" : "");
 }
 
+// onFilePaint is the host saying it repainted (gg:filepaint): the view
+// follows on the next frame, once however many paints came.
 let filePending = false;
-document.addEventListener("gg:filepaint", () => {
+function onFilePaint() {
   if (!view || !view.file || filePending) return;
   filePending = true;
   requestAnimationFrame(() => {
     filePending = false;
     followFile();
   });
-});
+}
+document.addEventListener("gg:filepaint", onFilePaint);
 
 // fileNoteAt is the note on the cursor's unit: the first whose lines the
 // unit's lines hold (the viewer's rule: the note on the cursor's line).
@@ -249,6 +253,27 @@ function onFileNote(fn) {
   return true;
 }
 
+// fileKey is a key of the one-file view alone — one text has no columns or
+// changes, and its notes take the viewer's keys; false: not the view's key
+// (d / r with no note under the cursor).
+function fileKey(key) {
+  switch (key) {
+    case "}": stepFileNote(1); return true;
+    case "{": stepFileNote(-1); return true;
+    case "d": return onFileNote((n) => view.fhost.del(n));
+    case "r": return onFileNote((n) => view.fhost.ref(n));
+  }
+  return false;
+}
+
+// fileNoteClick is a click on a file note's own button (the viewer's box):
+// the action runs through the viewer.
+function fileNoteClick(act) {
+  const n = fileNotes().find((x) => x.id === act.closest(".vnote").dataset.note);
+  if (n && act.dataset.nact === "delete") view.fhost.del(n);
+  else if (n) view.fhost.ref(n);
+}
+
 // --- diagrams ------------------------------------------------------------------
 // The server draws a file's Mermaid / PlantUML blocks only when asked to, and
 // the reader is asked first: once per open until they answer always / never
@@ -260,7 +285,7 @@ const diaInfo = () => (view && view.res && view.res.diagrams) || null;
 
 function askDiagrams() {
   const d = diaInfo();
-  if (!d || !d.count || d.drawn || prefs().diagrams !== "") return;
+  if (!d || !d.count || d.drawn || prefs().diagrams !== "" || isDiagramKind(renderedKind(view.path))) return;
   const asked = view; // a reload keeps the view object; another open makes a new one
   const prompt = d.count === 1 ? "This file has a diagram. Draw it?" : `This file has ${d.count} diagrams. Draw them?`;
   showLocalConfirm(prompt, ["Draw", "Always draw", "Never draw", "Not now"], (opt) => {
@@ -285,7 +310,9 @@ function toggleDiagrams() {
   if (!view) return;
   if (!diaInfo()) return flash(renderedKind(view.path) === "html" ? "diagrams: markdown files only" : "this file has no diagrams");
   if (view.loading) return flash("still drawing — try in a moment");
-  saveUI({ md_diagrams: view.dia ? "off" : "on" });
+  // a diagram file: the drawing ↔ its source for this view only — the saved
+  // choice is about the diagrams INSIDE a markdown file
+  if (!isDiagramKind(renderedKind(view.path))) saveUI({ md_diagrams: view.dia ? "off" : "on" });
   setDiagrams(!view.dia);
 }
 
@@ -568,11 +595,12 @@ function landRow(row, side) {
 
 // gotoLine is : — a line of the new side, or of the old one when the file has
 // no new side (the diff's rule). A line that renders nothing lands the next
-// unit after it.
-function gotoLine(n) {
+// unit after it. col > 0 (line:column): the unit holding that byte of the
+// line — the units of a minified page share one line.
+function gotoLine(n, col = 0) {
   if (!view || !fresh()) return;
   const side = view.maps.new.length ? "new" : "old";
-  const hit = rowForLine(view.res, view.maps, side, n);
+  const hit = rowForLine(view.res, view.maps, side, n, col, true);
   if (!hit) return flash("nothing is rendered on that side");
   landRow(hit.row, side);
   if (hit.past) flash(`line ${n} is past the end of ${view.path} (${hit.last} lines)`, true);
@@ -674,7 +702,8 @@ async function reload(diff, recheck = false) {
   }
   const mine = ++gen;
   const c = curUnit();
-  const keep = c ? { side: c.side, line: anchorLine(c.u, view.maps[c.side]), col: unitCol(c.u) } : null;
+  const at = c ? unitPlace(c.u, view.maps[c.side]) : null;
+  const keep = at ? { side: c.side, line: at.line, col: at.col } : null;
   // view.diff stays the diff that IS rendered until the answer lands: a write
   // meanwhile is refused (fresh), never anchored through the older lines.
   view.loading = diff;
@@ -864,21 +893,12 @@ function onKey(e) {
     case "End": return take(() => edgeCursor(true));
     case "ArrowLeft": return view && view.file ? false : take(() => sideCursor("old"));
     case "ArrowRight": return view && view.file ? false : take(() => sideCursor("new"));
-    case ":": return take(() => openGotoLine(gotoLine));
+    case ":": return take(() => openGotoLine(gotoLine, { cols: true }));
     case "g": return take(toggleDiagrams);
     case " ": return take(() => pageCursor(1));
     case "M": return take(closeMdDiff);
   }
-  if (view && view.file) {
-    // one text: no columns or changes; its notes take the viewer's keys
-    switch (e.key) {
-      case "}": return take(() => stepFileNote(1));
-      case "{": return take(() => stepFileNote(-1));
-      case "d": return onFileNote((n) => view.fhost.del(n)) ? take(() => {}) : false;
-      case "r": return onFileNote((n) => view.fhost.ref(n)) ? take(() => {}) : false;
-    }
-    return false;
-  }
+  if (view && view.file) return fileKey(e.key) ? take(() => {}) : false;
   switch (e.key) {
     case "c": return take(addNote);
     case "E": return take(() => onNote((n) => view.host.edit(n)));
@@ -921,13 +941,7 @@ bodyEl().addEventListener("click", (e) => {
   }
   if (!getSelection().isCollapsed) return; // a drag selects, it does not click
   const act = view.file ? e.target.closest(".vnote [data-nact]") : null;
-  if (act) {
-    // a file note's own buttons (the viewer's box): through the viewer
-    const n = fileNotes().find((x) => x.id === act.closest(".vnote").dataset.note);
-    if (n && act.dataset.nact === "delete") view.fhost.del(n);
-    else if (n) view.fhost.ref(n);
-    return;
-  }
+  if (act) return fileNoteClick(act);
   const box = e.target.closest(".mdd-note[data-note]");
   if (box) {
     // A thread's link opens what it points at; its title is its fold handle.
@@ -979,14 +993,16 @@ registerHelp({
     "run sandboxed (when it is missing the bar under the header shows the install command and <b>check again</b>); <b>n</b> / <b>p</b> or <b>.</b> / <b>,</b> next / previous change; " +
     "<b>/</b> <b>@</b> <b>]</b> <b>[</b> search the rendered text; a drag selects one column only; <b>esc</b> or <b>M</b> goes back to the diff where it was. " +
     "A <b>line cursor</b> (↑ ↓ j k, pgup / pgdn, home / end, a click; <b>←</b> / <b>→</b> the old / new column) sits on one paragraph, code line or table row, and the header names the source lines it was written on; " +
-    "<b>:</b> goes to a line of the new version (a line that renders nothing — a blank, a fence — lands the next thing after it). " +
+    "<b>:</b> goes to a line of the new version (a line that renders nothing — a blank, a fence — lands the next thing after it); <b>line:column</b> lands the block holding that byte of the line (the blocks of a minified page share one line). " +
     "The diff's <b>review notes</b> are drawn under the block that holds their line: <b>c</b> writes one on the cursor's block (a paragraph's last line, a code line's or table row's own), " +
     "<b>E</b> edits and <b>R</b> answers the thread under the cursor, <b>z</b> / <b>Z</b> fold it / all, <b>}</b> / <b>{</b> step between threads, <b>a</b> hides the agents' notes; right-click a thread for the rest (resolve, mark, links, remove). " +
     "The three choices are remembered — the TUI's M in a diff. " +
     "<b>M outside a diff</b> — in the file viewer, the focused F preview and blame — shows that one file rendered in the same view: one column, nothing marked, " +
     "with the cursor, <b>:</b>, the search and <b>g</b>. It opens where the reader was (the cursor's line, else the first line on screen) and follows the file: a change on disk is rendered again, the cursor kept on its line. " +
-    "The file viewer's notes (an agent's, a review's remarks) are drawn under their block: <b>}</b> / <b>{</b> step between them, <b>d</b> deletes and <b>r</b> copies the reference of the note on the cursor's block. Blame's view is the text as it was, without notes. " +
-    "Settings → <b>rendered diffs</b> ([ui] rendered_diff) opens a markdown or HTML file's diff rendered at once (M shows the source)",
+    "The file viewer's notes (an agent's, a review's remarks) are drawn under their block: <b>}</b> / <b>{</b> step between them, <b>d</b> deletes and <b>r</b> copies the reference of the note on the cursor's block. Blame's view is the text as it was, without notes — and so is <b>M</b> on an overview split's stacked files (S), which renders the file the cursor is in. " +
+    "A <b>diagram file</b> (<b>.mmd</b>, <b>.mermaid</b>, <b>.puml</b>, <b>.plantuml</b>, <b>.pu</b>) opens the same way, in a diff and outside one: the whole file is one diagram, drawn at once without the question; " +
+    "<b>g</b> shows its source for that view, and the saved choice is left alone. " +
+    "Settings → <b>rendered diffs</b> ([ui] rendered_diff) opens a markdown or HTML file's diff rendered at once (M shows the source; a diagram file's diff stays source)",
 });
 
 export { closeMdDiff, lineOnScreen, mdDiffRefusal, openMdDiff, openRenderedFile };

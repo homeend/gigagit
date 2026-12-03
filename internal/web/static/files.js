@@ -26,7 +26,7 @@ import { featureDisabled } from "./preflight.js";
 import { badgeRunCols, badgeRunHTML, fitNoteTitle, frameClass, metaDetailsHTML, metaLinesHTML, titleMetaHTML } from "./notemeta.js";
 import { mdHTML, mdInlineHTML } from "./markdown.js";
 import { mdDiffRefusal, openMdDiff } from "./mddiff.js";
-import { diffPathOf, renderedKind } from "./mdunits.js";
+import { diffPathOf, isDiagramKind, renderedKind } from "./mdunits.js";
 import { openShelfNotes } from "./shelfnotes.js";
 import { copyServerLink, currentWorkingReview, reviewActiveIn, workingReviewMarkHTML, workingReviewedPaths, workingReviewRowHTML, leaveRangeReview, leaveReview, notedRowMenu, openNotedPath, openRangeReview, openReview, openReviewOverview, refreshReviewMeta, renderReviewFiles, reviewActive, reviewBackFromCommit, reviewMenu, reviewRowsHTML, scopeRowMenu, setReviewHeader, showReviewSummary } from "./reviews.js";
 import { closeGoneOverview, openPermanentOverview, openViewer } from "./viewer.js";
@@ -1553,7 +1553,7 @@ document.addEventListener("gg:diffpaint", () => {
   const src = mdDiffSrc();
   if (src && !src.diff && !src.why) return; // still loading: its own paint follows
   autoRendered = null;
-  if (!src || state.stack || !renderedKind(src.path) || mdDiffRefusal(src)) return; // stays the source diff
+  if (!src || state.stack || !renderedKind(src.path) || isDiagramKind(renderedKind(src.path)) || mdDiffRefusal(src)) return; // stays the source diff (a diagram file too: the setting is about files that are text)
   openMdDiff({ ...src, auto: true }, () => {
     const now = mdDiffSrc();
     return !!now && now.diff === src.diff;

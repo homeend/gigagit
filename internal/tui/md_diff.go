@@ -11,6 +11,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -21,6 +22,7 @@ import (
 	"github.com/homeend/gigagit/internal/markdown"
 	"github.com/homeend/gigagit/internal/mddiff"
 	"github.com/homeend/gigagit/internal/promptstate"
+	"github.com/homeend/gigagit/internal/syntax"
 	"github.com/homeend/gigagit/internal/textdiff"
 )
 
@@ -200,7 +202,9 @@ func (m Model) mdDiffRow() (actionRow, bool) {
 		return actionRow{}, false
 	}
 	label := i18n.T("Rendered markdown")
-	if _, path, _ := m.mdDiffSource(); !isMarkdownPath(path) {
+	if _, path, _ := m.mdDiffSource(); mddiff.KindOf(path).Diagram() {
+		label = i18n.T("Rendered diagram")
+	} else if !isMarkdownPath(path) {
 		label = i18n.T("Rendered HTML")
 	}
 	return actionRow{id: "diff-rendered", key: "M", label: label, run: func(m Model) (tea.Model, tea.Cmd) {
@@ -228,7 +232,7 @@ func (m Model) openMdDiffAs(auto bool) (Model, string) {
 	d, path, ok := m.mdDiffSource()
 	switch {
 	case !ok || !renderedPath(path):
-		return m, i18n.T("rendered view: markdown and HTML files only")
+		return m, i18n.T("rendered view: markdown, HTML and diagram files only")
 	case d == nil:
 		if f := v.stk.files[v.curFile()]; f.conflict || f.load == stackLoaded {
 			return m, i18n.T("rendered view: not available for this diff")
@@ -256,7 +260,8 @@ func (m Model) openMdDiffAs(auto bool) (Model, string) {
 	if m.promptStore != nil {
 		l.pref = m.promptStore.MdDiff()
 	}
-	l.dgOn = l.pref.Diagrams == promptstate.DiagramsOn
+	// a diagram file is drawn at once: opening it rendered asks for the drawing
+	l.dgOn = l.pref.Diagrams == promptstate.DiagramsOn || l.kind.Diagram()
 	m = m.pushLayer(l)
 	if auto {
 		w, h := m.overlayDims()
@@ -266,7 +271,7 @@ func (m Model) openMdDiffAs(auto bool) (Model, string) {
 		}
 		l.auto = true
 	}
-	if l.pref.Diagrams == "" {
+	if l.pref.Diagrams == "" && !l.kind.Diagram() {
 		if n := l.diagramCount(); n > 0 {
 			m = m.askDiagrams(n)
 		}
@@ -358,6 +363,7 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 		}
 	}
 	l.truncated = res.Truncated
+	mdLevelTags(res.Rows, oldR, newR)
 	l.rows = [2][]mdRow{oldR, newR}
 	boxes := l.placeNotes(m, colW)
 	// with is a display row and, under it, the boxes of the notes on it.
@@ -493,8 +499,75 @@ func mdRowsText(rows []mdRow) []byte {
 			b.WriteByte(0x1e)
 			b.WriteString(r.art)
 		}
+		if r.lvl > 0 { // a heading: equal only to one of its level, though all levels are drawn alike
+			b.WriteByte(0x1d)
+			b.WriteByte('0' + byte(r.lvl))
+		}
 	}
 	return []byte(b.String())
+}
+
+// mdLevelTags finds the headings whose LEVEL is all that changed — the same
+// text, drawn the same, on both sides of one changed stretch — and names the
+// level on each (mdRow.tag, on the heading's last row). The view draws every
+// level alike, so without the tag such a change would be two identical rows
+// marked as different; with it the rows say what differs.
+func mdLevelTags(rows []textdiff.Row, oldR, newR []mdRow) {
+	same := func(a, b mdRow) bool {
+		return a.text == b.text && slices.Equal(a.cls, b.cls)
+	}
+	ends := func(rs []mdRow, no int) bool { return no >= len(rs) || !rs[no].cont }
+	for i := 0; i < len(rows); {
+		if rows[i].Kind == textdiff.Same {
+			i++
+			continue
+		}
+		var on, nn []int
+		for ; i < len(rows) && rows[i].Kind != textdiff.Same; i++ {
+			if n := rows[i].LeftNo; n > 0 && n <= len(oldR) && oldR[n-1].lvl > 0 {
+				on = append(on, n)
+			}
+			if n := rows[i].RightNo; n > 0 && n <= len(newR) && newR[n-1].lvl > 0 {
+				nn = append(nn, n)
+			}
+		}
+		used := map[int]bool{}
+		for _, a := range on {
+			for _, b := range nn {
+				o, n := &oldR[a-1], &newR[b-1]
+				if used[b] || o.lvl == n.lvl || !same(*o, *n) {
+					continue
+				}
+				used[b] = true
+				if ends(oldR, a) && ends(newR, b) {
+					o.tag, n.tag = i18n.T("(level %d)", o.lvl), i18n.T("(level %d)", n.lvl)
+				}
+				break
+			}
+		}
+	}
+}
+
+// mdTagged is what paint draws for a row that carries a level tag: the text,
+// two spaces, the tag (dim). The tag always shows: a row with no room for it
+// gives up its end, with an ellipsis. Not part of the row's text — a search
+// does not find it and a copy does not take it.
+func mdTagged(text string, cls []syntax.Class, r mdRow, colW int) (string, []syntax.Class) {
+	if r.tag == "" {
+		return text, cls
+	}
+	tail := "  " + r.tag
+	if room := colW - lipgloss.Width(tail); room < 2 {
+		return text, cls // a column too narrow to hold the tag at all
+	} else if lipgloss.Width(text) > room {
+		c := mdClip(mdRow{text: text, cls: sliceMask(cls, 0, len([]rune(text)))}, max(room-1, 0))
+		text, cls = c.text+"…", append(c.cls, syntax.Plain)
+	}
+	out := append([]syntax.Class{}, sliceMask(cls, 0, len([]rune(text)))...)
+	for range []rune(tail) {
+		out = append(out, syntax.Comment)
+	}
+	return text + tail, out
 }
 
 func (l *mdDiffLayer) clamp(body int) {
@@ -683,8 +756,10 @@ func (l *mdDiffLayer) paint(i int, ln mdLine, w int) string {
 		used := l.margin + 2*l.colW + 3
 		at, ae := l.emph(i, ln, 0)
 		bt, be := l.emph(i, ln, 1)
-		return lead + colouredLine("", at, ln.a.cls, ae, ls, nil, l.colW) +
-			s.diffFold.Render(" │ ") + colouredLine("", bt, ln.b.cls, be, rs, nil, l.colW) +
+		at, acls := mdTagged(at, ln.a.cls, ln.a, l.colW)
+		bt, bcls := mdTagged(bt, ln.b.cls, ln.b, l.colW)
+		return lead + colouredLine("", at, acls, ae, ls, nil, l.colW) +
+			s.diffFold.Render(" │ ") + colouredLine("", bt, bcls, be, rs, nil, l.colW) +
 			strings.Repeat(" ", max(w-used, 0))
 	}
 	sign, style := "  ", plain
@@ -699,7 +774,8 @@ func (l *mdDiffLayer) paint(i int, ln mdLine, w int) string {
 	}
 	used := l.margin + l.colW + 2
 	text, emph := l.emph(i, ln, l.csSide)
-	return lead + colouredLine(sign, text, ln.b.cls, emph, style, nil, l.colW+2) + strings.Repeat(" ", max(w-used, 0))
+	text, cls := mdTagged(text, ln.b.cls, ln.b, l.colW)
+	return lead + colouredLine(sign, text, cls, emph, style, nil, l.colW+2) + strings.Repeat(" ", max(w-used, 0))
 }
 
 func (l *mdDiffLayer) render(m Model, below string) string {

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
 
 // htmlLayerFor opens the rendered view over the diff of an HTML file.
@@ -179,5 +181,105 @@ func TestRenderedMinifiedHTMLKeepsItsPlace(t *testing.T) {
 	mdScreen(m2, l2)
 	if got := l2.cursorLabel(); got != "line 1" {
 		t.Fatalf("an ordinary page's label %q", got)
+	}
+}
+
+// A block starting on the line an earlier block ends on keeps its place
+// across a re-layout: the place of a row is where its block STARTS.
+func TestRenderedBlockAfterAMultiLineBlockKeepsItsPlace(t *testing.T) {
+	t.Parallel()
+	src := "<p>the first paragraph, long enough to push the next one far right</p><p>a long paragraph\nthat ends here</p><p>last one</p>"
+	m := mdModelFor("page.html", "", "", 100, 30)
+	m, why := m.openRenderedText("page.html", "", src, 0, nil)
+	l, ok := m.topLayer().(*mdDiffLayer)
+	if !ok {
+		t.Fatalf("no view: %q", why)
+	}
+	mdScreen(m, l)
+	m = mdKey(m, l, "down", "down")
+	want := fmt.Sprintf("line 2:%d", strings.Index(src, "last")-strings.Index(src, "\n"))
+	if got := l.cursorLabel(); got != want {
+		t.Fatalf("cursor label %q, want %q", got, want)
+	}
+	m.width = 60
+	mdScreen(m, l)
+	if got := l.disp[l.row].b.text; !strings.Contains(got, "last one") {
+		t.Fatalf("a resize moved the cursor to %q", got)
+	}
+	m = mdKey(m, l, "up") // the two-line paragraph: named by its lines
+	m.width = 90
+	mdScreen(m, l)
+	if got := l.disp[l.row].b.text; !strings.Contains(got, "a long paragraph") {
+		t.Fatalf("a resize moved the cursor to %q", got)
+	}
+}
+
+// : takes line:column — the block holding that byte of the line.
+func TestRenderedGoToLineColumn(t *testing.T) {
+	t.Parallel()
+	src := `<html><body><h1>Title</h1><p>First paragraph.</p><p>Second paragraph.</p><p>Third paragraph.</p></body></html>`
+	m := mdModelFor("page.html", "", "", 100, 30)
+	m, _ = m.openRenderedText("page.html", "", src, 0, nil)
+	l := m.topLayer().(*mdDiffLayer)
+	mdScreen(m, l)
+	at := func(typed string) string {
+		t.Helper()
+		keys := []string{":"}
+		for _, r := range typed {
+			keys = append(keys, string(r))
+		}
+		m = mdKey(m, l, append(keys, "enter")...)
+		if l.jump.typing {
+			t.Fatalf("%q: the prompt is still open", typed)
+		}
+		return l.disp[l.row].b.text
+	}
+	second := strings.Index(src, "Second") + 1
+	for typed, want := range map[string]string{
+		fmt.Sprintf("1:%d", second):   "Second paragraph.", // a block's own column
+		fmt.Sprintf("1:%d", second+9): "Second paragraph.", // a byte inside it
+		fmt.Sprintf("1:%d", second-2): "First paragraph.",  // the markup before it: the block before
+		"1:1":                         "Title",             // before the first block
+		"1:9999999":                   "Third paragraph.",
+		"1":                           "Title",
+		"1::5":                        "Title", // one colon only: the second is not taken, this is 1:5
+	} {
+		if got := at(typed); !strings.Contains(got, want) {
+			t.Errorf(":%s landed %q, want %q", typed, got, want)
+		}
+	}
+	// a file whose blocks have a line each: the column changes nothing
+	m2 := mdModelFor("page.html", "", "", 100, 30)
+	m2, _ = m2.openRenderedText("page.html", "", "<h1>Title</h1>\n<p>First.</p>\n<p>Second.</p>\n", 0, nil)
+	l2 := m2.topLayer().(*mdDiffLayer)
+	mdScreen(m2, l2)
+	m2 = mdKey(m2, l2, ":", "3", ":", "7", "enter")
+	if got := l2.disp[l2.row].b.text; !strings.Contains(got, "Second.") {
+		t.Fatalf(":3:7 landed %q", got)
+	}
+}
+
+// Only the rendered view's prompt takes a column: every other host's stays
+// digits only.
+func TestLineJumpColumnIsOptIn(t *testing.T) {
+	t.Parallel()
+	var j lineJump
+	j.open()
+	for _, r := range "12:5" {
+		j.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	if j.digits != "125" {
+		t.Fatalf("a plain prompt took %q", j.digits)
+	}
+	j = lineJump{cols: true}
+	j.open()
+	for _, r := range ":12:5:6" { // no leading colon, one colon
+		j.key(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	if j.digits != "12:56" {
+		t.Fatalf("the column prompt took %q", j.digits)
+	}
+	if ev, n := j.key(tea.KeyMsg{Type: tea.KeyEnter}); ev != jumpGo || n != 12 || j.col != 56 {
+		t.Fatalf("enter: %v %d col %d", ev, n, j.col)
 	}
 }

@@ -952,13 +952,14 @@ func (s *sink) table(n *node) {
 }
 
 // columns keeps a column only where the line alone does not name a place:
-// on a leaf (a paragraph, a heading, a rule, a code line, a table row) that
-// starts on the same line as another one — a minified page is one line. An
-// ordinary file, one block per line, carries none.
+// on a leaf (a paragraph, a heading, a rule, a code line, a table row) whose
+// first line holds another leaf too — one that starts there (a minified page
+// is one line) or one that began earlier and ends there (`<p>a⏎b</p><p>c</p>`).
+// An ordinary file, one block per line, carries none.
 func columns(blocks []markdown.Block) {
-	on := map[int]int{} // start line → leaves starting there
-	var walk func(bs []markdown.Block, fn func(line int, col *int))
-	walk = func(bs []markdown.Block, fn func(line int, col *int)) {
+	on := map[int]int{} // line → leaves whose lines hold it
+	var walk func(bs []markdown.Block, fn func(line, end int, col *int))
+	walk = func(bs []markdown.Block, fn func(line, end int, col *int)) {
 		for i := range bs {
 			b := &bs[i]
 			switch b.Kind {
@@ -973,19 +974,25 @@ func columns(blocks []markdown.Block) {
 			case markdown.KindCode, markdown.KindTable:
 				b.Col = 0
 				for j := range b.RowLines {
-					fn(b.RowLines[j].Line, &b.RowLines[j].Col)
+					fn(b.RowLines[j].Line, b.RowLines[j].End, &b.RowLines[j].Col)
 				}
 			default:
-				fn(b.Line, &b.Col)
+				fn(b.Line, b.End, &b.Col)
 			}
 		}
 	}
-	walk(blocks, func(line int, _ *int) {
-		if line > 0 {
-			on[line]++
+	walk(blocks, func(line, end int, _ *int) {
+		if line <= 0 {
+			return
+		}
+		// a leaf's first and last line are the only ones another leaf can
+		// share with it (the lines between are inside its own markup)
+		on[line]++
+		if end > line {
+			on[end]++
 		}
 	})
-	walk(blocks, func(line int, col *int) {
+	walk(blocks, func(line, _ int, col *int) {
 		if on[line] < 2 {
 			*col = 0
 		}

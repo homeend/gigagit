@@ -2,12 +2,14 @@ package tui
 
 import (
 	"strconv"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
 
 // lineJumpMaxDigits caps what the prompt takes: no file gg shows reaches ten
-// million lines, and an unbounded run would overflow strconv.Atoi.
+// million lines (or bytes in one line), and an unbounded run would overflow
+// strconv.Atoi.
 const lineJumpMaxDigits = 7
 
 // lineJump is one host's "go to line" prompt (spec 2026-10-23-go-to-line):
@@ -17,6 +19,11 @@ const lineJumpMaxDigits = 7
 type lineJump struct {
 	typing bool
 	digits string
+	// cols lets the prompt take "line:column" (the rendered view, where the
+	// blocks of a minified page share a line); col is the column the last
+	// jumpGo carried, 0 when none was typed.
+	cols bool
+	col  int
 }
 
 type jumpEvent int
@@ -54,7 +61,9 @@ func (j *lineJump) key(msg tea.KeyMsg) (jumpEvent, int) {
 		j.close()
 		return jumpCancelled, 0
 	case tea.KeyEnter:
-		n, _ := strconv.Atoi(j.digits)
+		line, col, _ := strings.Cut(j.digits, ":")
+		n, _ := strconv.Atoi(line)
+		j.col, _ = strconv.Atoi(col)
 		j.close()
 		if n < 1 {
 			return jumpCancelled, 0
@@ -68,7 +77,12 @@ func (j *lineJump) key(msg tea.KeyMsg) (jumpEvent, int) {
 	case tea.KeyRunes:
 		changed := false
 		for _, r := range msg.Runes {
-			if r < '0' || r > '9' || len(j.digits) >= lineJumpMaxDigits {
+			line, col, colon := strings.Cut(j.digits, ":")
+			switch {
+			case r == ':' && j.cols && !colon && line != "":
+			case r < '0' || r > '9':
+				continue
+			case !colon && len(line) >= lineJumpMaxDigits, colon && len(col) >= lineJumpMaxDigits:
 				continue
 			}
 			j.digits += string(r)

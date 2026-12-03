@@ -9,6 +9,26 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
 ## Rendered markdown diff
 
 ### Added
+- **`:` takes `line:column` in the rendered view** (TUI and `gg web`). In a
+  file whose blocks share a line — a minified HTML page — `:1:2345` lands
+  the block holding that byte of the line. Where every block has its own
+  line the column changes nothing. Every other go-to-line prompt is as it
+  was.
+- **Diagram files** (TUI and `gg web`). `M` now reads a file that IS one
+  diagram — `.mmd`, `.mermaid`, `.puml`, `.plantuml`, `.pu` — in a diff
+  (old drawing, new drawing) and wherever one file is shown. It is drawn at
+  once, without the question a markdown file's diagrams ask; `g` shows the
+  source for that view and leaves the remembered choice alone. `[ui]
+  rendered_diff` leaves such a file's diff as source.
+- **`M` in an overview split's stacked files** (`S`): the file the cursor
+  is in, rendered, at the cursor's line (TUI and `gg web`). The text as it
+  was read, without notes — `S` back to one file gives the view that
+  follows the file and draws its notes.
+- **A heading whose level alone changed shows in the TUI's rendered diff.**
+  The TUI draws every heading level alike, so `## Title` → `### Title` read
+  "no changes". It is now a change, and both rows name their level:
+  `Title  (level 2)` / `Title  (level 3)`. The tag is not text: a search
+  does not find it and a copy does not take it.
 - **The one-file rendered view follows its file and shows its notes** (TUI
   and `gg web`). The view `M` opens on a file outside a diff now reads the
   view it was opened over: when the file changes on disk it is rendered
@@ -166,6 +186,10 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   folded here is folded in the diff.
 
 ### Fixed
+- **A block that starts on the line an earlier block ends on lost the
+  cursor on a resize or a re-read** (`<p>a⏎b</p><p>c</p>`: the cursor on
+  "c" moved to the paragraph before). Such a block now carries its column
+  (`line 2:9`), and a block's place is where it starts. TUI and `gg web`.
 - TUI rendered view: a diagram inside a list or a quote that is cut at the
   column now says "diagram cut" in the header (only a top-level one did),
   and a changed nested diagram is compared whole, old picture and new, not

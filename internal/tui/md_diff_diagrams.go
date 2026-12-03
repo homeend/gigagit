@@ -56,7 +56,7 @@ func mdArtID(b markdown.Block) string {
 // diagramCount is how many diagrams the file holds: the new text's, or the
 // old one's when the new text has none (a deleted file, a removed diagram).
 func (l *mdDiffLayer) diagramCount() int {
-	if l.kind != mddiff.Markdown {
+	if !l.kind.Diagrams() {
 		return 0
 	}
 	docs := l.parsed()
@@ -75,7 +75,7 @@ func mdDiagramOptions(colW int) diagram.Options {
 // for column width colW; it notes what is still missing and why others were
 // not drawn.
 func (l *mdDiffLayer) drawn(doc markdown.Doc, colW int, side int) markdown.Doc {
-	if !l.dgOn || l.kind != mddiff.Markdown {
+	if !l.dgOn || !l.kind.Diagrams() {
 		return doc
 	}
 	p := &diagram.Picked{Options: mdDiagramOptions(colW)}
@@ -195,7 +195,7 @@ func (l *mdDiffLayer) savePref(m Model) {
 
 // toggleDiagrams is g: diagrams on/off, remembered.
 func (l *mdDiffLayer) toggleDiagrams(m Model) Model {
-	if l.kind != mddiff.Markdown {
+	if !l.kind.Diagrams() {
 		m.statusMsg = i18n.T("diagrams: markdown files only")
 		return m
 	}
@@ -204,6 +204,13 @@ func (l *mdDiffLayer) toggleDiagrams(m Model) Model {
 	if l.dgOn {
 		diagram.Recheck() // a tool installed outside gg is found by switching on again
 		l.dgEpoch++
+	}
+	if l.kind.Diagram() {
+		// a diagram file: the drawing ↔ its source, for this view only — the
+		// remembered choice is about diagrams INSIDE a markdown file
+		return m
+	}
+	if l.dgOn {
 		l.pref.Diagrams = promptstate.DiagramsOn
 		if l.diagramCount() == 0 {
 			m.statusMsg = i18n.T("diagrams on — this file has none")
@@ -223,7 +230,7 @@ func (m Model) syncDiagrams() (Model, tea.Cmd) {
 		return m, nil
 	}
 	l := layerOf[*mdDiffLayer](m)
-	if l == nil || !l.dgOn || l.kind != mddiff.Markdown {
+	if l == nil || !l.dgOn || !l.kind.Diagrams() {
 		if m.mdDrawCancel != nil { // the view closed, or diagrams went off: stop its pass
 			m.mdDrawCancel()
 			m.mdDrawCancel = nil

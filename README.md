@@ -758,7 +758,13 @@ follows the file — a change on disk is rendered again, the cursor staying on
 its line — and draws the file's notes (an agent's, a review's remarks) under
 their block: `}` / `{` step between them, `d` deletes and `r` copies the
 reference of the note on the cursor's block. A minified HTML page is one
-line: its blocks are named by column too (`line 1:2345`). To read every
+line: its blocks are named by column too (`line 1:2345`), and `:` takes
+`line:column` there. In an overview split's stacked files (`S`), `M`
+renders the file the cursor is in. A file that is one diagram (`.mmd`,
+`.mermaid`, `.puml`, `.plantuml`, `.pu`) opens the same way, as its
+drawing — in a diff, old and new. A heading whose level alone changed is a
+change: the TUI, which draws all levels alike, names the level on both
+rows. To read every
 markdown or HTML diff rendered without pressing `M`, turn on **Rendered
 diffs** in Settings (`[ui] rendered_diff = true`); `M` then shows the source.
 

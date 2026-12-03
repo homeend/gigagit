@@ -124,7 +124,11 @@ change steps / search, the three choices remembered per frontend — the web
 compares whole rendered units, a paragraph or a code line, where the TUI
 compares rows wrapped at its column width, so "change X/N" agrees and a row
 does not; the web adds a rendered button and a click-to-open fold. The line
-cursor, `:` go to line and the diff's review notes are in both; the web's
+cursor, `:` go to line (also `line:column`, for blocks sharing a line),
+diagram files (`.mmd`, `.puml`) and `M` in an overview split's stacked
+files are in both; a heading whose level alone changed is a change in both
+(the web sizes headings by level, the TUI names the level on the rows); the
+diff's review notes are in both; the web's
 note keys are its diff pane's — `c E R`, `z` / `Z` fold (the TUI's `o`),
 `}` / `{`, `a`, resolve in the thread's right-click menu (the TUI's `x`) —
 `←` / `→` choose the column (the TUI's alt+arrows, which a browser keeps

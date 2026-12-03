@@ -156,6 +156,15 @@ export function unitCol(u) {
   return u && Number.isInteger(u.c) && u.c > 0 ? u.c : 0;
 }
 
+// unitPlace is where a unit STARTS — {line, col}: its first file line and its
+// column there (0 when the line names it). The place the cursor is found
+// again by after a re-read (rowForLine with a column compares starts: never
+// hand it a unit's LAST line with this column). null: the unit has no line.
+export function unitPlace(u, map) {
+  const sp = unitSpan(u, map);
+  return sp ? { line: sp.first, col: unitCol(u) } : null;
+}
+
 // anchorLine is the ONE line a note written on a unit hangs off: a code line's
 // or a table row's own, else the last line of its block (a note shows under
 // the block that holds its range's end). 0: the unit has no line.
@@ -197,20 +206,30 @@ export function placeNotes(res, maps, notes) {
 // rowForLine is where `:` lands a file line of one side: the row of the unit
 // that holds it, else of the next unit after it (the line renders nothing);
 // past the last unit, the last one and past = true. null: the side renders
-// nothing. last is the side's last file line. col > 0 names a place INSIDE
-// the line (a unit's c: a minified page's units share one line): the first
-// unit at or past it.
-export function rowForLine(res, maps, side, line, col = 0) {
+// nothing. last is the side's last file line.
+// col > 0 names a place INSIDE the line (a unit's c: the units of a minified
+// page share one line). A unit's place is where it STARTS — (first line, c);
+// one that began on an earlier line starts before any column of this one.
+// Then the unit is the first starting at or past (line, col) — a place kept
+// across a re-read — or, with hold, the one that HOLDS that byte: the last
+// starting at or before the column among those whose lines hold the line
+// (what a typed line:column asks for).
+export function rowForLine(res, maps, side, line, col = 0, hold = false) {
   const units = arr(res && res[side]);
   const map = arr(maps && maps[side]);
   let no = 0;
   let lastNo = 0;
+  let held = 0;
   for (let i = 0; i < units.length; i++) {
     const sp = unitSpan(units[i], map);
     if (!sp) continue;
     lastNo = i + 1;
-    if (!no && (sp.last > line || (sp.last === line && unitCol(units[i]) >= col))) no = i + 1;
+    const c = unitCol(units[i]);
+    if (!no && (col > 0 ? sp.first > line || (sp.first === line && c >= col) : sp.last >= line)) no = i + 1;
+    if (col > 0 && sp.first <= line && line <= sp.last && (!held || sp.first < line || c <= col)) held = i + 1;
   }
+  if (hold && held) no = held;
+  else if (hold && col > 0) return rowForLine(res, maps, side, line);
   const last = map.length ? map[map.length - 1] : 0;
   const past = line > last;
   if (past || !no) no = lastNo;
@@ -310,12 +329,22 @@ export function isMarkdownPath(path) {
   return /\.(md|markdown|mdown)$/i.test(str(path));
 }
 
-// renderedKind: what the rendered view reads path as — "md", "html", or ""
-// when the view is not offered for it. The server's rule (mddiff.KindOf),
-// which a test holds this to.
+// renderedKind: what the rendered view reads path as — "md", "html",
+// "mermaid" / "plantuml" (a file that IS one diagram), or "" when the view
+// is not offered for it. The server's rule (mddiff.KindOf), which a test
+// holds this to.
 export function renderedKind(path) {
   if (isMarkdownPath(path)) return "md";
-  return /\.(html|htm|xhtml)$/i.test(str(path)) ? "html" : "";
+  const p = str(path);
+  if (/\.(html|htm|xhtml)$/i.test(p)) return "html";
+  if (/\.(mmd|mermaid)$/i.test(p)) return "mermaid";
+  return /\.(puml|plantuml|pu)$/i.test(p) ? "plantuml" : "";
+}
+
+// isDiagramKind: a kind whose whole file is one diagram (mddiff's
+// Kind.Diagram).
+export function isDiagramKind(kind) {
+  return kind === "mermaid" || kind === "plantuml";
 }
 
 // sideLines is one side's lines of a file diff's rows, in order — what the

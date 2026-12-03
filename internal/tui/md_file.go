@@ -49,7 +49,7 @@ func (m Model) openRenderedText(path, context, text string, line int, doc *openF
 	kind := mddiff.KindOf(path)
 	switch {
 	case kind == "":
-		return m, i18n.T("rendered view: markdown and HTML files only")
+		return m, i18n.T("rendered view: markdown, HTML and diagram files only")
 	case len(text) > markdown.MaxInput:
 		return m, i18n.T("rendered view: the file is too large")
 	}
@@ -63,7 +63,8 @@ func (m Model) openRenderedText(path, context, text string, line int, doc *openF
 	if m.promptStore != nil {
 		l.pref = m.promptStore.MdDiff()
 	}
-	l.dgOn = l.pref.Diagrams == promptstate.DiagramsOn
+	// a diagram file is drawn at once: opening it rendered asks for the drawing
+	l.dgOn = l.pref.Diagrams == promptstate.DiagramsOn || l.kind.Diagram()
 	m = m.pushLayer(l)
 	if line > 0 {
 		w, h := m.overlayDims()
@@ -71,7 +72,7 @@ func (m Model) openRenderedText(path, context, text string, line int, doc *openF
 		l.layout(m, w, body)
 		m = l.jumpTo(m, line, w, body)
 	}
-	if l.pref.Diagrams == "" {
+	if l.pref.Diagrams == "" && !l.kind.Diagram() {
 		if n := l.diagramCount(); n > 0 {
 			m = m.askDiagrams(n)
 		}
@@ -196,10 +197,78 @@ func (m Model) previewRenderedKey(msg tea.KeyMsg) (Model, tea.Cmd, bool) {
 	return nm, nil, true
 }
 
+// stackFileAt is the file of a stacked pane the reader is on: the cursor's
+// while the cursor is on screen, else the one at the top line (the pager keys
+// scroll without moving the cursor); line is the 1-based line of that file
+// there, 0 on its header. ok false before the first file.
+func (p *stackPane) stackFileAt(m Model) (f streamFile, line int, ok bool) {
+	rows, _ := p.sv.geomOf(m, p)
+	at := p.d.p.sel
+	if p.d.p.cur >= p.d.p.sel && p.d.p.cur < p.d.p.sel+max(rows, 1) {
+		at = p.d.p.cur
+	}
+	fi := p.stream.fileAt(at)
+	if fi < 0 {
+		return streamFile{}, 0, false
+	}
+	f = p.stream.files[fi]
+	if f.shows() && at >= f.body && at < f.body+len(f.lines) {
+		line = at - f.body + 1
+	}
+	return f, line, true
+}
+
+// openRenderedStackFile is M in an overview split's STACKED file pane: the
+// file the reader is on, rendered. The stream is every file one after
+// another, so the view takes that file's own lines — a snapshot, like
+// blame's: it follows nothing and draws no notes (the stream, not a file
+// document, holds them).
+func (m Model) openRenderedStackFile(p *stackPane) Model {
+	f, line, ok := p.stackFileAt(m)
+	switch {
+	case !ok || !renderedPath(f.path):
+		m.statusMsg = i18n.T("rendered view: markdown, HTML and diagram files only")
+		return m
+	case f.folded:
+		m.statusMsg = i18n.T("rendered view: the file is folded (- unfolds it)")
+		return m
+	case !f.loaded:
+		m.statusMsg = i18n.T("rendered view: the file is still loading")
+		return m
+	case !f.shows():
+		m.statusMsg = i18n.T("rendered view: not a text file")
+		return m
+	}
+	rows := make([]string, len(f.lines))
+	for i, ln := range f.lines {
+		if !ln.src {
+			m.statusMsg = i18n.T("rendered view: not a text file")
+			return m
+		}
+		rows[i] = ln.raw
+	}
+	context := ""
+	if ov := p.sv.left.doc(); ov != nil && ov.ov != nil {
+		if src := anchorSource(ov); src.kind == srcWorktree {
+			context = i18n.T("working tree")
+		} else if src.rev != "" {
+			context = shortHash(src.rev)
+		}
+	}
+	if line == 1 {
+		line = 0
+	}
+	nm, why := m.openRenderedText(f.path, context, strings.Join(rows, "\n"), line, nil)
+	if why != "" {
+		nm.statusMsg = why
+	}
+	return nm
+}
+
 // openRenderedBlame is M in blame: the blamed file rendered.
 func (m Model) openRenderedBlame(b *blameView) Model {
 	if !renderedPath(b.ctx.path) {
-		m.statusMsg = i18n.T("rendered view: markdown and HTML files only")
+		m.statusMsg = i18n.T("rendered view: markdown, HTML and diagram files only")
 		return m
 	}
 	if b.loading || b.err != nil || len(b.lines) == 0 {
@@ -418,7 +487,8 @@ func (m Model) autoRenderedDiff(dv *diffView, tag string, parked bool) Model {
 	}
 	dv.mdAutoTag = tag
 	busy := dv.search.active() || dv.search.typing || dv.cs.on || dv.lsel.on || m.actionMenu != nil || m.modal != nil
-	if parked || busy || dv.stk != nil || dv.compare || m.topLayer() != layer(dv) || !renderedPath(dv.title) {
+	if parked || busy || dv.stk != nil || dv.compare || m.topLayer() != layer(dv) || !renderedPath(dv.title) || mddiff.KindOf(dv.title).Diagram() {
+		// (a diagram file's diff stays source: the setting is about files that are TEXT)
 		return m
 	}
 	nm, why := m.openMdDiffAs(true)

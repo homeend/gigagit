@@ -39,18 +39,36 @@ export function newerSrc(ctx) {
   if (ctx.state === "unstaged" || ctx.state === "untracked") return { src: "worktree" };
   return null;
 }
+// parsePlace is the rendered view's "line" or "line:column" (the blocks of a
+// minified page share a line): {n, col}, 7 digits each; n 0 = not a place.
+export function parsePlace(text) {
+  const m = /^([0-9]+)(?::([0-9]*))?$/.exec(String(text || "").trim());
+  if (!m) return { n: 0, col: 0 };
+  return { n: Number(m[1].slice(0, 7)), col: Number((m[2] || "").slice(0, 7)) };
+}
+
+// placeAnswer is gotoAnswer for a prompt that takes a column too.
+export function placeAnswer(text) {
+  const t = String(text || "").trim();
+  const p = parsePlace(t);
+  if (p.n || /^([0-9]+(:[0-9]*)?)?$/.test(t)) return { ...p, why: "" };
+  return { n: 0, col: 0, why: "type a line number, or line:column" };
+}
 // --- end gotoline model ---
 
-// openGotoLine asks for a line number and hands it to onLine.
-export function openGotoLine(onLine) {
+// openGotoLine asks for a line number and hands it to onLine. cols: the
+// prompt takes line:column too, and onLine gets (line, column) — 0 when no
+// column was typed.
+export function openGotoLine(onLine, { cols = false } = {}) {
+  const answer = cols ? placeAnswer : gotoAnswer;
   openPrompt({
     title: "Go to line",
-    placeholder: "line number",
+    placeholder: cols ? "line number, or line:column" : "line number",
     allowEmpty: true, // enter on an empty field cancels, as on 0
-    validate: (v) => gotoAnswer(v).why,
+    validate: (v) => answer(v).why,
     onSubmit: (v) => {
-      const n = gotoAnswer(v).n;
-      if (n) onLine(n);
+      const a = answer(v);
+      if (a.n) onLine(a.n, a.col || 0);
     },
   });
 }
