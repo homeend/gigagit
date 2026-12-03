@@ -102,7 +102,12 @@ as HTML, the TUI lays it out in rows) ·
 **rendered files outside a diff** (`M` in the file viewer, the focused `F`
 preview and blame — the TUI also in the View-file preview and an overview
 split's file side: the diff's rendered view on ONE text, one column, at the
-reader's line, a snapshot with no notes; `[ui] rendered_diff` opens a
+reader's line — the cursor's while it is on screen, else the first line on
+screen — following the view it was opened over (a file read again is
+rendered again; blame's stays a snapshot) and drawing that view's notes
+under their block with its keys (`}` `{` `d` `r`; the TUI also `enter`, the
+web the box's own buttons); the F preview draws no notes in either;
+`[ui] rendered_diff` opens a
 markdown / HTML diff rendered at once — in the TUI when the diff loads, esc
 leaving both; in the web only for a file opened by enter or a click, never
 for one the list's cursor passes, since the view is a layer) ·

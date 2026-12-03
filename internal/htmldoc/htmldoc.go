@@ -43,6 +43,7 @@ type node struct {
 	tag  string // "" = a text
 	text string // a text: decoded
 	at   int    // the line the token starts on
+	col  int    // the byte column (1-based) it starts at; a text: its first non-space byte's, on line
 	// line / end: a text's first and last line holding something other than
 	// white space (0: blank).
 	line, end int
@@ -61,6 +62,7 @@ func Parse(src string) markdown.Doc {
 	s.walk(root.kids)
 	s.flush()
 	c.clamp(s.out)
+	columns(s.out)
 	if s.out == nil {
 		s.out = []markdown.Block{}
 	}
@@ -144,20 +146,27 @@ func build(src string) (*node, int) {
 	root := &node{tag: "#root"}
 	b := builder{stack: []*node{root}}
 	z := html.NewTokenizer(strings.NewReader(src))
-	z.AllowCDATA(true) // XHTML: a CDATA section is text
-	line, seen := 1, 0
+	z.AllowCDATA(true)            // XHTML: a CDATA section is text
+	line, seen, lineAt := 1, 0, 0 // lineAt: the bytes before the current line
 	for {
 		tt := z.Next()
 		raw := z.Raw()
-		at := line
+		at, col := line, seen-lineAt+1
+		if i := bytes.LastIndexByte(raw, '\n'); i >= 0 {
+			lineAt = seen + i + 1
+		}
 		seen += len(raw)
 		line += bytes.Count(raw, newline)
 		switch tt {
 		case html.ErrorToken:
 			return root, seen
 		case html.TextToken:
-			n := &node{at: at, nl: bytes.Count(raw, newline)}
+			n := &node{at: at, col: col, nl: bytes.Count(raw, newline)}
 			if i := bytes.IndexFunc(raw, notSpace); i >= 0 {
+				n.col = col + i
+				if k := bytes.LastIndexByte(raw[:i], '\n'); k >= 0 {
+					n.col = i - k
+				}
 				if b.top().tag == "head" { // text ends a head whose end tag was left out
 					b.stack = b.stack[:len(b.stack)-1]
 				}
@@ -169,7 +178,7 @@ func build(src string) (*node, int) {
 			b.add(n)
 		case html.StartTagToken, html.SelfClosingTagToken:
 			name, more := z.TagName()
-			n := &node{tag: string(name), at: at, leaf: tt == html.SelfClosingTagToken}
+			n := &node{tag: string(name), at: at, col: col, leaf: tt == html.SelfClosingTagToken}
 			if n.leaf { // <script/> holds no script: what follows is the page
 				z.NextIsNotRawText()
 			}
@@ -317,16 +326,20 @@ type flow struct {
 	fresh     bool // nothing since the start or a break: a space is not owed
 	space     bool // white space was seen since the last emitted text
 	line, end int
+	col       int // the column the run starts at on line
 }
 
 func newFlow() flow { return flow{fresh: true} }
 
-func (f *flow) mark(line, end int) {
+func (f *flow) mark(line, end, col int) {
 	if line <= 0 {
 		return
 	}
-	if f.line == 0 || line < f.line {
-		f.line = line
+	switch {
+	case f.line == 0 || line < f.line:
+		f.line, f.col = line, col
+	case line == f.line && col > 0 && (f.col == 0 || col < f.col):
+		f.col = col
 	}
 	f.end = max(f.end, end, line)
 }
@@ -392,7 +405,7 @@ func hoist(out, in []markdown.Inline) ([]markdown.Inline, []markdown.Inline) {
 func (c *conv) inline(f *flow, n *node, depth int) []markdown.Inline {
 	if n.tag == "" {
 		if t := f.text(n.text); t != "" {
-			f.mark(n.line, n.end)
+			f.mark(n.line, n.end, n.col)
 			return []markdown.Inline{{Kind: markdown.InText, Text: t}}
 		}
 		return nil
@@ -422,7 +435,7 @@ func (c *conv) inline(f *flow, n *node, depth int) []markdown.Inline {
 	case n.tag == "img":
 		out := lead(f, nil)
 		f.owed()
-		f.mark(n.at, n.at)
+		f.mark(n.at, n.at, n.col)
 		return append(out, markdown.Inline{Kind: markdown.InImage, Text: strings.Join(strings.Fields(n.attr["alt"]), " "), URL: httpURL(n.attr["src"])})
 	case strongTags[n.tag]:
 		return wrap(markdown.InStrong)
@@ -529,7 +542,7 @@ type sink struct {
 
 func (s *sink) flush() {
 	if in := trimTail(s.cur); len(in) > 0 {
-		s.out = append(s.out, markdown.Block{Kind: markdown.KindPara, Inline: in, Line: s.f.line, End: s.f.end})
+		s.out = append(s.out, markdown.Block{Kind: markdown.KindPara, Inline: in, Line: s.f.line, End: s.f.end, Col: s.f.col})
 	}
 	s.cur, s.f = nil, newFlow()
 }
@@ -561,14 +574,14 @@ func (s *sink) block(n *node) {
 	case headings[n.tag]:
 		f := newFlow()
 		if in := trimTail(s.c.inlineKids(&f, n, 0)); len(in) > 0 {
-			s.out = append(s.out, markdown.Block{Kind: markdown.KindHeading, Level: int(n.tag[1] - '0'), Inline: in, Line: f.line, End: f.end})
+			s.out = append(s.out, markdown.Block{Kind: markdown.KindHeading, Level: int(n.tag[1] - '0'), Inline: in, Line: f.line, End: f.end, Col: f.col})
 		}
 	case n.tag == "hr":
-		s.out = append(s.out, markdown.Block{Kind: markdown.KindRule, Line: n.at, End: n.at})
+		s.out = append(s.out, markdown.Block{Kind: markdown.KindRule, Line: n.at, End: n.at, Col: n.col})
 	case n.tag == "dt":
 		f := newFlow()
 		if in := trimTail(s.c.inlineKids(&f, n, 1)); len(in) > 0 {
-			s.out = append(s.out, markdown.Block{Kind: markdown.KindPara, Inline: []markdown.Inline{{Kind: markdown.InStrong, In: in}}, Line: f.line, End: f.end})
+			s.out = append(s.out, markdown.Block{Kind: markdown.KindPara, Inline: []markdown.Inline{{Kind: markdown.InStrong, In: in}}, Line: f.line, End: f.end, Col: f.col})
 		}
 	case listTags[n.tag] && s.depth < markdown.MaxDepth:
 		s.list(n)
@@ -743,7 +756,11 @@ func (s *sink) pre(n *node) {
 	}
 	for i := range spans { // a newline written as an entity moves no source line
 		l := min(max(spans[i].Line, n.at), s.c.total)
-		spans[i] = markdown.LineSpan{Line: l, End: l}
+		col := 1 // a later line of the block starts its own source line
+		if l == n.at {
+			col = n.col // on the tag's line: the block's column
+		}
+		spans[i] = markdown.LineSpan{Line: l, End: l, Col: col}
 	}
 	b := markdown.Block{Kind: markdown.KindCode, Lang: lang, Lines: lines, RowLines: spans,
 		Line: spans[0].Line, End: spans[len(spans)-1].End}
@@ -807,7 +824,7 @@ func (s *sink) table(n *node) {
 			if in == nil {
 				in = []markdown.Inline{}
 			}
-			f.mark(cf.line, cf.end)
+			f.mark(cf.line, cf.end, cf.col)
 			if k.tag != "th" {
 				r.head = false
 			}
@@ -820,9 +837,9 @@ func (s *sink) table(n *node) {
 			return
 		}
 		r.head = r.head || inHead
-		r.span = markdown.LineSpan{Line: f.line, End: f.end}
+		r.span = markdown.LineSpan{Line: f.line, End: f.end, Col: f.col}
 		if f.line == 0 {
-			r.span = markdown.LineSpan{Line: tr.at, End: tr.at}
+			r.span = markdown.LineSpan{Line: tr.at, End: tr.at, Col: tr.col}
 		}
 		rows = append(rows, r)
 	}
@@ -889,7 +906,7 @@ func (s *sink) table(n *node) {
 				in = append(in, c...)
 			}
 			if len(in) > 0 {
-				s.out = append(s.out, markdown.Block{Kind: markdown.KindPara, Inline: in, Line: r.span.Line, End: r.span.End})
+				s.out = append(s.out, markdown.Block{Kind: markdown.KindPara, Inline: in, Line: r.span.Line, End: r.span.End, Col: r.span.Col})
 			}
 		}
 		return
@@ -932,6 +949,47 @@ func (s *sink) table(n *node) {
 		b.End = max(b.End, sp.End)
 	}
 	s.out = append(s.out, b)
+}
+
+// columns keeps a column only where the line alone does not name a place:
+// on a leaf (a paragraph, a heading, a rule, a code line, a table row) that
+// starts on the same line as another one — a minified page is one line. An
+// ordinary file, one block per line, carries none.
+func columns(blocks []markdown.Block) {
+	on := map[int]int{} // start line → leaves starting there
+	var walk func(bs []markdown.Block, fn func(line int, col *int))
+	walk = func(bs []markdown.Block, fn func(line int, col *int)) {
+		for i := range bs {
+			b := &bs[i]
+			switch b.Kind {
+			case markdown.KindList:
+				b.Col = 0
+				for j := range b.Items {
+					walk(b.Items[j].Blocks, fn)
+				}
+			case markdown.KindQuote:
+				b.Col = 0
+				walk(b.Blocks, fn)
+			case markdown.KindCode, markdown.KindTable:
+				b.Col = 0
+				for j := range b.RowLines {
+					fn(b.RowLines[j].Line, &b.RowLines[j].Col)
+				}
+			default:
+				fn(b.Line, &b.Col)
+			}
+		}
+	}
+	walk(blocks, func(line int, _ *int) {
+		if line > 0 {
+			on[line]++
+		}
+	})
+	walk(blocks, func(line int, col *int) {
+		if on[line] < 2 {
+			*col = 0
+		}
+	})
 }
 
 // clamp is the last word on line numbers: whatever the markup did, a block

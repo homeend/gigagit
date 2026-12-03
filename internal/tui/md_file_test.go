@@ -88,7 +88,7 @@ func TestRenderedFileHasNoDiffKeys(t *testing.T) {
 func TestRenderedFileIgnoresADiffBelow(t *testing.T) {
 	t.Parallel()
 	m := mdModelFor("spec.md", "# Old\n\nold text\n", "# New\n\nnew text\n", 100, 30)
-	m, why := m.openRenderedText("spec.md", "", "# Only\n\nthe file\n", 0)
+	m, why := m.openRenderedText("spec.md", "", "# Only\n\nthe file\n", 0, nil)
 	l, ok := m.topLayer().(*mdDiffLayer)
 	if !ok {
 		t.Fatalf("no view: %q", why)

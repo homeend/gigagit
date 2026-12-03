@@ -320,3 +320,43 @@ func TestMdDiagramPassIsCancelledWhenTheViewCloses(t *testing.T) {
 		t.Fatal("the pass outlives its view")
 	}
 }
+
+// A drawing inside a list or a quote has less room than the column: cut
+// there, it is said — and its rows are still one drawing (compared whole).
+func TestMdNestedDiagramCutIsSaid(t *testing.T) {
+	t.Parallel()
+	flow := "```mermaid\nsequenceDiagram\nAlice->>Bob: a message of some length\n```\n"
+	nested := ""
+	for _, ln := range strings.Split(strings.TrimSuffix(flow, "\n"), "\n") {
+		nested += "> > > > > " + ln + "\n"
+	}
+	cutAt := func(src string, w int) (bool, *mdDiffLayer) {
+		m, l := mdLayerFor(t, "# T\n\n"+src, "# T\n\n"+src+"\nMore.\n", w, 40)
+		m = mdAnswer(t, m, "Draw")
+		mdHeader(m, l)
+		return l.dgCut, l
+	}
+	// the narrowest window that shows the drawing whole at the top level
+	w := 200
+	for ; w > 30; w-- {
+		if cut, _ := cutAt(flow, w-1); cut {
+			break
+		}
+	}
+	if cut, _ := cutAt(flow, w); cut {
+		t.Fatalf("width %d cuts the top-level drawing", w)
+	}
+	cut, l := cutAt(nested, w)
+	art := 0
+	for _, r := range l.rows[1] {
+		if r.art != "" {
+			art++
+		}
+	}
+	if art == 0 {
+		t.Fatalf("the nested drawing's rows lost their name (rows %d)", len(l.rows[1]))
+	}
+	if !cut {
+		t.Fatalf("a nested drawing cut at width %d is not said (header %q)", w, l.diagramNote())
+	}
+}

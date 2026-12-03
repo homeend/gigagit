@@ -108,10 +108,16 @@ type mdRow struct {
 	// markdown.Options.Lines): one line for a code line and a table row, the
 	// whole block's range for prose, whose lines the inline pass joined.
 	src, srcEnd int
+	// col is the byte column the row's block starts at on line src, when the
+	// line alone does not name its place (markdown.Block.Col: a minified
+	// HTML page is one line); 0 otherwise.
+	col int
 	// art names the DRAWING a row belongs to (a diagram block's row,
 	// md_diff_diagrams.go mdArtID): such rows are compared whole, never
 	// word by word.
 	art string
+	// cut: the row was wider than its room and lost its end (mdClip).
+	cut bool
 }
 
 // mdRun is a stretch of runes of one class, the unit inline layout works in.
@@ -184,7 +190,7 @@ func mdBlock(b markdown.Block, width int) []mdRow {
 			switch {
 			case k < 0:
 			case len(b.RowLines) == len(b.Lines): // a source that names each line (HTML)
-				rows[i].src, rows[i].srcEnd = b.RowLines[k].Line, b.RowLines[k].End
+				rows[i].src, rows[i].srcEnd, rows[i].col = b.RowLines[k].Line, b.RowLines[k].End, b.RowLines[k].Col
 			default:
 				line(i, b.Line+1+k)
 			}
@@ -195,9 +201,9 @@ func mdBlock(b markdown.Block, width int) []mdRow {
 			for i := range rows {
 				switch {
 				case len(b.Head) > 0 && i < 2: // the head and the rule under it
-					rows[i].src, rows[i].srcEnd = b.RowLines[0].Line, b.RowLines[0].End
+					rows[i].src, rows[i].srcEnd, rows[i].col = b.RowLines[0].Line, b.RowLines[0].End, b.RowLines[0].Col
 				case k < len(b.RowLines):
-					rows[i].src, rows[i].srcEnd = b.RowLines[k].Line, b.RowLines[k].End
+					rows[i].src, rows[i].srcEnd, rows[i].col = b.RowLines[k].Line, b.RowLines[k].End, b.RowLines[k].Col
 					k++
 				}
 			}
@@ -208,7 +214,7 @@ func mdBlock(b markdown.Block, width int) []mdRow {
 		}
 	default:
 		for i := range rows {
-			rows[i].src, rows[i].srcEnd = b.Line, b.End
+			rows[i].src, rows[i].srcEnd, rows[i].col = b.Line, b.End, b.Col
 		}
 	}
 	return rows
@@ -275,7 +281,8 @@ func mdPrefix(rows []mdRow, first, rest string, c syntax.Class) []mdRow {
 		if i > 0 { // a continuation's prefix is layout; the first row's marker is text
 			extra = len([]rune(lead.text))
 		}
-		rows[i] = mdRow{text: lead.text + rows[i].text, cls: append(lead.cls, rows[i].cls...), pre: rows[i].pre, cont: rows[i].cont, hard: rows[i].hard, lead: rows[i].lead + extra, src: rows[i].src, srcEnd: rows[i].srcEnd}
+		// every other field is the row's own (its lines, its drawing's name)
+		rows[i].text, rows[i].cls, rows[i].lead = lead.text+rows[i].text, append(lead.cls, rows[i].cls...), rows[i].lead+extra
 	}
 	return rows
 }
@@ -381,7 +388,7 @@ func mdClip(row mdRow, width int) mdRow {
 		w += cw
 		n++
 	}
-	return mdRow{text: string(r[:n]), cls: row.cls[:n], pre: row.pre, src: row.src, srcEnd: row.srcEnd}
+	return mdRow{text: string(r[:n]), cls: row.cls[:n], pre: row.pre, src: row.src, srcEnd: row.srcEnd, col: row.col, art: row.art, cut: true}
 }
 
 // mdTable lays a table out in aligned columns sized to their widest cell.

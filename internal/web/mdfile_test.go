@@ -22,10 +22,17 @@ func TestRenderedFileIsWiredEverywhere(t *testing.T) {
 		return string(b)
 	}
 	checks := []struct{ file, want, why string }{
-		{"mddiff.js", `export { closeMdDiff, mdDiffRefusal, openMdDiff, openRenderedFile };`, "the one-file open is exported"},
+		{"mddiff.js", `export { closeMdDiff, lineOnScreen, mdDiffRefusal, openMdDiff, openRenderedFile };`, "the one-file open is exported"},
 		{"mddiff.js", `if (view && view.file) return { single: true, marks: false, partial: false, diagrams };`, "one text: one whole column, nothing marked, whatever the diff view remembers"},
-		{"mddiff.js", `if (view && view.file) return false; // one text: no columns, changes or notes to act on`, "the diff-only keys are not taken"},
-		{"mddiff.js", `return openMdDiff({ path: src.path, title: src.title, diff: { rows }, file: true, line: src.line }, still, null);`, "no note host: a diff under the page is not this file's source"},
+		{"mddiff.js", `    // one text: no columns or changes; its notes take the viewer's keys`, "the diff-only keys are not taken"},
+		{"mddiff.js", `return openMdDiff({ path: src.path, title: src.title, diff: fileDiff(src.lines), file: true, line: src.line, lines: src.lines, fhost }, still, null);`, "no DIFF note host: a diff under the page is not this file's source"},
+		{"mddiff.js", `document.addEventListener("gg:filepaint", () => {`, "the view follows the view it was opened over"},
+		{"mddiff.js", `placeNotes(view.res, view.maps, fn.map((n) => ({ ...n, side: "new", line: n.end })))`, "a file's note hangs under the unit holding its last line"},
+		{"viewer.js", `document.dispatchEvent(new Event("gg:filepaint"));`, "the viewer says when it painted"},
+		{"wtfinder.js", `document.dispatchEvent(new Event("gg:filepaint"));`, "the preview says when it painted"},
+		{"viewer.js", `line: lineOnScreen(viewerEl(), ".vline", view.cur) }`, "the viewer hands the line the reader is on"},
+		{"wtfinder.js", `line: lineOnScreen(wtfEl(), ".vline", pv.cur + 1) }`, "the preview hands the line the reader is on"},
+		{"filehist.js", `line: lineOnScreen(blameEl(), ".bline") }`, "blame hands its first line on screen"},
 		{"viewer.js", `case "M": if (!canRenderViewer()) return false; renderViewerFile(); break;`, "M in the file viewer"},
 		{"viewer.js", `return !view.ov && !view.diff && !view.image && !view.placeholder && view.lines.length > 0 && !!renderedKind(view.path);`, "only a file's own text"},
 		{"viewer.js", `<button data-vact="rendered"`, "the viewer's footer has the pointer path"},

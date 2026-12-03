@@ -17,7 +17,7 @@ import { openViewer } from "./viewer.js";
 import { openInEditor } from "./editor.js";
 import { finishPaint, onPainted, paintTable } from "./diffpaint.js";
 import { fetchLineToks, fetchToks, holdsEnd, patchCells, patchRows } from "./difftok.js";
-import { openRenderedFile } from "./mddiff.js";
+import { lineOnScreen, openRenderedFile } from "./mddiff.js";
 import { renderedKind } from "./mdunits.js";
 
 // --- file history overlay ----------------------------------------------------
@@ -914,7 +914,7 @@ function blameKey(e) {
     e.preventDefault();
     const at = blameAt;
     if (!at || !renderedKind(at.path)) opLine("rendered view: markdown and HTML files only", true);
-    else openRenderedFile({ path: at.path, title: at.path + (at.rev ? " @ " + at.rev.slice(0, 8) : ""), lines: blameLines.map((l) => l.text) }, () => blameAt === at && !$("blame").classList.contains("hidden"));
+    else openRenderedFile({ path: at.path, title: at.path + (at.rev ? " @ " + at.rev.slice(0, 8) : ""), lines: blameLines.map((l) => l.text), line: lineOnScreen(blameEl(), ".bline") }, () => blameAt === at && !$("blame").classList.contains("hidden"));
     return true;
   }
   if (e.key === "d") {

@@ -127,6 +127,32 @@ type mdDiffLayer struct {
 	file bool
 	// auto: [ui] rendered_diff opened the view with its diff (leave).
 	auto bool
+	// doc is the file document a one-file view was opened over (nil: blame);
+	// docAt / docLen name the lines its text was read from, stale: it has no
+	// text to read now and the view shows the last one (refreshFile). fnotes
+	// are its notes placed on the rows (md_file.go).
+	doc    *openFile
+	docAt  *contentLine
+	docLen int
+	stale  bool
+	fnotes []mdFileNote
+	// docs are the two texts parsed (old, new), for text generation
+	// docsFor-1: parsed once, laid out as often as the view changes (parsed).
+	docs    [2]markdown.Doc
+	docsFor int
+	parses  int // how often the texts were parsed (a test's meter)
+}
+
+// parsed is the two texts as documents. A text is parsed once per change of
+// it (gen): tab, f, a resize, a note or a drawing lay the same documents out
+// again. Nothing writes into them — diagram.Replace copies what it changes.
+func (l *mdDiffLayer) parsed() [2]markdown.Doc {
+	if l.docsFor != l.gen+1 {
+		l.parses++
+		l.docs = [2]markdown.Doc{mddiff.Parse(l.kind, l.old), mddiff.Parse(l.kind, l.new)}
+		l.docsFor = l.gen + 1
+	}
+	return l.docs
 }
 
 // single / partial / marks are the remembered choices as this view applies
@@ -223,7 +249,7 @@ func (m Model) openMdDiffAs(auto bool) (Model, string) {
 	if len(l.old) > markdown.MaxInput || len(l.new) > markdown.MaxInput {
 		return m, i18n.T("rendered view: the file is too large")
 	}
-	if len(mddiff.Parse(l.kind, l.old).Blocks) == 0 && len(mddiff.Parse(l.kind, l.new).Blocks) == 0 {
+	if docs := l.parsed(); len(docs[0].Blocks) == 0 && len(docs[1].Blocks) == 0 {
 		// a page built by its scripts, a file of comments: nothing to read
 		return m, i18n.T("rendered view: this file shows no text")
 	}
@@ -241,7 +267,7 @@ func (m Model) openMdDiffAs(auto bool) (Model, string) {
 		l.auto = true
 	}
 	if l.pref.Diagrams == "" {
-		if n := mdDiagramCount(l.kind, l.old, l.new); n > 0 {
+		if n := l.diagramCount(); n > 0 {
 			m = m.askDiagrams(n)
 		}
 	}
@@ -255,6 +281,10 @@ func mdDiffTexts(full []textdiff.Row) (old, new string) { return mddiff.Texts(fu
 // refresh reads the texts again when the diff below was reloaded, so a line
 // number here is never one of an older text.
 func (l *mdDiffLayer) refresh(m Model) {
+	if l.file {
+		l.refreshFile()
+		return
+	}
 	_, d, ok := l.noteSource(m)
 	if !ok || d.loading || len(d.full) == 0 {
 		return
@@ -301,13 +331,16 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 	// The cursor's rows, its source line, and where it sat on screen.
 	ca, cb, rel, wasW := 0, 0, l.row-l.offset, l.colW
 	cside, cline, _, _ := l.cursorLines()
+	ccol := l.cursorCol()
 	if l.row >= 0 && l.row < len(l.disp) {
 		ca, cb = l.disp[l.row].na, l.disp[l.row].nb
 	}
 	l.key, l.colW, l.margin = key, colW, margin
 	l.dgWaiting, l.dgNotes, l.dgCut = false, [2][]diagram.Drawn{}, false
-	oldR := mdRows(l.drawn(mddiff.Parse(l.kind, l.old), colW, 0), colW)
-	newR := mdRows(l.drawn(mddiff.Parse(l.kind, l.new), colW, 1), colW)
+	docs := l.parsed()
+	oldR := mdRows(l.drawn(docs[0], colW, 0), colW)
+	newR := mdRows(l.drawn(docs[1], colW, 1), colW)
+	l.dgCut = mdArtCut(oldR) || mdArtCut(newR)
 	if strings.TrimSpace(l.old) == "" { // an added file has no old rows, not one blank one
 		oldR = nil
 	}
@@ -348,7 +381,7 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 	lineAt := make([]int, len(lines)) // line index → its display row (a change's first line: the change's first row)
 	if l.file {
 		for i := range newR {
-			l.disp = append(l.disp, mdLine{kind: mdLineSame, b: newR[i], nb: i + 1})
+			l.disp = append(l.disp, with(mdLine{kind: mdLineSame, b: newR[i], nb: i + 1})...)
 		}
 	}
 	var dels, adds []mdLine
@@ -394,7 +427,7 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 	} else { // the cursor stays on its row, and where it was on screen
 		if (colW != wasW || l.gen != l.builtGen || l.dgGen != l.builtDg) && cline > 0 { // the rows were laid out anew: only the source line still names the place
 			ca, cb = 0, 0
-			if no := mdRowAt(l.rows[cside], cline); cside == 0 {
+			if no := mdRowAtCol(l.rows[cside], cline, ccol); cside == 0 {
 				ca = no
 			} else {
 				cb = no
@@ -407,6 +440,25 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 		l.offset = l.row - rel
 		l.clamp(body)
 		l.follow()
+		// A change the cursor stands in keeps the focus (n / p put the cursor
+		// on the change they land): an earlier change on screen above it must
+		// not take the focus because the rows were laid out again. Only while
+		// that change starts on screen — a focus above the top row means "past
+		// the last change" to step, and n would stop working.
+		if l.row >= 0 && l.row < len(l.disp) {
+			d := l.disp[l.row]
+			if d.kind == mdLineDel || d.kind == mdLineAdd || (d.kind == mdLinePair && d.rk != textdiff.Same) {
+				at := -1
+				for i, s := range l.starts {
+					if s <= l.row {
+						at = i
+					}
+				}
+				if at >= 0 && l.starts[at] >= l.offset {
+					l.cur = at
+				}
+			}
+		}
 	}
 	l.builtGen, l.builtDg = l.gen, l.dgGen
 	// The rows moved: a selection over them is gone, a kept query is found
@@ -683,6 +735,9 @@ func (l *mdDiffLayer) render(m Model, below string) string {
 	if l.truncated {
 		note = i18n.T("  (alignment skipped: large file)")
 	}
+	if l.file && l.stale {
+		note += i18n.T("  (the file changed — showing the last text read)")
+	}
 	note += l.diagramNote()
 	avail := max(w-lipgloss.Width(right)-2, 1)
 	tail := "  " + l.context + note
@@ -703,6 +758,9 @@ func (l *mdDiffLayer) render(m Model, below string) string {
 	hint := mdDiffHint()
 	if l.file {
 		hint = mdFileHint()
+		if len(l.fnotes) > 0 {
+			hint = mdFileNoteHint()
+		}
 	}
 	if l.cs.on {
 		hint = charSelHint(l.cs, l.csRows)

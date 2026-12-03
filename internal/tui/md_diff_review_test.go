@@ -99,3 +99,94 @@ func TestMdDiffHeaderKeepsTheFileName(t *testing.T) {
 		t.Fatalf("header: %q", head)
 	}
 }
+
+// The texts are parsed when they change, not when the view is laid out
+// again: opening, tab, m, f, a resize and the diagram count are one parse.
+func TestMdDiffParsesEachTextOnce(t *testing.T) {
+	t.Parallel()
+	m := mdModelFor("spec.md", "# Old\n\n"+paras(30), "# New\n\n"+paras(30)+"\nMore.\n", 120, 30)
+	m = tempPromptStore(t, m)
+	m, why := m.openMdDiff()
+	l, ok := m.topLayer().(*mdDiffLayer)
+	if !ok {
+		t.Fatalf("no view: %q", why)
+	}
+	m = mdKey(m, l, "tab", "m", "f", "f", "tab", "n", "p", "g", "g")
+	m.width, m.height = 90, 24
+	mdScreen(m, l)
+	m.width, m.height = 140, 40
+	mdScreen(m, l)
+	if l.parses != 1 {
+		t.Fatalf("the texts were parsed %d times, want once", l.parses)
+	}
+	// another text is another parse — one
+	l.new += "\nAnd more.\n"
+	l.gen++
+	mdScreen(m, l)
+	mdKey(m, l, "tab")
+	if l.parses != 2 {
+		t.Fatalf("after a new text: %d parses, want 2", l.parses)
+	}
+}
+
+// The focused change is the one n / p landed, across tab and a resize: a
+// re-layout must not hand the focus to an earlier change that happens to be
+// on screen above it.
+func TestMdDiffFocusedChangeSurvivesARelayout(t *testing.T) {
+	t.Parallel()
+	old := paras(12)
+	new := strings.Replace(strings.Replace(old, "number 6 stays", "number 6 moved", 1), "number 7 stays", "number 7 moved", 1)
+	m := mdModelFor("spec.md", old, new, 140, 30)
+	m = tempPromptStore(t, m)
+	m, _ = m.openMdDiff()
+	l := m.topLayer().(*mdDiffLayer)
+	mdScreen(m, l)
+	if len(l.starts) != 2 {
+		t.Fatalf("changes: %d, want 2", len(l.starts))
+	}
+	m = mdKey(m, l, "n", "n")
+	if l.cur != 1 {
+		t.Fatalf("n n focused change %d, want the second", l.cur+1)
+	}
+	m = mdKey(m, l, "tab")
+	if l.cur != 1 {
+		t.Fatalf("tab moved the focus to change %d", l.cur+1)
+	}
+	m.width = 100
+	mdScreen(m, l)
+	if l.cur != 1 {
+		t.Fatalf("a resize moved the focus to change %d", l.cur+1)
+	}
+}
+
+// A kept focus must not strand n: deep inside a long change whose start is
+// above the screen, a re-layout leaves the focus to the scroll rule.
+func TestMdDiffNextChangeWorksAfterARelayoutInsideALongChange(t *testing.T) {
+	t.Parallel()
+	var a, b strings.Builder
+	a.WriteString("# T\n\n```\n")
+	b.WriteString("# T\n\n```\n")
+	for i := 0; i < 60; i++ {
+		fmt.Fprintf(&a, "old line %d\n", i)
+		fmt.Fprintf(&b, "new line %d\n", i)
+	}
+	a.WriteString("```\n\n" + paras(6) + "\nLast old.\n")
+	b.WriteString("```\n\n" + paras(6) + "\nLast new.\n")
+	m := mdModelFor("spec.md", a.String(), b.String(), 140, 30)
+	m = tempPromptStore(t, m)
+	m, _ = m.openMdDiff()
+	l := m.topLayer().(*mdDiffLayer)
+	mdScreen(m, l)
+	if len(l.starts) != 2 {
+		t.Fatalf("changes: %d, want 2", len(l.starts))
+	}
+	for i := 0; i < 45; i++ {
+		m = mdKey(m, l, "down")
+	}
+	m.width = 120
+	mdScreen(m, l)
+	m = mdKey(m, l, "n")
+	if l.cur != 1 || l.row < l.starts[1] {
+		t.Fatalf("n after a resize: change %d, row %d (the second starts at %d)", l.cur+1, l.row, l.starts[1])
+	}
+}

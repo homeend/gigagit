@@ -90,3 +90,94 @@ func TestMoreNotShown(t *testing.T) {
 		t.Errorf("a checkbox inside the item's paragraph is no task: %s", dump(doc, false))
 	}
 }
+
+// A minified page is one line: each block then names the byte column it
+// starts at, in order — the line alone names no place. A file with one
+// block per line carries no column at all.
+func TestColumnsOnlyWhereALineIsShared(t *testing.T) {
+	t.Parallel()
+	src := `<html><body><h1>Title</h1><p>First <b>para</b>.</p><ul><li>one</li><li>two</li></ul><hr><table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table><pre>code</pre><p>Last.</p></body></html>`
+	type at struct {
+		col  int
+		want string
+	}
+	var got []at
+	var walk func(bs []markdown.Block)
+	walk = func(bs []markdown.Block) {
+		for _, b := range bs {
+			switch b.Kind {
+			case markdown.KindList:
+				for _, it := range b.Items {
+					walk(it.Blocks)
+				}
+			case markdown.KindQuote:
+				walk(b.Blocks)
+			case markdown.KindCode, markdown.KindTable:
+				if b.Col != 0 {
+					t.Errorf("a %s block carries a column of its own", b.Kind)
+				}
+				for _, sp := range b.RowLines {
+					if sp.Line > 0 {
+						got = append(got, at{sp.Col, ""})
+					}
+				}
+			default:
+				got = append(got, at{b.Col, ""})
+			}
+		}
+	}
+	walk(Parse(src).Blocks)
+	wants := []string{"Title", "First", "one", "two", "<hr>", "a</td>", "c</td>", "<pre>", "Last."}
+	if len(got) != len(wants) {
+		t.Fatalf("leaves %d, want %d: %+v", len(got), len(wants), got)
+	}
+	last := 0
+	for i, g := range got {
+		if g.col <= last {
+			t.Fatalf("leaf %d: column %d does not follow %d", i, g.col, last)
+		}
+		last = g.col
+		if !strings.HasPrefix(src[g.col-1:], wants[i]) {
+			t.Errorf("leaf %d: column %d is at %q, want %q", i, g.col, src[g.col-1:min(len(src), g.col+9)], wants[i])
+		}
+	}
+	// one block per line: the line names the place
+	plain := "<h1>Title</h1>\n<p>First.</p>\n<ul>\n<li>one</li>\n<li>two</li>\n</ul>\n<pre>a\nb</pre>\n"
+	got = nil
+	walk(Parse(plain).Blocks)
+	for i, g := range got {
+		if g.col != 0 {
+			t.Errorf("an ordinary file's leaf %d carries column %d", i, g.col)
+		}
+	}
+	// two blocks on the second line of a file: columns count from that line
+	two := "<h1>T</h1>\n  <p>a</p><p>b</p>\n"
+	got = nil
+	walk(Parse(two).Blocks)
+	if len(got) != 3 || got[0].col != 0 || got[1].col != 6 || got[2].col != 14 {
+		t.Fatalf("columns on a later line: %+v", got)
+	}
+}
+
+// A <pre> line after the tag's own line starts its own source line: column
+// 1, in order before what follows the block on that line.
+func TestPreLineColumnOnALaterLine(t *testing.T) {
+	t.Parallel()
+	doc := Parse("<p>aaaaaaaaaaaaaaaa</p><pre>l1\nl2</pre><p>z</p><p>w</p>")
+	var pre *markdown.Block
+	var z markdown.Block
+	for i, b := range doc.Blocks {
+		if b.Kind == markdown.KindCode {
+			pre = &doc.Blocks[i]
+		}
+		if b.Kind == markdown.KindPara && len(b.Inline) == 1 && b.Inline[0].Text == "z" {
+			z = b
+		}
+	}
+	if pre == nil || len(pre.RowLines) != 2 {
+		t.Fatalf("no two-line pre: %+v", doc.Blocks)
+	}
+	if l2 := pre.RowLines[1]; l2.Line != 2 || l2.Col != 1 || z.Line != 2 || z.Col <= l2.Col {
+		t.Fatalf("l2 at %d:%d, z at %d:%d", l2.Line, l2.Col, z.Line, z.Col)
+	}
+}

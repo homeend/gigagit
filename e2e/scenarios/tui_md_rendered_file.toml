@@ -1,0 +1,42 @@
+name = "tui: M shows a markdown file rendered outside a diff, with the file's notes"
+
+# guide.md is committed and an agent left a note on its line 3. The file is
+# opened from the open-files list (ctrl+\): the viewer shows the SOURCE with
+# the note's box. M shows the same file rendered — the text, not the markup —
+# with the note under its paragraph and the viewer's note keys in the key
+# line; } puts the cursor on the noted block (the header names its source
+# line); esc is back in the viewer.
+[input]
+steps = [
+  { write = "guide.md", content = "# Guide\n\nSome **bold** text with `code`.\n\n## List\n\n- first item\n- second item\n\n| name | value |\n|------|-------|\n| a    | 1     |\n\nClosing paragraph.\n" },
+  { commit = "guide" },
+]
+
+[tui]
+size = "120x36"
+
+[[tui.step]]
+name = "viewer"
+doc = { name = "20260101T220100-cd34.toml", content = "format = 1\npath = \"guide.md\"\nstart = 3\nend = 3\nsummary = \"why bold?\"\nauthor = \"agent\"\nlines = [\"Some **bold** text with `code`.\"]\n" }
+keys = ["C-\\", "enter", "down", "enter"]
+screen_contains = ["View guide.md", "Some **bold** text", "why bold?", "[M] rendered"]
+
+[[tui.step]]
+name = "rendered"
+keys = ["M"]
+screen_contains = ["rendered: guide.md", "working tree", "Some bold text with code.", "• first item", "name │ value", "why bold?", "[}/{] notes  [d] delete"]
+screen_excludes = ["**bold**", "## List", "change "]
+
+[[tui.step]]
+name = "note-step"
+keys = ["}"]
+screen_contains = ["line 3 ", "why bold?"]
+
+[[tui.step]]
+name = "back"
+keys = ["esc"]
+screen_contains = ["View guide.md", "Some **bold** text"]
+screen_excludes = ["rendered: guide.md"]
+
+[expect]
+branch = "main"

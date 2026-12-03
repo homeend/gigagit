@@ -99,6 +99,11 @@ type Block struct {
 	// range holds its children's.
 	Line int `json:"l,omitempty"`
 	End  int `json:"e,omitempty"`
+	// Col is the byte column (1-based) the block starts at on its first
+	// line — set only by internal/htmldoc, and only for a block that shares
+	// that line with another one (a minified page): the line alone does not
+	// name its place then. 0: the line does.
+	Col int `json:"c,omitempty"`
 	// RowLines names the source lines of a code block's lines (one span per
 	// entry of Lines) or of a table's rows (the head's span first — zero for
 	// a table without one — then one per entry of Rows), for a source whose
@@ -114,10 +119,12 @@ type Block struct {
 	SVG     string `json:"svg,omitempty"`
 }
 
-// LineSpan is a range of source lines, 1-based and inclusive.
+// LineSpan is a range of source lines, 1-based and inclusive; Col as
+// Block.Col, for a code line or a table row.
 type LineSpan struct {
 	Line int `json:"l,omitempty"`
 	End  int `json:"e,omitempty"`
+	Col  int `json:"c,omitempty"`
 }
 
 // Item is one list item.

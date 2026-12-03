@@ -1,0 +1,30 @@
+rendered: spec.md  index → working tree                                                                       line 1  change 1/1  rows 1–8/8
+Spec                                                                 │ Spec
+                                                                     │
+• Show the rendered text                                             │ • Show the rendered text
+• Keep it fast                                                       │ • Keep it really fast
+                                                                     │
+                                                                     │ A new paragraph.
+                                                                     │
+Closing paragraph.                                                   │ Closing paragraph.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[tab] cols  [f] changes  [g] charts  [n/p] next  [/] find  [v] copy  [c] note  [:] line  [esc] back

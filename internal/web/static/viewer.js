@@ -26,7 +26,7 @@ import { isSwitcherKey, openSwitcher } from "./openfiles.js";
 import { openGotoLine } from "./gotoline.js";
 import { closeConsole } from "./console.js";
 import { closeFinder } from "./wtfinder.js";
-import { openRenderedFile } from "./mddiff.js";
+import { lineOnScreen, openRenderedFile } from "./mddiff.js";
 import { renderedKind } from "./mdunits.js";
 
 // --- viewer model (pure; guarded against Go) ---
@@ -1105,6 +1105,7 @@ function renderViewer(keep = false) {
     paintTable(viewerEl(), { head: open, open, close: "</div>", n: lines.length, row, tail: "</div>" }, { keep });
   }
   fitBox();
+  document.dispatchEvent(new Event("gg:filepaint")); // a rendered view over this file follows it (mddiff.js)
   // The rows are drawn plain; a kept query is painted near the screen.
   viewerLines.rowsChanged();
   if (viewerSearch.query && !view.ov) viewerLines.render();
@@ -2690,12 +2691,21 @@ function canRenderViewer() {
   return !view.ov && !view.diff && !view.image && !view.placeholder && view.lines.length > 0 && !!renderedKind(view.path);
 }
 
-// renderViewerFile opens the rendered view over the viewer, at the cursor's
-// line: a snapshot of the lines on screen.
+// renderViewerFile opens the rendered view over the viewer, where the reader
+// is: the cursor's line while it is on screen, else the first line on
+// screen. The view follows this viewer (gg:filepaint, fired by renderViewer):
+// its lines when the file is read again, and its notes.
 function renderViewerFile() {
   const id = view.id;
   const where = view.src === "commit" && view.rev ? " @ " + view.rev.slice(0, 8) : view.src === "shelf" ? " (shelf)" : "";
-  openRenderedFile({ path: view.path, title: view.path + where, lines: view.lines.map((l) => l.text), line: view.cur }, () => view.id === id && canRenderViewer());
+  const mine = () => view.id === id && !view.ov && !view.diff;
+  const host = {
+    live: () => (mine() ? { lines: canRenderViewer() ? view.lines.map((l) => l.text) : [], notes: shownNotes() } : null),
+    boxHTML: (n) => noteBoxHTML(n),
+    del: (n) => mine() && deleteNote(n),
+    ref: (n) => copyNoteRef(n),
+  };
+  openRenderedFile({ path: view.path, title: view.path + where, lines: view.lines.map((l) => l.text), line: lineOnScreen(viewerEl(), ".vline", view.cur) }, () => view.id === id && canRenderViewer(), host);
 }
 
 // ---- go to line (spec 2026-10-23-go-to-line) --------------------------------

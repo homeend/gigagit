@@ -753,7 +753,12 @@ threads, right-click a thread for resolve, mark and remove. It is the TUI's
 the file viewer (View file), a focused View-file or `F` preview, the file
 side of an overview split, and blame — in the TUI and in `gg web`. It opens
 the same view on that one file: one column, at the line you were on, with
-the cursor, `:`, search and diagrams; `esc` or `M` goes back. To read every
+the cursor, `:`, search and diagrams; `esc` or `M` goes back. The view
+follows the file — a change on disk is rendered again, the cursor staying on
+its line — and draws the file's notes (an agent's, a review's remarks) under
+their block: `}` / `{` step between them, `d` deletes and `r` copies the
+reference of the note on the cursor's block. A minified HTML page is one
+line: its blocks are named by column too (`line 1:2345`). To read every
 markdown or HTML diff rendered without pressing `M`, turn on **Rendered
 diffs** in Settings (`[ui] rendered_diff = true`); `M` then shows the source.
 

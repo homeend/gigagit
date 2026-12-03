@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 
 	"github.com/homeend/gigagit/internal/diagram"
 	"github.com/homeend/gigagit/internal/engine"
@@ -54,17 +53,17 @@ func mdArtID(b markdown.Block) string {
 	return b.Diagram + ":" + strconv.FormatUint(h.Sum64(), 36)
 }
 
-// mdDiagramCount is how many diagrams the file holds: the new text's, or
-// the old one's when the new text has none (a deleted file, a removed
-// diagram).
-func mdDiagramCount(kind mddiff.Kind, old, new string) int {
-	if kind != mddiff.Markdown {
+// diagramCount is how many diagrams the file holds: the new text's, or the
+// old one's when the new text has none (a deleted file, a removed diagram).
+func (l *mdDiffLayer) diagramCount() int {
+	if l.kind != mddiff.Markdown {
 		return 0
 	}
-	if n := len(diagram.Fences(mddiff.Parse(kind, new))); n > 0 {
+	docs := l.parsed()
+	if n := len(diagram.Fences(docs[1])); n > 0 {
 		return n
 	}
-	return len(diagram.Fences(mddiff.Parse(kind, old)))
+	return len(diagram.Fences(docs[0]))
 }
 
 // diagramOptions is how this view asks for a drawing at column width colW.
@@ -81,15 +80,7 @@ func (l *mdDiffLayer) drawn(doc markdown.Doc, colW int, side int) markdown.Doc {
 	}
 	p := &diagram.Picked{Options: mdDiagramOptions(colW)}
 	out := diagram.Replace(doc, func(f diagram.Fence) (diagram.Drawn, bool) {
-		d, ok := p.Pick(f)
-		if ok && d.OK() {
-			for _, ln := range d.Lines {
-				if lipgloss.Width(ln)+mdArtIndent > colW {
-					l.dgCut = true
-				}
-			}
-		}
-		return d, ok
+		return p.Pick(f)
 	})
 	// Missing with no pass in flight means the pass could not draw it (cut
 	// short, or the cache had no room): it stays source rather than
@@ -97,6 +88,17 @@ func (l *mdDiffLayer) drawn(doc markdown.Doc, colW int, side int) markdown.Doc {
 	l.dgWaiting = l.dgWaiting || (p.Missed > 0 && l.dgBusy)
 	l.dgNotes[side] = p.Notes
 	return out
+}
+
+// mdArtCut reports whether the layout cut a drawing's row: wider than the
+// room it had — the column, less what a list or a quote around it takes.
+func mdArtCut(rows []mdRow) bool {
+	for _, r := range rows {
+		if r.art != "" && r.cut {
+			return true
+		}
+	}
+	return false
 }
 
 // mdDiagramWhy is one refusal as the reader's line.
@@ -203,7 +205,7 @@ func (l *mdDiffLayer) toggleDiagrams(m Model) Model {
 		diagram.Recheck() // a tool installed outside gg is found by switching on again
 		l.dgEpoch++
 		l.pref.Diagrams = promptstate.DiagramsOn
-		if mdDiagramCount(l.kind, l.old, l.new) == 0 {
+		if l.diagramCount() == 0 {
 			m.statusMsg = i18n.T("diagrams on — this file has none")
 		}
 	} else {

@@ -1,0 +1,36 @@
+rendered: guide.md  working tree                                                                  line 1    rows 1–19/19
+  Guide
+
+  Some bold text with code.
+  ╭─ agent · 20260101T220100-cd34 · line 3 ────────────────────────────────────────────────────────────────────────────╮
+  │                                                                                                                    │
+  │ why bold?                                                                                                          │
+  │                                                                                                                    │
+  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  List
+
+  • first item
+  • second item
+
+  name │ value
+  ─────┼──────
+  a    │ 1
+
+  Closing paragraph.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[}/{] notes  [d] delete  [r] reference  [enter] full note  [esc] back  [/] find  [v] copy  [:] line  [g] charts

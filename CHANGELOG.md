@@ -9,6 +9,23 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
 ## Rendered markdown diff
 
 ### Added
+- **The one-file rendered view follows its file and shows its notes** (TUI
+  and `gg web`). The view `M` opens on a file outside a diff now reads the
+  view it was opened over: when the file changes on disk it is rendered
+  again and the cursor stays on its source line; a file that is gone keeps
+  the last text and the header says so. The file's notes — an agent's
+  notes, a review's remarks — are drawn under the block that holds their
+  line, with the viewer's keys: `}` / `{` step between them (staying in
+  this file), `d` deletes, `r` copies the reference, `enter` (TUI) shows
+  the whole note. Blame's rendered view stays the text as it was, without
+  notes. In `gg web` the view opens where you were reading: the cursor's
+  line while it is on screen, else the first line on screen (also from
+  blame).
+- **A place inside one long line.** A minified HTML page is one line, so
+  every row of its rendered view said "line 1". Blocks that share a source
+  line now name their byte column too (`line 1:2345`), and the cursor keeps
+  its block across a resize or a re-read instead of jumping to the first
+  one. Ordinary files are unchanged. Notes and `:` still address lines.
 - **Rendered markdown / HTML outside a diff** (TUI and `gg web`). `M` now
   works wherever one file's own text is on screen, not only in a diff: the
   file viewer (View file), a focused View-file or `F` preview, the file side
@@ -16,8 +33,7 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   one file — one column, nothing marked — at the line you were on, with the
   line cursor, `:` go to line, search, copy (TUI) and `g` diagrams. `esc` or
   `M` goes back. The view's key line shows `[M] rendered` when the file is a
-  markdown or HTML file. The view is the text as it was when `M` was
-  pressed and shows no notes.
+  markdown or HTML file.
 - **`[ui] rendered_diff`** (Settings → Rendered diffs; off by default). With
   it on, the diff of a markdown or HTML file opens rendered at once: in the
   TUI `esc` leaves the diff and `M` shows the source; in `gg web` a file you
@@ -150,6 +166,15 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   folded here is folded in the diff.
 
 ### Fixed
+- TUI rendered view: a diagram inside a list or a quote that is cut at the
+  column now says "diagram cut" in the header (only a top-level one did),
+  and a changed nested diagram is compared whole, old picture and new, not
+  row by row.
+- TUI rendered diff: the focused change (`change 3/7`) no longer moves to an
+  earlier change on `tab` or a resize.
+- TUI rendered view: each version of the file is parsed once when the view
+  opens (it was parsed up to four times, and again on every `tab`, `f` and
+  resize).
 - **gg web: a note on a working-tree file edited since its diff was read is
   refused** instead of landing on whatever line now has that number (the
   diff pane and the rendered view). The page does not re-read an open

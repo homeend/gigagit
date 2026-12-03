@@ -1,0 +1,41 @@
+name = "tui: [ui] rendered_diff opens a markdown file's diff rendered"
+
+# The repository's config sets [ui] rendered_diff. Opening spec.md's
+# working-tree diff shows it rendered at once; esc leaves the view AND its
+# diff (the view stands for the diff the reader opened). Opened again, M
+# shows the source diff, and esc there closes it as always.
+[input]
+steps = [
+  { write = ".gg.toml", content = "[ui]\nrendered_diff = true\n" },
+  { write = "spec.md", content = "# Spec\n\n- Show the **rendered** text\n- Keep it fast\n\nClosing paragraph.\n" },
+  { commit = "spec" },
+  { write = "spec.md", content = "# Spec\n\n- Show the **rendered** text\n- Keep it *really* fast\n\nA new paragraph.\n\nClosing paragraph.\n" },
+]
+
+[tui]
+size = "140x30"
+
+[[tui.step]]
+name = "opens-rendered"
+keys = ["tab", "enter"]
+screen_contains = ["rendered: spec.md", "change 1/", "• Keep it really fast", "A new paragraph."]
+screen_excludes = ["**rendered**", "diff: spec.md"]
+
+[[tui.step]]
+name = "esc-leaves-both"
+keys = ["esc"]
+screen_excludes = ["rendered: spec.md", "diff: spec.md"]
+
+[[tui.step]]
+name = "source"
+keys = ["enter", "M"]
+screen_contains = ["diff: spec.md", "- Keep it *really* fast"]
+screen_excludes = ["rendered: spec.md"]
+
+[[tui.step]]
+name = "source-esc"
+keys = ["esc"]
+screen_excludes = ["rendered: spec.md", "diff: spec.md"]
+
+[expect]
+branch = "main"

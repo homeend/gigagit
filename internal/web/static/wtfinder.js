@@ -27,7 +27,7 @@ import { openInEditor } from "./editor.js";
 import { isSwitcherKey, openSwitcher } from "./openfiles.js";
 import { registerHelp } from "./menus.js";
 import { recallKey, recallOpen, recordSearch } from "./searchhist.js";
-import { openRenderedFile } from "./mddiff.js";
+import { lineOnScreen, openRenderedFile } from "./mddiff.js";
 import { renderedKind } from "./mdunits.js";
 
 // --- finder model (pure; guarded against Go) ---
@@ -437,10 +437,12 @@ function wtfBody() {
 
 // checkStamp re-stats the previewed file and reloads it when it moved (the
 // TUI's watchedDoc). Not while a surface covers F, a tab is hidden, or a
-// check is still out — over /mnt a stat can be slow.
+// check is still out — over /mnt a stat can be slow. The rendered view on
+// top does not stop it: opened over the preview it follows it (any other
+// rendered view on top costs one stat and a hidden repaint).
 async function checkStamp() {
   const top = topLayer();
-  if (!wtf.on || stampBusy || !previewPath || document.hidden || !top || top.id !== "wtf") return;
+  if (!wtf.on || stampBusy || !previewPath || document.hidden || !top || (top.id !== "wtf" && top.id !== "mdd")) return;
   const gen = previewGen;
   const path = previewPath;
   stampBusy = true;
@@ -512,6 +514,7 @@ function paintPreview(path, lines, placeholder, keep, image) {
     pvSearchBar.paint();
   }
   paintFoot();
+  document.dispatchEvent(new Event("gg:filepaint")); // a rendered view over the preview follows it (mddiff.js)
 }
 
 // paintPTitle names the previewed file, the PATH cut in the middle to the
@@ -659,13 +662,17 @@ function copyMarkedLink() {
 
 // gotoPvLine is : — line n gets the cursor, centred; past the end lands on
 // the last line and says so.
-// renderPreview is M: the previewed file rendered (markdown, HTML), at the
-// cursor's line — a snapshot of the lines on screen.
+// renderPreview is M: the previewed file rendered (markdown, HTML), where the
+// reader is — the cursor's line while it is on screen, else the first line
+// on screen. The view follows the preview (gg:filepaint, fired by
+// paintPreview) when the file is read again; the preview draws no notes.
 function renderPreview() {
   const path = previewPath;
   if (!renderedKind(path)) return opLine("rendered view: markdown and HTML files only", true);
   if (!pv.lines.length) return opLine("rendered view: not a text file", true);
-  openRenderedFile({ path, lines: pv.lines.map((l) => l.text), line: pv.cur + 1 }, () => wtf.on && previewPath === path);
+  const mine = () => wtf.on && previewPath === path;
+  const host = { live: () => (mine() ? { lines: pv.lines.map((l) => l.text), notes: [] } : null), boxHTML: () => "", del: () => {}, ref: () => {} };
+  openRenderedFile({ path, lines: pv.lines.map((l) => l.text), line: lineOnScreen(wtfEl(), ".vline", pv.cur + 1) }, mine, host);
 }
 
 function gotoPvLine() {
