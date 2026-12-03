@@ -56,6 +56,7 @@ const mddHome = document.createComment("mdd"); // the layer's own place in the p
 $("mdd").before(mddHome);
 const DIFF_HINT = "tab columns · f changes only · g diagrams · n / p change · / find · : line · c note · E edit · R reply · z fold · } { notes · esc back";
 const FILE_HINT = "g diagrams · / find · : line · ↑ ↓ cursor · esc back";
+const FILE_NOTE_HINT = "} { notes · d delete / r reference the note under the cursor · g diagrams · / find · : line · esc back";
 
 // ask is the request for one diff's rendered comparison: draw = the file's
 // Mermaid / PlantUML blocks as diagrams (the reader said yes), recheck = look
@@ -100,13 +101,12 @@ async function openMdDiff(src, still = () => true, host = null) {
   // a page built by its scripts, a file of comments: say so, never a blank view
   if (!((res && res.old) || []).length && !((res && res.new) || []).length) return src.auto ? undefined : opLine("rendered view: this file shows no text", true);
   if (src.auto && !(res.changes || []).length && !res.truncated) return opLine("no changes in the rendered text — this is the source diff (M shows it rendered)");
-  view = { res, title: src.title || src.path, path: src.path, diff: src.diff, maps: lineMaps(src.diff.rows), host, open: new Set(), cur: -1, at: null, col: "new", noteId: "", gone: false, sig: "", loading: null, failed: null, dia, file: !!src.file };
+  view = { res, title: src.title || src.path, path: src.path, diff: src.diff, maps: lineMaps(src.diff.rows), host, open: new Set(), cur: -1, at: null, col: "new", noteId: "", gone: false, sig: "", loading: null, failed: null, dia, file: !!src.file, fhost: src.fhost || null, lines: src.lines || [], stale: false };
   $("mdd-box").classList.toggle("file", view.file);
-  $("mdd-hint").textContent = view.file ? FILE_HINT : DIFF_HINT;
   $("mdd-close").title = view.file ? "back to the file (esc)" : "back to the diff (esc)";
   search.clear();
   bar.reset();
-  $("mdd-title").textContent = "rendered: " + view.title;
+  setTitle();
   // One file's view goes last in the body while it is open: the file viewer
   // shares its z-index and is mounted later, so M from the viewer would
   // otherwise open the view UNDER it. It goes back on close — a viewer
@@ -125,13 +125,119 @@ async function openMdDiff(src, still = () => true, host = null) {
 // openRenderedFile shows ONE text rendered: a file read outside a diff (the
 // file viewer, the F preview, blame). src is {path, lines, title, line} —
 // lines the file's source lines, line where the reader is. The same view as
-// a diff's with both sides this text: one column, nothing changed, no notes.
-// A snapshot of the lines it was handed.
-function openRenderedFile(src, still = () => true) {
+// a diff's with both sides this text: one column, nothing changed.
+//
+// fhost is the view the file was read in, when it can be read again:
+// {live(), boxHTML(n), del(n), ref(n)}. live() is what that view shows NOW —
+// {lines, notes} (notes: the file's own boxes, {id, start, end, …}), or null
+// when it shows another file. The host fires gg:filepaint after it paints,
+// and the view then follows it (followFile): other lines are rendered again,
+// the cursor kept on its line; the notes are drawn under their block.
+// Without a host (blame) the view is a snapshot with no notes.
+function openRenderedFile(src, still = () => true, fhost = null) {
   if (!src || !renderedKind(src.path)) return opLine("rendered view: markdown and HTML files only", true);
   if (!Array.isArray(src.lines) || !src.lines.length) return opLine(src.why || "rendered view: not a text file", true);
-  const rows = src.lines.map((t, i) => ({ left: t, right: t, left_no: i + 1, right_no: i + 1, kind: "same" }));
-  return openMdDiff({ path: src.path, title: src.title, diff: { rows }, file: true, line: src.line }, still, null);
+  return openMdDiff({ path: src.path, title: src.title, diff: fileDiff(src.lines), file: true, line: src.line, lines: src.lines, fhost }, still, null);
+}
+
+// fileDiff is one text as a diff with nothing changed: what the view renders.
+const fileDiff = (lines) => ({ rows: lines.map((t, i) => ({ left: t, right: t, left_no: i + 1, right_no: i + 1, kind: "same" })) });
+
+// lineOnScreen is where a reader of a list of line rows is: cur (1-based)
+// while its row is on screen, else the first row on screen — the line the
+// rendered view opens on. Rows are box's `sel` elements, data-i their 0-based
+// line. Measured from the painted rows: they wrap, and are painted in chunks.
+function lineOnScreen(box, sel, cur = 0) {
+  if (!box) return cur || 1;
+  const b = box.getBoundingClientRect();
+  const on = (el) => {
+    const r = el.getBoundingClientRect();
+    return r.bottom > b.top + 1 && r.top < b.bottom - 1;
+  };
+  const mine = cur > 0 ? box.querySelector(`${sel}[data-i="${cur - 1}"]`) : null;
+  if (mine && on(mine)) return cur;
+  for (const el of box.querySelectorAll(sel)) if (on(el)) return Number(el.dataset.i) + 1;
+  return cur || 1;
+}
+
+// --- the file under a one-file view ---------------------------------------------
+// fileLive is what the host shows now (null: no host, or another file there).
+const fileLive = () => (view && view.file && view.fhost ? view.fhost.live() : null);
+
+// fileNotes are the host's notes while the view shows the host's text.
+function fileNotes() {
+  const l = fileLive();
+  return l && !view.stale && Array.isArray(l.notes) ? l.notes : [];
+}
+
+const sameText = (a, b) => a.length === b.length && a.every((t, i) => t === b[i]);
+
+// followFile runs after the host repainted: its lines are rendered again when
+// they are other lines; a host with no text now (the file deleted, being
+// read) keeps the last text on screen, said in the title, without its notes.
+function followFile() {
+  if (!view || !view.file || !view.fhost) return;
+  const l = view.fhost.live();
+  const lines = l && Array.isArray(l.lines) ? l.lines : [];
+  const stale = !lines.length;
+  if (!stale && !sameText(lines, view.lines)) {
+    view.lines = lines;
+    view.stale = false;
+    setTitle();
+    return reload(fileDiff(lines));
+  }
+  if (stale !== view.stale || JSON.stringify(fileNotes()) !== view.sig) {
+    view.stale = stale;
+    setTitle();
+    paint(false);
+  }
+}
+
+function setTitle() {
+  $("mdd-title").textContent = "rendered: " + view.title + (view.stale ? " — the file changed: this is the last text read" : "");
+}
+
+let filePending = false;
+document.addEventListener("gg:filepaint", () => {
+  if (!view || !view.file || filePending) return;
+  filePending = true;
+  requestAnimationFrame(() => {
+    filePending = false;
+    followFile();
+  });
+});
+
+// fileNoteAt is the note on the cursor's unit: the first whose lines the
+// unit's lines hold (the viewer's rule: the note on the cursor's line).
+function fileNoteAt() {
+  const c = curUnit();
+  const sp = c ? unitSpan(c.u, view.maps[c.side]) : null;
+  return sp ? fileNotes().find((n) => n.start <= sp.last && n.end >= sp.first) || null : null;
+}
+
+// stepFileNote is } / { in a one-file view: the next / previous unit that
+// carries a note. It stays in this file (the viewer's walk on to the next
+// open file would swap the file under the view).
+function stepFileNote(dir) {
+  const els = Array.from(bodyEl().querySelectorAll(".mdd-notes"));
+  if (!els.length) return flash("no notes in this file");
+  const at = view.at ? view.at.row : -1;
+  const rows = els.map((el) => Number(el.dataset.i));
+  const next = dir > 0 ? rows.find((r) => r > at) : rows.filter((r) => r < at).pop();
+  if (next === undefined) return flash("no more notes");
+  landRow(next, "new");
+  const el = els[rows.indexOf(next)];
+  if (el) el.scrollIntoView({ block: "nearest" });
+}
+
+// onFileNote runs fn on the cursor's note; false when there is none (the key
+// is not the view's then).
+function onFileNote(fn) {
+  const n = fileNoteAt();
+  if (!n) return false;
+  if (n.readonly) flash("review remarks are read-only", true);
+  else fn(n);
+  return true;
 }
 
 // --- diagrams ------------------------------------------------------------------
@@ -209,9 +315,12 @@ function paint(fresh) {
   box.classList.toggle("marks", !view.file && (p.single || p.marks));
   const at = fresh ? null : topRow();
   const nc = notesNow();
-  const place = nc ? placeNotes(view.res, view.maps, nc.notes.filter(view.host.shown)) : null;
-  view.sig = noteSig(nc);
-  const boxes = (list) => list.map((n) => view.host.boxHTML(n, nc.ad, 0)).join("");
+  // a one-file view: the host's own notes, each under the unit holding its last line
+  const fn = view.file ? fileNotes() : [];
+  const place = nc ? placeNotes(view.res, view.maps, nc.notes.filter(view.host.shown)) : fn.length ? placeNotes(view.res, view.maps, fn.map((n) => ({ ...n, side: "new", line: n.end }))) : null;
+  view.sig = view.file ? JSON.stringify(fn) : noteSig(nc);
+  $("mdd-hint").textContent = !view.file ? DIFF_HINT : fn.length ? FILE_NOTE_HINT : FILE_HINT;
+  const boxes = (list) => list.map((n) => (view.file ? view.fhost.boxHTML(n) : view.host.boxHTML(n, nc.ad, 0))).join("");
   const plan = planRows(view.res, { single: p.single, partial: p.partial, open: view.open, place });
   let html = "";
   for (const e of plan) {
@@ -742,7 +851,16 @@ function onKey(e) {
     case " ": return take(() => pageCursor(1));
     case "M": return take(closeMdDiff);
   }
-  if (view && view.file) return false; // one text: no columns, changes or notes to act on
+  if (view && view.file) {
+    // one text: no columns or changes; its notes take the viewer's keys
+    switch (e.key) {
+      case "}": return take(() => stepFileNote(1));
+      case "{": return take(() => stepFileNote(-1));
+      case "d": return onFileNote((n) => view.fhost.del(n)) ? take(() => {}) : false;
+      case "r": return onFileNote((n) => view.fhost.ref(n)) ? take(() => {}) : false;
+    }
+    return false;
+  }
   switch (e.key) {
     case "c": return take(addNote);
     case "E": return take(() => onNote((n) => view.host.edit(n)));
@@ -784,6 +902,14 @@ bodyEl().addEventListener("click", (e) => {
     return paint(false);
   }
   if (!getSelection().isCollapsed) return; // a drag selects, it does not click
+  const act = view.file ? e.target.closest(".vnote [data-nact]") : null;
+  if (act) {
+    // a file note's own buttons (the viewer's box): through the viewer
+    const n = fileNotes().find((x) => x.id === act.closest(".vnote").dataset.note);
+    if (n && act.dataset.nact === "delete") view.fhost.del(n);
+    else if (n) view.fhost.ref(n);
+    return;
+  }
   const box = e.target.closest(".mdd-note[data-note]");
   if (box) {
     // A thread's link opens what it points at; its title is its fold handle.
@@ -840,8 +966,9 @@ registerHelp({
     "<b>E</b> edits and <b>R</b> answers the thread under the cursor, <b>z</b> / <b>Z</b> fold it / all, <b>}</b> / <b>{</b> step between threads, <b>a</b> hides the agents' notes; right-click a thread for the rest (resolve, mark, links, remove). " +
     "The three choices are remembered — the TUI's M in a diff. " +
     "<b>M outside a diff</b> — in the file viewer, the focused F preview and blame — shows that one file rendered in the same view: one column, nothing marked, " +
-    "with the cursor, <b>:</b>, the search and <b>g</b>; no notes, and the text is the one that was on screen when M was pressed. " +
+    "with the cursor, <b>:</b>, the search and <b>g</b>. It opens where the reader was (the cursor's line, else the first line on screen) and follows the file: a change on disk is rendered again, the cursor kept on its line. " +
+    "The file viewer's notes (an agent's, a review's remarks) are drawn under their block: <b>}</b> / <b>{</b> step between them, <b>d</b> deletes and <b>r</b> copies the reference of the note on the cursor's block. Blame's view is the text as it was, without notes. " +
     "Settings → <b>rendered diffs</b> ([ui] rendered_diff) opens a markdown or HTML file's diff rendered at once (M shows the source)",
 });
 
-export { closeMdDiff, mdDiffRefusal, openMdDiff, openRenderedFile };
+export { closeMdDiff, lineOnScreen, mdDiffRefusal, openMdDiff, openRenderedFile };

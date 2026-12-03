@@ -4,14 +4,19 @@ package tui
 // diff: the file viewer, a focused preview, an overview split's file side,
 // blame). The same layer as a diff's rendered view (md_diff.go) holding one
 // text: one column, nothing marked, no changes to step — and no diff below,
-// so no review notes. A snapshot of the text the view under it showed.
-// Spec: docs/superpowers/specs/2026-12-03-md-rendered-files-design.md.
+// so no review notes. Opened over a file document (not blame) it READS that
+// document each time it lays out: the text when the file was read again, and
+// the document's own notes (an agent's, a review's remarks), drawn under
+// their block with the viewer's keys.
+// Specs: docs/superpowers/specs/2026-12-03-md-rendered-files-design.md,
+// 2026-12-03-md-rendered-leftovers-design.md.
 
 import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/homeend/gigagit/internal/agentdocs"
 	"github.com/homeend/gigagit/internal/i18n"
 	"github.com/homeend/gigagit/internal/markdown"
 	"github.com/homeend/gigagit/internal/mddiff"
@@ -23,9 +28,24 @@ func mdFileHint() string {
 	return i18n.T("[g] charts  [/] find  [v] copy  [:] line  [esc] back")
 }
 
+// mdFileNoteHint is the key line while the file carries notes: the note keys
+// first, the way back still on screen.
+func mdFileNoteHint() string {
+	return i18n.T("[}/{] notes  [d] delete  [r] reference  [enter] full note  [esc] back  [/] find  [v] copy  [:] line  [g] charts")
+}
+
+// mdFileNote is one of the document's notes placed on a rendered row: row
+// number no of the layout.
+type mdFileNote struct {
+	no int
+	n  agentdocs.Note
+}
+
 // openRenderedText pushes the rendered view of one text, or returns why it
 // cannot (a translated notice). line > 0 puts the cursor on that source line.
-func (m Model) openRenderedText(path, context, text string, line int) (Model, string) {
+// doc is the file document the text was read from (nil: none — blame): the
+// view follows it (refreshFile) and draws its notes.
+func (m Model) openRenderedText(path, context, text string, line int, doc *openFile) (Model, string) {
 	kind := mddiff.KindOf(path)
 	switch {
 	case kind == "":
@@ -35,7 +55,10 @@ func (m Model) openRenderedText(path, context, text string, line int) (Model, st
 	case len(mddiff.Parse(kind, text).Blocks) == 0:
 		return m, i18n.T("rendered view: this file shows no text")
 	}
-	l := &mdDiffLayer{title: path, context: context, new: text, side: 1, kind: kind, file: true}
+	l := &mdDiffLayer{title: path, context: context, new: text, side: 1, kind: kind, file: true, doc: doc}
+	if doc != nil && len(doc.p.lines) > 0 {
+		l.docAt, l.docLen = &doc.p.lines[0], len(doc.p.lines)
+	}
 	if m.promptStore != nil {
 		l.pref = m.promptStore.MdDiff()
 	}
@@ -165,7 +188,7 @@ func (m Model) previewRenderedKey(msg tea.KeyMsg) (Model, tea.Cmd, bool) {
 	if line == 1 {
 		line = 0
 	}
-	nm, why := m.openRenderedText(d.path, docContext(d), text, line)
+	nm, why := m.openRenderedText(d.path, docContext(d), text, line, d)
 	if why != "" {
 		nm.statusMsg = why
 	}
@@ -190,16 +213,161 @@ func (m Model) openRenderedBlame(b *blameView) Model {
 	if b.ctx.rev != "" {
 		context = shortHash(b.ctx.rev)
 	}
-	nm, why := m.openRenderedText(b.ctx.path, context, strings.Join(rows, "\n"), b.sel+1)
+	nm, why := m.openRenderedText(b.ctx.path, context, strings.Join(rows, "\n"), b.sel+1, nil)
 	if why != "" {
 		nm.statusMsg = why
 	}
 	return nm
 }
 
+// refreshFile reads the document under a one-file view again: its text when
+// the file was re-read (another lines slice — the check the diff's refresh
+// makes), so the view follows a file that changes. A document with no text
+// now (being read, deleted, too large) keeps the last text on screen; stale
+// says so and takes the notes away — they name lines of a text not shown.
+func (l *mdDiffLayer) refreshFile() {
+	d := l.doc
+	if d == nil {
+		return
+	}
+	if d.p == nil || d.p.img != nil || !docLoaded(d) {
+		l.stale = true
+		return
+	}
+	if &d.p.lines[0] == l.docAt && len(d.p.lines) == l.docLen {
+		l.stale = false
+		return
+	}
+	text, ok := docSourceText(d)
+	if !ok || len(text) > markdown.MaxInput {
+		l.stale = true
+		return
+	}
+	l.docAt, l.docLen, l.stale = &d.p.lines[0], len(d.p.lines), false
+	if text != l.new {
+		l.new = text
+		l.gen++
+	}
+}
+
+// fileNotes is the document's notes while the view shows its text.
+func (l *mdDiffLayer) fileNotes() []agentdocs.Note {
+	if l.doc == nil || l.stale {
+		return nil
+	}
+	return l.doc.shownNotes()
+}
+
+// placeFileNotes lays the document's notes out as the viewer's boxes paneW
+// wide and names the row each sits under: the last row of the block holding
+// the line the note ENDS on (the viewer hangs the box under that line). The
+// box is whole — there is no code under it to keep on screen.
+func (l *mdDiffLayer) placeFileNotes(paneW int) map[[2]int][]noteLine {
+	l.fnotes = l.fnotes[:0]
+	notes := l.fileNotes()
+	if len(notes) == 0 {
+		return nil
+	}
+	innerW := paneW - noteBoxFrame
+	if innerW < 8 {
+		innerW = 0
+	}
+	boxes := map[[2]int][]noteLine{}
+	total := l.lineCount(1)
+	for _, n := range notes {
+		if n.End < 1 || n.End > total {
+			continue // a line the text does not have: nowhere to hang it
+		}
+		no := mdRowHolding(l.rows[1], n.End)
+		if no == 0 {
+			continue
+		}
+		boxes[[2]int{1, no}] = append(boxes[[2]int{1, no}], noteBoxLines(n, innerW, 0)...)
+		l.fnotes = append(l.fnotes, mdFileNote{no: no, n: n})
+	}
+	return boxes
+}
+
+// fileNoteAtCursor is the first note whose lines the cursor's block holds
+// (the viewer's rule: the note on the cursor's line).
+func (l *mdDiffLayer) fileNoteAtCursor() (agentdocs.Note, bool) {
+	_, from, to, ok := l.cursorLines()
+	if !ok {
+		return agentdocs.Note{}, false
+	}
+	for _, fn := range l.fnotes {
+		if fn.n.Start <= to && fn.n.End >= from {
+			return fn.n, true
+		}
+	}
+	return agentdocs.Note{}, false
+}
+
+// stepFileNote is } / {: the next / previous row carrying a note. It stays in
+// this file — the viewer's walk on to the next open file would swap the
+// document under the view.
+func (l *mdDiffLayer) stepFileNote(m Model, dir, body int) Model {
+	best := -1
+	for _, fn := range l.fnotes {
+		i := l.dispOf(1, fn.no)
+		if i < 0 || (dir > 0 && i <= l.row) || (dir < 0 && i >= l.row) {
+			continue
+		}
+		if best < 0 || (dir > 0 && i < best) || (dir < 0 && i > best) {
+			best = i
+		}
+	}
+	if best < 0 {
+		m.statusMsg = i18n.T("no more notes")
+		return m
+	}
+	l.row = best
+	l.keep(body)
+	l.reveal(body)
+	return m
+}
+
+// fileNoteKey is the viewer's note keys on the cursor's block: } { step, d
+// deletes (the viewer's confirm), r copies the reference, enter shows the
+// whole note. d / r / enter decline where no note is.
+func (l *mdDiffLayer) fileNoteKey(m Model, msg tea.KeyMsg, body int) (Model, tea.Cmd, bool) {
+	if len(l.fnotes) == 0 {
+		return m, nil, false
+	}
+	switch msg.String() {
+	case "}":
+		return l.stepFileNote(m, 1, body), nil, true
+	case "{":
+		return l.stepFileNote(m, -1, body), nil, true
+	}
+	n, ok := l.fileNoteAtCursor()
+	if !ok {
+		return m, nil, false
+	}
+	switch msg.String() {
+	case "enter":
+		return m.openFileNote(l.doc.boxNote(n)), nil, true
+	case "d", "r":
+		if l.doc.readOnlyNote(&n) {
+			m.statusMsg = l.doc.readOnlyText()
+			return m, nil, true
+		}
+		if msg.String() == "r" {
+			return m, m.copyToClipboardCmd(i18n.T("Copied note reference %s", n.ID), agentdocs.NoteReference(n)), true
+		}
+		tm, cmd := m.confirmFileNoteDelete(l.doc, n)
+		return tm.(Model), cmd, true
+	}
+	return m, nil, false
+}
+
 // updateFile is the one-file view's keys: the diff view's, less what needs
-// two versions (tab, m, f, n / p, the column keys) and the notes.
+// two versions (tab, m, f, n / p, the column keys) and the diff's notes; the
+// document's own notes take the viewer's keys (fileNoteKey).
 func (l *mdDiffLayer) updateFile(m Model, msg tea.KeyMsg, body int) (Model, tea.Cmd) {
+	if nm, cmd, done := l.fileNoteKey(m, msg, body); done {
+		return nm, cmd
+	}
 	switch msg.String() {
 	case "esc", "M":
 		return m.popLayer(), nil

@@ -127,6 +127,15 @@ type mdDiffLayer struct {
 	file bool
 	// auto: [ui] rendered_diff opened the view with its diff (leave).
 	auto bool
+	// doc is the file document a one-file view was opened over (nil: blame);
+	// docAt / docLen name the lines its text was read from, stale: it has no
+	// text to read now and the view shows the last one (refreshFile). fnotes
+	// are its notes placed on the rows (md_file.go).
+	doc    *openFile
+	docAt  *contentLine
+	docLen int
+	stale  bool
+	fnotes []mdFileNote
 }
 
 // single / partial / marks are the remembered choices as this view applies
@@ -255,6 +264,10 @@ func mdDiffTexts(full []textdiff.Row) (old, new string) { return mddiff.Texts(fu
 // refresh reads the texts again when the diff below was reloaded, so a line
 // number here is never one of an older text.
 func (l *mdDiffLayer) refresh(m Model) {
+	if l.file {
+		l.refreshFile()
+		return
+	}
 	_, d, ok := l.noteSource(m)
 	if !ok || d.loading || len(d.full) == 0 {
 		return
@@ -348,7 +361,7 @@ func (l *mdDiffLayer) layout(m Model, w, body int) {
 	lineAt := make([]int, len(lines)) // line index → its display row (a change's first line: the change's first row)
 	if l.file {
 		for i := range newR {
-			l.disp = append(l.disp, mdLine{kind: mdLineSame, b: newR[i], nb: i + 1})
+			l.disp = append(l.disp, with(mdLine{kind: mdLineSame, b: newR[i], nb: i + 1})...)
 		}
 	}
 	var dels, adds []mdLine
@@ -683,6 +696,9 @@ func (l *mdDiffLayer) render(m Model, below string) string {
 	if l.truncated {
 		note = i18n.T("  (alignment skipped: large file)")
 	}
+	if l.file && l.stale {
+		note += i18n.T("  (the file changed — showing the last text read)")
+	}
 	note += l.diagramNote()
 	avail := max(w-lipgloss.Width(right)-2, 1)
 	tail := "  " + l.context + note
@@ -703,6 +719,9 @@ func (l *mdDiffLayer) render(m Model, below string) string {
 	hint := mdDiffHint()
 	if l.file {
 		hint = mdFileHint()
+		if len(l.fnotes) > 0 {
+			hint = mdFileNoteHint()
+		}
 	}
 	if l.cs.on {
 		hint = charSelHint(l.cs, l.csRows)

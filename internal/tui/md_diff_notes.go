@@ -361,6 +361,12 @@ func (l *mdDiffLayer) noteSource(m Model) (v, d *diffView, ok bool) {
 // noteSig changes whenever the notes drawn here would: the layout is rebuilt
 // then.
 func (l *mdDiffLayer) noteSig(m Model) string {
+	if l.file { // the document's own notes, and whether its text is the one shown
+		if ns := l.fileNotes(); len(ns) > 0 {
+			return fmt.Sprintf("%v", ns)
+		}
+		return fmt.Sprint(l.stale)
+	}
 	v, d, ok := l.noteSource(m)
 	if !ok || len(d.notes) == 0 {
 		return ""
@@ -385,6 +391,9 @@ func (l *mdDiffLayer) noteSig(m Model) string {
 // empties, or whose line is in neither text, is not placed.
 func (l *mdDiffLayer) placeNotes(m Model, paneW int) map[[2]int][]noteLine {
 	l.threads = l.threads[:0]
+	if l.file {
+		return l.placeFileNotes(paneW)
+	}
 	v, d, ok := l.noteSource(m)
 	if !ok {
 		return nil
