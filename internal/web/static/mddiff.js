@@ -1,4 +1,4 @@
-// mddiff.js — the rendered view of a markdown file's diff: the TUI's M in a
+// mddiff.js — the rendered view of a markdown or HTML file's diff: the TUI's M in a
 // diff (internal/tui/md_diff.go), as an overlay over the diff pane.
 //
 // The page sends the server the lines of the diff it is ALREADY showing
@@ -34,7 +34,7 @@ import { openGotoLine } from "./gotoline.js";
 import { Search } from "./inviewsearch.js";
 import { bindSearchBar } from "./searchbar.js";
 import { docSearchHost } from "./docsearch.js";
-import { anchorLine, isMarkdownPath, lineMaps, placeNotes, planRows, rowForLine, sideLines, unitHTML, unitSpan } from "./mdunits.js";
+import { anchorLine, lineMaps, placeNotes, planRows, renderedKind, rowForLine, sideLines, unitHTML, unitSpan } from "./mdunits.js";
 
 // The view on screen: the comparison (res) of one diff object (diff) of one
 // file (path), the folds the reader opened (true: all), the change the reader
@@ -55,7 +55,7 @@ const prefs = () => {
 // answer, null while it is still loading; why a reason the caller already has.
 function mdDiffRefusal(src) {
   if (!src) return "rendered view: not available for this diff";
-  if (!isMarkdownPath(src.path)) return "rendered view: markdown files only";
+  if (!renderedKind(src.path)) return "rendered view: markdown and HTML files only";
   if (src.why) return src.why;
   const d = src.diff;
   if (!d) return "rendered view: the diff is still loading";
@@ -74,12 +74,14 @@ async function openMdDiff(src, still = () => true, host = null) {
   const mine = ++gen;
   let res;
   try {
-    res = await postJSON("/api/mddiff", { old: sideLines(src.diff.rows, "old"), new: sideLines(src.diff.rows, "new") });
+    res = await postJSON("/api/mddiff", { kind: renderedKind(src.path), old: sideLines(src.diff.rows, "old"), new: sideLines(src.diff.rows, "new") });
   } catch (err) {
     if (mine !== gen || !still()) return;
     return opLine(/too large/i.test(err.message) ? "rendered view: the file is too large" : "rendered view: " + err.message, true);
   }
   if (mine !== gen || !still()) return; // another open, or the reader moved on
+  // a page built by its scripts, a file of comments: say so, never a blank view
+  if (!((res && res.old) || []).length && !((res && res.new) || []).length) return opLine("rendered view: this file shows no text", true);
   view = { res, title: src.title || src.path, path: src.path, diff: src.diff, maps: lineMaps(src.diff.rows), host, open: new Set(), cur: -1, at: null, col: "new", noteId: "", gone: false, sig: "", loading: null, failed: null };
   search.clear();
   bar.reset();
@@ -458,7 +460,7 @@ async function reload(diff) {
   view.loading = diff;
   let res;
   try {
-    res = await postJSON("/api/mddiff", { old: sideLines(diff.rows, "old"), new: sideLines(diff.rows, "new") });
+    res = await postJSON("/api/mddiff", { kind: renderedKind(view.path), old: sideLines(diff.rows, "old"), new: sideLines(diff.rows, "new") });
   } catch (err) {
     if (mine !== gen || !view) return;
     Object.assign(view, { loading: null, failed: diff, gone: true });
@@ -711,11 +713,12 @@ bodyEl().addEventListener("mousedown", (e) => {
 });
 
 registerHelp({
-  key: "M · rendered markdown",
+  key: "M · rendered view",
   html:
-    "in the diff of a markdown file (<b>.md</b>, <b>.markdown</b>, <b>.mdown</b>; also the <b>rendered</b> button, in a stack the file being read): " +
-    "the old and the new version <b>rendered</b> instead of their source, the changes marked — a change that only touches the formatting " +
-    "(a re-wrapped paragraph, another bullet character) disappears. <b>tab</b> two columns (old │ new) ↔ one column (a changed stretch shows " +
+    "in the diff of a markdown file (<b>.md</b>, <b>.markdown</b>, <b>.mdown</b>) or an HTML file (<b>.html</b>, <b>.htm</b>, <b>.xhtml</b>; also the <b>rendered</b> button, in a stack the file being read): " +
+    "the old and the new version <b>rendered</b> instead of their source, the changes marked — a change that only touches the formatting or the markup " +
+    "(a re-wrapped paragraph, another bullet character, a renamed class) disappears. An HTML file is read as the text a browser would show: its headings, paragraphs, lists, tables and preformatted text — " +
+    "no script runs, no stylesheet is applied, nothing is fetched; the head, scripts and hidden elements show nothing. <b>tab</b> two columns (old │ new) ↔ one column (a changed stretch shows " +
     "its old text, then its new); <b>m</b> two columns: tint the changed rows and mark the words that differ (one column always does); " +
     "<b>f</b> only the changed rows, three around each (click a ⋯ line to open it); <b>n</b> / <b>p</b> or <b>.</b> / <b>,</b> next / previous change; " +
     "<b>/</b> <b>@</b> <b>]</b> <b>[</b> search the rendered text; a drag selects one column only; <b>esc</b> or <b>M</b> goes back to the diff where it was. " +

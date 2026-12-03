@@ -144,9 +144,13 @@ func Fits(old, new string) bool {
 	return len(old) <= markdown.MaxInput && len(new) <= markdown.MaxInput
 }
 
-// Compare renders and aligns the two texts. A blank text has no units.
-func Compare(old, new string) Result {
-	a, b := Units(old), Units(new)
+// Compare is CompareAs for a markdown file.
+func Compare(old, new string) Result { return CompareAs(Markdown, old, new) }
+
+// CompareAs renders and aligns the two texts of a file of kind k. A blank
+// text has no units.
+func CompareAs(k Kind, old, new string) Result {
+	a, b := UnitsOf(k, old), UnitsOf(k, new)
 	res := Result{Old: a, New: b, Rows: []Row{}, Changes: []int{}}
 	if len(a) == 0 && len(b) == 0 {
 		return res
@@ -189,13 +193,16 @@ func Compare(old, new string) Result {
 	return res
 }
 
-// Units parses one text as a file and flattens it.
-func Units(text string) []Unit {
+// Units is UnitsOf for a markdown file.
+func Units(text string) []Unit { return UnitsOf(Markdown, text) }
+
+// UnitsOf parses one text as a file of kind k and flattens it.
+func UnitsOf(k Kind, text string) []Unit {
 	if strings.TrimSpace(text) == "" {
 		return []Unit{}
 	}
 	f := flattener{out: []Unit{}}
-	f.blocks(markdown.ParseWith(text, markdown.Options{SoftBreaks: true, Lines: true}).Blocks)
+	f.blocks(Parse(k, text).Blocks)
 	return f.out
 }
 
@@ -251,15 +258,32 @@ func (f *flattener) blocks(blocks []markdown.Block) {
 				lines = []markdown.CodeLine{{}}
 			}
 			for i := range lines {
-				f.emit(Unit{Kind: UnitCode, Lang: b.Lang, Code: &lines[i], Pos: posOf(i, len(lines)),
-					Line: within(b, b.Line+1+i), End: within(b, b.Line+1+i)})
+				sp := markdown.LineSpan{Line: within(b, b.Line+1+i), End: within(b, b.Line+1+i)}
+				if len(b.RowLines) == len(lines) { // a source that names each line (HTML)
+					sp = b.RowLines[i]
+				}
+				f.emit(Unit{Kind: UnitCode, Lang: b.Lang, Code: &lines[i], Pos: posOf(i, len(lines)), Line: sp.Line, End: sp.End})
 			}
 		case markdown.KindTable:
-			n := 1 + len(b.Rows)
-			f.emit(Unit{Kind: UnitRow, Head: true, Cells: cellsOf(b.Head), Align: b.Align, Pos: posOf(0, n), Line: b.Line, End: b.Line})
-			for i, r := range b.Rows { // the delimiter row sits between the header and the first row
-				f.emit(Unit{Kind: UnitRow, Cells: cellsOf(r), Align: b.Align, Pos: posOf(i+1, n),
-					Line: within(b, b.Line+2+i), End: within(b, b.Line+2+i)})
+			named := len(b.RowLines) == len(b.Rows)+1 // a source that names each row (HTML)
+			head := 1
+			if named && len(b.Head) == 0 { // an HTML table need not have a header row
+				head = 0
+			}
+			n := head + len(b.Rows)
+			if head == 1 {
+				sp := markdown.LineSpan{Line: b.Line, End: b.Line}
+				if named {
+					sp = b.RowLines[0]
+				}
+				f.emit(Unit{Kind: UnitRow, Head: true, Cells: cellsOf(b.Head), Align: b.Align, Pos: posOf(0, n), Line: sp.Line, End: sp.End})
+			}
+			for i, r := range b.Rows { // markdown: the delimiter row sits between the header and the first row
+				sp := markdown.LineSpan{Line: within(b, b.Line+2+i), End: within(b, b.Line+2+i)}
+				if named {
+					sp = b.RowLines[i+1]
+				}
+				f.emit(Unit{Kind: UnitRow, Cells: cellsOf(r), Align: b.Align, Pos: posOf(i+head, n), Line: sp.Line, End: sp.End})
 			}
 		case markdown.KindRule:
 			f.emit(Unit{Kind: UnitRule, Line: b.Line, End: b.End})

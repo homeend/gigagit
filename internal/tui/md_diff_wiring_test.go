@@ -71,7 +71,7 @@ func TestHelpNamesTheRenderedView(t *testing.T) {
 	for _, ln := range helpContent() {
 		b.WriteString(ln.text + "\n")
 	}
-	for _, want := range []string{"Rendered markdown diff (M)", "\nM  "} {
+	for _, want := range []string{"Rendered diff (M)", "\nM  "} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("help lacks %q", want)
 		}

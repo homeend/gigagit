@@ -467,7 +467,7 @@ document.addEventListener("keydown", (e) => {
     stepNote(e.key === "}" ? 1 : -1);
   } else if (e.key === "M" && diffKeys && !e.ctrlKey && !e.metaKey && !e.altKey) {
     e.preventDefault();
-    openRenderedDiff(); // the TUI's M: this markdown file rendered, the changes marked
+    openRenderedDiff(); // the TUI's M: this markdown or HTML file rendered, the changes marked
   } else if (e.key === "S" && !e.ctrlKey && !e.metaKey && !e.altKey) {
     toggleStacked(); // every file in one scroll ↔ one file at a time
   } else if (e.key === "-" && state.stack && diffKeys) {

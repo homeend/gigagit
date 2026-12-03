@@ -176,11 +176,29 @@ func mdBlock(b markdown.Block, width int) []mdRow {
 	case markdown.KindList, markdown.KindQuote: // their children named them
 	case markdown.KindCode: // the fence line, then one row per line
 		for i := range rows {
-			if k := i - (len(rows) - len(b.Lines)); k >= 0 { // past a suggestion's caption
+			k := i - (len(rows) - len(b.Lines)) // past a suggestion's caption
+			switch {
+			case k < 0:
+			case len(b.RowLines) == len(b.Lines): // a source that names each line (HTML)
+				rows[i].src, rows[i].srcEnd = b.RowLines[k].Line, b.RowLines[k].End
+			default:
 				line(i, b.Line+1+k)
 			}
 		}
 	case markdown.KindTable: // the head, the delimiter row, the body
+		if len(b.RowLines) == len(b.Rows)+1 { // a source that names each row (HTML)
+			k := 1 // the row of b.RowLines the next body row is
+			for i := range rows {
+				switch {
+				case len(b.Head) > 0 && i < 2: // the head and the rule under it
+					rows[i].src, rows[i].srcEnd = b.RowLines[0].Line, b.RowLines[0].End
+				case k < len(b.RowLines):
+					rows[i].src, rows[i].srcEnd = b.RowLines[k].Line, b.RowLines[k].End
+					k++
+				}
+			}
+			break
+		}
 		for i := range rows {
 			line(i, b.Line+i)
 		}
@@ -360,7 +378,12 @@ func mdClip(row mdRow, width int) mdRow {
 
 // mdTable lays a table out in aligned columns sized to their widest cell.
 func mdTable(b markdown.Block) []mdRow {
-	cols := len(b.Head)
+	cols, head := len(b.Head), len(b.Head) > 0
+	if !head { // an HTML table need not have a header row (markdown's always has)
+		for _, r := range b.Rows {
+			cols = max(cols, len(r))
+		}
+	}
 	if cols == 0 {
 		return nil
 	}
@@ -377,9 +400,12 @@ func mdTable(b markdown.Block) []mdRow {
 		}
 		return row
 	}
-	grid := [][]mdRow{make([]mdRow, cols)}
-	for c := range b.Head {
-		grid[0][c] = cell(b.Head[c], mdStrong)
+	var grid [][]mdRow
+	if head {
+		grid = append(grid, make([]mdRow, cols))
+		for c := range b.Head {
+			grid[0][c] = cell(b.Head[c], mdStrong)
+		}
 	}
 	for _, r := range b.Rows {
 		line := make([]mdRow, cols)
@@ -430,7 +456,7 @@ func mdTable(b markdown.Block) []mdRow {
 		line := join(parts, " │ ")
 		line.pre = true
 		out = append(out, line)
-		if i == 0 {
+		if i == 0 && head {
 			rules := make([]mdRow, cols)
 			for c := range rules {
 				rules[c] = mdPlainRow(strings.Repeat("─", widths[c]), mdDim)
@@ -473,7 +499,7 @@ func mdInlineRuns(in []markdown.Inline, base syntax.Class) []mdRun {
 		case markdown.InLink:
 			label := mdFlat(n.In)
 			out = append(out, mdInlineRuns(n.In, mdLink)...)
-			if label != n.URL {
+			if label != n.URL && n.URL != "" { // an HTML file's local link has no destination to show
 				text(" ("+n.URL+")", mdDim)
 			}
 		case markdown.InAnchor:
@@ -490,7 +516,9 @@ func mdInlineRuns(in []markdown.Inline, base syntax.Class) []mdRun {
 				label = i18n.T("[image: %s]", n.Text)
 			}
 			text(label, mdLink)
-			text(" ("+n.URL+")", mdDim)
+			if n.URL != "" {
+				text(" ("+n.URL+")", mdDim)
+			}
 		default:
 			text(n.Text, base)
 			out = append(out, mdInlineRuns(n.In, base)...)

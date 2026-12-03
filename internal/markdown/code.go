@@ -37,3 +37,7 @@ func colourCode(b *Block) {
 		}
 	}
 }
+
+// ColourCode is colourCode for a code block built outside this parser
+// (internal/htmldoc's <pre>): the same token runs, the same bounds.
+func ColourCode(b *Block) { colourCode(b) }

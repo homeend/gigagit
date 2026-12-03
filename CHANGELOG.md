@@ -9,6 +9,23 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
 ## Rendered markdown diff
 
 ### Added
+- **HTML files in the rendered view** (TUI and `gg web`). `M` in the diff of
+  an `.html`, `.htm` or `.xhtml` file shows the TEXT a browser would show —
+  headings, paragraphs, lists, quotes, preformatted text, tables — for the
+  old and the new version, the changes marked; a change that only touches
+  the markup (a re-indented block, a renamed class, a wrapper element) is no
+  change. It is the markdown view: the same layouts, keys, search, copy,
+  line cursor, `:` go to line and review notes, each row naming its real
+  source lines. Nothing in the file runs and nothing is fetched: the head,
+  scripts, styles, templates and hidden elements show nothing, an image is
+  its alt text, and only an http(s) link keeps its destination. A page that
+  shows no text (one built by its scripts) says so instead of opening blank.
+  The TUI's `.` row reads **Rendered HTML**; gg web's action is now named
+  **rendered view** (palette, ☰ menu, help). New pure package
+  `internal/htmldoc` (HTML → the markdown block tree, on the tokenizer of
+  `golang.org/x/net/html`, BSD-3-Clause); `mddiff.KindOf` is the one rule
+  for which files get the view. Spec
+  `docs/superpowers/specs/2026-12-03-html-rendered-diff-design.md`.
 - **`M` in a diff shows a markdown file rendered** (`.md`, `.markdown`,
   `.mdown`): the old and the new version as formatted text instead of
   source, with the changes marked. The two versions are compared by what

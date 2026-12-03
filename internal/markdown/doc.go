@@ -99,6 +99,19 @@ type Block struct {
 	// range holds its children's.
 	Line int `json:"l,omitempty"`
 	End  int `json:"e,omitempty"`
+	// RowLines names the source lines of a code block's lines (one span per
+	// entry of Lines) or of a table's rows (the head's span first — zero for
+	// a table without one — then one per entry of Rows), for a source whose
+	// lines do not simply follow the block's first one. The markdown parser
+	// never sets it: a fenced block's lines and a table's rows are counted
+	// from Line. internal/htmldoc does.
+	RowLines []LineSpan `json:"rl,omitempty"`
+}
+
+// LineSpan is a range of source lines, 1-based and inclusive.
+type LineSpan struct {
+	Line int `json:"l,omitempty"`
+	End  int `json:"e,omitempty"`
 }
 
 // Item is one list item.

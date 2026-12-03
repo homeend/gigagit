@@ -99,8 +99,9 @@ boxes, the details overlay — the TUI's PR hub — the comment re-poll, and the
 any-state **search** — the TUI's `A` — as a field + state chip in the section;
 PR text is rendered as markdown in both — the web paints the parsed tree
 as HTML, the TUI lays it out in rows) ·
-the **rendered markdown diff** (`M` in a diff of a `.md` file: both versions
-rendered, the changes marked, formatting-only changes gone; tab / m / f /
+the **rendered markdown / HTML diff** (`M` in a diff of a `.md` or `.html`
+file — an HTML file through the same converter in both, read as its text:
+both versions rendered, the changes marked, formatting-only changes gone; tab / m / f /
 change steps / search, the three choices remembered per frontend — the web
 compares whole rendered units, a paragraph or a code line, where the TUI
 compares rows wrapped at its column width, so "change X/N" agrees and a row
