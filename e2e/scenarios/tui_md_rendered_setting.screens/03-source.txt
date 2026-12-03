@@ -1,0 +1,30 @@
+diff: spec.md  index → working tree                                                                           line 4  change 1/1  rows 1–8/8
+  1 # Spec                                                           │  1 # Spec
+  2                                                                  │  2
+  3 - Show the **rendered** text                                     │  3 - Show the **rendered** text
+  4 - Keep it fast                                                   │  4 - Keep it *really* fast
+·····································································│  5
+·····································································│  6 A new paragraph.
+  5                                                                  │  7
+  6 Closing paragraph.                                               │  8 Closing paragraph.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+[↑↓/jk] scroll  [/] find  [spc] mark  [alt↔] side  [n/p] chg  [c}{] note  [S] stack  [:] line  [^w] scroll  [←→] pan  [H] hunks  [esc] back
