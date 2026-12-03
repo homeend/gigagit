@@ -3544,6 +3544,7 @@ function toggleNoteCollapsed(id) {
   const on = toggleCollapsed(state.noteCollapsed, root.id);
   const tr = noteRowEls().find((el) => el.dataset.note === root.id);
   if (tr) tr.classList.toggle("collapsed", on);
+  queueMicrotask(() => document.dispatchEvent(new Event("gg:diffpaint"))); // a view above shows the same fold
 }
 
 
@@ -4009,10 +4010,6 @@ function noteAnchorLabel(at) {
 }
 
 
-// addNotePrompt asks for a summary + optional rationale (the prompt's two-field
-// shape) and anchors the note on the marked range (one note over its lines,
-// in the file that holds the band), else the clicked row, else the first
-// changed row.
 // noteAddRefusal is why no note can be written on `at` in ctx ("" when one
 // can): the one rule the diff pane and the rendered view share. A preview's
 // old side is the MERGE BASE, which no stored address names
@@ -4043,27 +4040,32 @@ function addNoteAt(ad, at) {
 // the write go on — the server has the last word.
 async function noteLinesStill(ctx, diff, at) {
   if (!ctx || ctx.state === "commit" || !diff || !diff.url || !Array.isArray(diff.rows)) return true;
-  const first = at.first && at.first < at.no ? at.first : at.no;
   let now;
   try {
     now = await getJSON(diff.url);
   } catch {
     return true;
   }
-  const was = rangeRows(diff.rows, at.side, first, at.no).block;
-  const is = rangeRows(now && now.rows, at.side, first, at.no).block;
+  // Every line down to the note's: a line inserted above moves the noted one
+  // even when a line of the same text (a blank, a brace) takes its number.
+  const was = rangeRows(diff.rows, at.side, 1, at.no).block;
+  const is = rangeRows(now && now.rows, at.side, 1, at.no).block;
   return was.length === is.length && was.every((t, i) => t === is[i]);
 }
 
-function promptAddNote(ctx, at, ranged, where, saved, diff = null) {
+function promptAddNote(ctx, at, ranged, where, saved, diff = null, typed = null) {
   const q = noteQuery(ctx);
   openPrompt({
     title: `Add note on ${noteAnchorLabel(at)}${where}`,
     placeholder: "summary",
-    body: { label: "rationale (optional)" },
+    value: typed ? typed.summary : "",
+    body: { label: "rationale (optional)", value: typed ? typed.rationale : "" },
     onSubmit: async (summary, rationale) => {
       if (!(await noteLinesStill(ctx, diff, at))) {
-        opLine("note: the file changed since this diff was read — open the file again, then write the note", true);
+        // The prompt comes back holding what was typed (to copy out): the
+        // note itself has to be written on the file as it is now.
+        promptAddNote(ctx, at, ranged, where, saved, diff, { summary, rationale });
+        opLine("note: the file changed since this diff was read — esc, open the file again, then write the note", true);
         return;
       }
       noteWrite(
@@ -4087,6 +4089,10 @@ function promptAddNote(ctx, at, ranged, where, saved, diff = null) {
   });
 }
 
+// addNotePrompt asks for a summary + optional rationale (the prompt's two-field
+// shape) and anchors the note on the marked range (one note over its lines,
+// in the file that holds the band), else the clicked row, else the first
+// changed row.
 function addNotePrompt() {
   const rd = rangeDiff();
   const ranged = rangeAnchor(rd && rd.range);

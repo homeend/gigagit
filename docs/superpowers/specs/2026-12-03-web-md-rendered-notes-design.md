@@ -95,7 +95,14 @@ fold opens the folds without changing the remembered `f` choice.
 - The stale-line guard and the `a`-in-a-stack repaint are fixes to the diff
   pane itself, made here because the new `c` reaches them.
 
+- While a newer diff of the file is being rendered, and after one that
+  could not be, the view refuses writes (`view.loading` / `view.failed`): the
+  rendered text and the diff under it are never mixed.
+- A refused working-tree note reopens its prompt with what was typed.
+
 ## Left for later
+- "Open link" in a thread's right-click menu navigates under the view
+  without closing it (a click on the link line closes it).
 - The pane (and so the view) still does not refresh a working-tree diff on
   a file event; the guard only refuses the write.
 - A note box's title is not fitted to the column (CSS ellipsis only).

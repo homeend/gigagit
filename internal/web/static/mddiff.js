@@ -80,7 +80,7 @@ async function openMdDiff(src, still = () => true, host = null) {
     return opLine(/too large/i.test(err.message) ? "rendered view: the file is too large" : "rendered view: " + err.message, true);
   }
   if (mine !== gen || !still()) return; // another open, or the reader moved on
-  view = { res, title: src.title || src.path, path: src.path, diff: src.diff, maps: lineMaps(src.diff.rows), host, open: new Set(), cur: -1, at: null, col: "new", noteId: "", gone: false, sig: "" };
+  view = { res, title: src.title || src.path, path: src.path, diff: src.diff, maps: lineMaps(src.diff.rows), host, open: new Set(), cur: -1, at: null, col: "new", noteId: "", gone: false, sig: "", loading: null, failed: null };
   search.clear();
   bar.reset();
   $("mdd-title").textContent = "rendered: " + view.title;
@@ -262,7 +262,10 @@ function setCursor(cell, reveal = true) {
 function showCursor() {
   for (const o of bodyEl().querySelectorAll(".mdd-cell.at")) o.classList.remove("at");
   const c = view && view.at ? cellAt(view.at.row, view.at.side) : null;
-  if (c) c.classList.add("at");
+  if (c) {
+    c.classList.add("at");
+    view.at.side = sideOf(c); // the side it is DRAWN on is the side a note goes to
+  }
   return c;
 }
 
@@ -364,11 +367,29 @@ function fresh() {
     flash("the diff under this view is another file now — esc and open it again", true);
     return false;
   }
-  if (l.diff !== view.diff) {
-    reload(l.diff);
-    flash("the file changed under the view: reloaded — try again", true);
+  if (view.loading) {
+    flash("the file changed under the view: reading it again — try in a moment", true);
     return false;
   }
+  if (!sameDiff(l.diff)) {
+    if (l.diff !== view.failed) reload(l.diff);
+    flash("the file changed under the view — " + (l.diff === view.failed ? "esc and open it again" : "reading it again, try in a moment"), true);
+    return false;
+  }
+  return !view.gone;
+}
+
+// sameDiff: d is the diff that was rendered, or another object with the same
+// lines (a stack re-reads a file quietly) — which the view then adopts.
+function sameDiff(d) {
+  if (d === view.diff) return true;
+  const a = view.diff.rows;
+  const b = d && d.rows;
+  if (!Array.isArray(b) || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].left_no !== b[i].left_no || a[i].right_no !== b[i].right_no || a[i].left !== b[i].left || a[i].right !== b[i].right) return false;
+  }
+  view.diff = d;
   return true;
 }
 
@@ -398,7 +419,8 @@ function follow() {
     }
     return;
   }
-  if (l.diff !== view.diff) return reload(l.diff);
+  if (l.diff === view.loading || l.diff === view.failed) return; // being read, or it could not be
+  if (!sameDiff(l.diff)) return reload(l.diff);
   const was = view.gone;
   view.gone = false;
   if (was || noteSig(notesNow()) !== view.sig) paint(false);
@@ -431,18 +453,20 @@ async function reload(diff) {
   const mine = ++gen;
   const c = curUnit();
   const keep = c ? { side: c.side, line: anchorLine(c.u, view.maps[c.side]) } : null;
-  view.diff = diff; // asked once per diff object
+  // view.diff stays the diff that IS rendered until the answer lands: a write
+  // meanwhile is refused (fresh), never anchored through the older lines.
+  view.loading = diff;
   let res;
   try {
     res = await postJSON("/api/mddiff", { old: sideLines(diff.rows, "old"), new: sideLines(diff.rows, "new") });
   } catch (err) {
     if (mine !== gen || !view) return;
-    view.gone = true;
+    Object.assign(view, { loading: null, failed: diff, gone: true });
     paint(false);
     return flash("rendered view: " + err.message, true);
   }
   if (mine !== gen || !view) return;
-  Object.assign(view, { res, maps: lineMaps(diff.rows), open: new Set(), cur: -1, at: null, gone: false });
+  Object.assign(view, { res, diff, maps: lineMaps(diff.rows), open: new Set(), cur: -1, at: null, gone: false, loading: null, failed: null });
   paint(false);
   const hit = keep && keep.line ? rowForLine(view.res, view.maps, keep.side, keep.line) : null;
   const cell = hit ? cellAt(hit.row, keep.side) : null;
@@ -486,7 +510,7 @@ function noteHere() {
     const box = cur.parentElement.nextElementSibling;
     const own = box && box.classList.contains("mdd-notes") ? Array.from(box.querySelectorAll(".mdd-note[data-note]")).filter((el) => !el.closest(".mdd-ncell") || prefs().single || el.closest(".mdd-ncell").classList.contains(side)) : [];
     pick = own.find((el) => el.dataset.note === view.noteId) || own[0] || null;
-    if (!pick) for (const el of els) if (el.compareDocumentPosition(cur) & Node.DOCUMENT_POSITION_PRECEDING) pick = el;
+    if (!pick) for (const el of els) if (cur.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) pick = el; // the last thread ABOVE the cursor
   }
   return view.host.find((pick || els[0]).dataset.note);
 }
