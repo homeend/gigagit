@@ -163,3 +163,35 @@ func staticFile(t *testing.T, name string) string {
 	}
 	return string(b)
 }
+
+// The place the page keeps across a re-read (unitPlace) finds every unit
+// again — also one that spans lines and shares its first line (review: its
+// LAST line with its start column named the unit after it).
+func TestEveryUnitIsFoundAgainByItsPlace(t *testing.T) {
+	t.Parallel()
+	docs := []string{
+		"<p>x</p><p>a\nb</p><p>c</p>",
+		"<table><tr><td>a</td></tr><tr><td>b\nb2</td></tr><tr><td>c</td></tr></table><p>z</p>",
+		`<html><body><h1>Title</h1><p>First.</p><ul><li>one</li><li>two</li></ul><pre>l1` + "\n" + `l2</pre><p>Last.</p></body></html>`,
+		"<h1>T</h1>\n<p>long\ntext</p>\n<p>end</p>\n",
+	}
+	var all []string
+	for _, d := range docs {
+		js, _ := json.Marshal(mddiff.CompareAs(mddiff.HTML, d, d))
+		all = append(all, `{ res: `+string(js)+`, n: `+strconv.Itoa(strings.Count(d, "\n")+1)+` }`)
+	}
+	out := nodeModules(t, `import { rowForLine, unitPlace } from "./mdunits.js";
+const bad = [];
+[`+strings.Join(all, ",\n")+`].forEach((d, k) => {
+  const map = Array.from({ length: d.n }, (_, i) => i + 1), maps = { old: map, new: map };
+  d.res.new.forEach((u, i) => {
+    const at = unitPlace(u, map);
+    const hit = at && rowForLine(d.res, maps, "new", at.line, at.col);
+    if (!hit || hit.no !== i + 1) bad.push("doc " + k + " unit " + (i + 1) + " at " + JSON.stringify(at) + " → " + (hit && hit.no));
+  });
+});
+console.log(bad.length ? bad.join("; ") : "ok");`, "markdown.js", "mdunits.js")
+	if got := strings.TrimSpace(string(out)); got != "ok" {
+		t.Fatal(got)
+	}
+}

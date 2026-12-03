@@ -436,3 +436,12 @@ func TestRenderedDiffSettingLeavesDiagramFilesAsSource(t *testing.T) {
 		}
 	}
 }
+
+// The . menu names what M shows for a diagram file.
+func TestDiagramFileMenuRow(t *testing.T) {
+	t.Parallel()
+	m := mdModelFor("flow.mmd", "graph LR\nA --> B\n", "graph LR\nA --> C\n", 120, 30)
+	if row, ok := m.mdDiffRow(); !ok || row.label != "Rendered diagram" {
+		t.Fatalf("row %q (%v)", row.label, ok)
+	}
+}

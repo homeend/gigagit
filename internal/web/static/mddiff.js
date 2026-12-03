@@ -34,7 +34,7 @@ import { openGotoLine } from "./gotoline.js";
 import { Search } from "./inviewsearch.js";
 import { bindSearchBar } from "./searchbar.js";
 import { docSearchHost } from "./docsearch.js";
-import { anchorLine, isDiagramKind, lineMaps, placeNotes, planRows, renderedKind, rowForLine, sideLines, unitCol, unitHTML, unitSpan } from "./mdunits.js";
+import { anchorLine, isDiagramKind, lineMaps, placeNotes, planRows, renderedKind, rowForLine, sideLines, unitCol, unitPlace, unitHTML, unitSpan } from "./mdunits.js";
 
 // The view on screen: the comparison (res) of one diff object (diff) of one
 // file (path), the folds the reader opened (true: all), the change the reader
@@ -702,7 +702,8 @@ async function reload(diff, recheck = false) {
   }
   const mine = ++gen;
   const c = curUnit();
-  const keep = c ? { side: c.side, line: anchorLine(c.u, view.maps[c.side]), col: unitCol(c.u) } : null;
+  const at = c ? unitPlace(c.u, view.maps[c.side]) : null;
+  const keep = at ? { side: c.side, line: at.line, col: at.col } : null;
   // view.diff stays the diff that IS rendered until the answer lands: a write
   // meanwhile is refused (fresh), never anchored through the older lines.
   view.loading = diff;

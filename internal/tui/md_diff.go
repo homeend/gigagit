@@ -202,7 +202,9 @@ func (m Model) mdDiffRow() (actionRow, bool) {
 		return actionRow{}, false
 	}
 	label := i18n.T("Rendered markdown")
-	if _, path, _ := m.mdDiffSource(); !isMarkdownPath(path) {
+	if _, path, _ := m.mdDiffSource(); mddiff.KindOf(path).Diagram() {
+		label = i18n.T("Rendered diagram")
+	} else if !isMarkdownPath(path) {
 		label = i18n.T("Rendered HTML")
 	}
 	return actionRow{id: "diff-rendered", key: "M", label: label, run: func(m Model) (tea.Model, tea.Cmd) {
@@ -555,7 +557,9 @@ func mdTagged(text string, cls []syntax.Class, r mdRow, colW int) (string, []syn
 		return text, cls
 	}
 	tail := "  " + r.tag
-	if room := colW - lipgloss.Width(tail); lipgloss.Width(text) > room {
+	if room := colW - lipgloss.Width(tail); room < 2 {
+		return text, cls // a column too narrow to hold the tag at all
+	} else if lipgloss.Width(text) > room {
 		c := mdClip(mdRow{text: text, cls: sliceMask(cls, 0, len([]rune(text)))}, max(room-1, 0))
 		text, cls = c.text+"…", append(c.cls, syntax.Plain)
 	}

@@ -192,6 +192,24 @@ toggle).
 
 Nothing is built for this until the user says which.
 
+## Review (read-only, 2026-12-03)
+
+No crash found. Fixed:
+
+- **gg web: after a re-read the cursor jumped off a block that spans lines
+  and shares its first one** (the two-line paragraph of
+  `<p>x</p><p>a⏎b</p><p>c</p>`, a two-line table row): the page kept the
+  unit's LAST line with its start column. It keeps where the unit starts
+  (`unitPlace`); a test finds every unit of several pages again by its place.
+- The `.` menu called a diagram file's row "Rendered HTML"; it reads
+  "Rendered diagram".
+- A level tag in a column too narrow for it made the row wider than the
+  frame; such a column shows no tag.
+
+Left as is: `mdLevelTags` pairs headings within one changed stretch by
+looking through the stretch's headings (quadratic in a stretch of thousands
+of level-changed headings; the texts are bounded at 256 KB).
+
 ## Left for later
 
 - A per-file host for the stacked split's rendered view (follow + notes).

@@ -156,6 +156,15 @@ export function unitCol(u) {
   return u && Number.isInteger(u.c) && u.c > 0 ? u.c : 0;
 }
 
+// unitPlace is where a unit STARTS — {line, col}: its first file line and its
+// column there (0 when the line names it). The place the cursor is found
+// again by after a re-read (rowForLine with a column compares starts: never
+// hand it a unit's LAST line with this column). null: the unit has no line.
+export function unitPlace(u, map) {
+  const sp = unitSpan(u, map);
+  return sp ? { line: sp.first, col: unitCol(u) } : null;
+}
+
 // anchorLine is the ONE line a note written on a unit hangs off: a code line's
 // or a table row's own, else the last line of its block (a note shows under
 // the block that holds its range's end). 0: the unit has no line.
