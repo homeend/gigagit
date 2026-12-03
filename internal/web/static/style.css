@@ -282,15 +282,15 @@ body.lm-scroll .vno { position: sticky; left: 0; background: var(--bg-alt); }
 body.lm-cut .vline { white-space: pre; }
 body.lm-cut .vtext { overflow: hidden; text-overflow: ellipsis; }
 /* syntax classes (see internal/syntax Class.String); same hues as the TUI palette */
-table.diff .tk-kw, #blame-body .tk-kw, #viewer-body .tk-kw, #wtf-body .tk-kw, #prdetails .tk-kw  { color: #b48bff; }
-table.diff .tk-ty, #blame-body .tk-ty, #viewer-body .tk-ty, #wtf-body .tk-ty, #prdetails .tk-ty  { color: #5fd7af; }
-table.diff .tk-fn, #blame-body .tk-fn, #viewer-body .tk-fn, #wtf-body .tk-fn, #prdetails .tk-fn  { color: #ffd787; }
-table.diff .tk-str, #blame-body .tk-str, #viewer-body .tk-str, #wtf-body .tk-str, #prdetails .tk-str { color: #afd787; }
-table.diff .tk-num, #blame-body .tk-num, #viewer-body .tk-num, #wtf-body .tk-num, #prdetails .tk-num { color: #ffaf5f; }
-table.diff .tk-cmt, #blame-body .tk-cmt, #viewer-body .tk-cmt, #wtf-body .tk-cmt, #prdetails .tk-cmt { color: #8a8a8a; font-style: italic; }
-table.diff .tk-op, #blame-body .tk-op, #viewer-body .tk-op, #wtf-body .tk-op, #prdetails .tk-op  { color: #d0d0d0; }
-table.diff .tk-pn, #blame-body .tk-pn, #viewer-body .tk-pn, #wtf-body .tk-pn, #prdetails .tk-pn  { color: #bcbcbc; }
-table.diff .tk-at, #blame-body .tk-at, #viewer-body .tk-at, #wtf-body .tk-at, #prdetails .tk-at  { color: #d7af87; }
+table.diff .tk-kw, #blame-body .tk-kw, #viewer-body .tk-kw, #wtf-body .tk-kw, #prdetails .tk-kw, #mdd-body .tk-kw  { color: #b48bff; }
+table.diff .tk-ty, #blame-body .tk-ty, #viewer-body .tk-ty, #wtf-body .tk-ty, #prdetails .tk-ty, #mdd-body .tk-ty  { color: #5fd7af; }
+table.diff .tk-fn, #blame-body .tk-fn, #viewer-body .tk-fn, #wtf-body .tk-fn, #prdetails .tk-fn, #mdd-body .tk-fn  { color: #ffd787; }
+table.diff .tk-str, #blame-body .tk-str, #viewer-body .tk-str, #wtf-body .tk-str, #prdetails .tk-str, #mdd-body .tk-str { color: #afd787; }
+table.diff .tk-num, #blame-body .tk-num, #viewer-body .tk-num, #wtf-body .tk-num, #prdetails .tk-num, #mdd-body .tk-num { color: #ffaf5f; }
+table.diff .tk-cmt, #blame-body .tk-cmt, #viewer-body .tk-cmt, #wtf-body .tk-cmt, #prdetails .tk-cmt, #mdd-body .tk-cmt { color: #8a8a8a; font-style: italic; }
+table.diff .tk-op, #blame-body .tk-op, #viewer-body .tk-op, #wtf-body .tk-op, #prdetails .tk-op, #mdd-body .tk-op  { color: #d0d0d0; }
+table.diff .tk-pn, #blame-body .tk-pn, #viewer-body .tk-pn, #wtf-body .tk-pn, #prdetails .tk-pn, #mdd-body .tk-pn  { color: #bcbcbc; }
+table.diff .tk-at, #blame-body .tk-at, #viewer-body .tk-at, #wtf-body .tk-at, #prdetails .tk-at, #mdd-body .tk-at  { color: #d7af87; }
 mark.l { background: var(--span-del); color: inherit; }
 mark.r { background: var(--span-add); color: inherit; }
 /* In-view search hits, scoped to BOTH hosts like the .tk-* classes above: a
@@ -2270,3 +2270,60 @@ body.lm-scroll .vline.vcur .vno { background: var(--sel); }
 #ui-block-title { font-size: 1.2em; font-weight: 600; margin-bottom: 8px; }
 #ui-block-box button { min-width: 180px; }
 #ui-block-err { color: var(--danger, #d66); min-height: 1.4em; }
+
+/* --- rendered markdown diff (mddiff.js): M in a diff ------------------------ */
+#md-btn.hidden, #mdd.hidden, #mdd-search.hidden, #mdd-truncated.hidden { display: none; }
+#mdd { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 21; }
+#mdd-box { background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; width: min(94vw, 1500px); height: 90vh; display: flex; flex-direction: column; }
+#mdd-box.single { width: min(94vw, 820px); }
+#mdd-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+#mdd-title { font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 12ch; }
+#mdd-truncated, #mdd-flash, #mdd-count { color: var(--dim); font-size: 11px; white-space: nowrap; }
+#mdd-truncated { color: var(--warn, #d4a72c); }
+#mdd-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+#mdd-hint { padding: 6px 14px; border-top: 1px solid var(--border); color: var(--dim); font-size: 11px; }
+#mdd-body { flex: 1; overflow: auto; padding: 10px 14px; outline: none; }
+#mdd-body .mdd-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 22px; border-left: 2px solid transparent; }
+#mdd-box.single #mdd-body .mdd-row { grid-template-columns: 1.6ch minmax(0, 1fr); column-gap: 4px; }
+#mdd-body .mdd-cell { min-width: 0; padding: 0 6px; }
+#mdd-body .mdd-row > .mdd-cell.l { border-right: 1px solid var(--border); padding-right: 16px; }
+#mdd-box.single #mdd-body .mdd-row > .mdd-cell.l { border-right: 0; padding-right: 6px; }
+#mdd-body .mdd-sign { color: var(--dim); text-align: center; user-select: none; }
+#mdd-body .mdd-row.del .mdd-sign { color: var(--del-fg, #e5534b); }
+#mdd-body .mdd-row.add .mdd-sign { color: var(--add-fg, #57ab5a); }
+/* one unit is one block: its own margins, so aligned rows stay level */
+#mdd-body .mdd-cell > *, #mdd-body .mdd-lib > *, #mdd-body .mdd-q > * { margin-top: 0; margin-bottom: 0; }
+#mdd-body .mdd-cell { padding-top: 3px; padding-bottom: 3px; }
+#mdd-body .mdd-cell .md-h { margin-top: 6px; }
+#mdd-body .mdd-li { display: flex; gap: 6px; }
+#mdd-body .mdd-mk { flex: 0 0 auto; min-width: 2.2ch; text-align: right; color: var(--dim); user-select: none; }
+#mdd-body .mdd-lib { flex: 1; min-width: 0; }
+#mdd-body .mdd-q { border-left: 3px solid var(--dim); padding-left: 10px; opacity: .85; }
+/* a fenced block's lines and a table's rows are separate units drawn as one box */
+#mdd-body pre.mdd-code { margin: 0; border-radius: 0; padding-top: 0; padding-bottom: 0; min-height: 1.45em; }
+#mdd-body pre.mdd-code.mdd-first, #mdd-body pre.mdd-code.mdd-only { border-radius: 4px 4px 0 0; padding-top: 5px; }
+#mdd-body pre.mdd-code.mdd-last, #mdd-body pre.mdd-code.mdd-only { border-radius: 0 0 4px 4px; padding-bottom: 5px; }
+#mdd-body pre.mdd-code.mdd-only { border-radius: 4px; }
+#mdd-body .mdd-row:has(pre.mdd-mid, pre.mdd-last) > .mdd-cell { padding-top: 0; }
+#mdd-body .mdd-row:has(pre.mdd-mid, pre.mdd-first) > .mdd-cell { padding-bottom: 0; }
+#mdd-body table.mdd-trow { width: 100%; table-layout: fixed; }
+#mdd-body .mdd-row:has(table.mdd-mid, table.mdd-last) > .mdd-cell { padding-top: 0; }
+#mdd-body .mdd-row:has(table.mdd-mid, table.mdd-first) > .mdd-cell { padding-bottom: 0; }
+#mdd-body table.mdd-mid td, #mdd-body table.mdd-last td { border-top: 0; }
+/* the changes: one column always marks them, two columns when m is on */
+#mdd-body mark.md-mark { background: none; color: inherit; }
+#mdd-box.marks #mdd-body .mdd-cell.l mark.md-mark { background: var(--span-del); }
+#mdd-box.marks #mdd-body .mdd-cell.r mark.md-mark { background: var(--span-add); }
+#mdd-box.marks #mdd-body .mdd-row.change > .mdd-cell.l, #mdd-box.marks #mdd-body .mdd-row.del > .mdd-cell.l { background: var(--del-bg, rgba(229,83,75,.13)); }
+#mdd-box.marks #mdd-body .mdd-row.change > .mdd-cell.r, #mdd-box.marks #mdd-body .mdd-row.add > .mdd-cell.r { background: var(--add-bg, rgba(87,171,90,.13)); }
+#mdd-body .mdd-row.cur { border-left-color: var(--accent); }
+#mdd-body .mdd-fold { color: var(--dim); font-size: 11px; text-align: center; padding: 4px 0; margin: 4px 0; border-top: 1px dashed var(--border); border-bottom: 1px dashed var(--border); cursor: pointer; user-select: none; }
+#mdd-body .mdd-fold:hover { color: var(--fg); }
+#mdd-body .mdd-empty { color: var(--dim); padding: 20px; text-align: center; }
+#mdd-box.sel-l #mdd-body .mdd-cell.r, #mdd-box.sel-r #mdd-body .mdd-cell.l { user-select: none; }
+#mdd-body .hit { background: var(--hit-bg); color: inherit; }
+#mdd-body .hit.cur { background: var(--hit-cur-bg); outline: 1px solid var(--accent); outline-offset: -1px; }
+#mdd-nav button { background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 0 8px; font: inherit; font-size: 11px; cursor: pointer; line-height: 20px; }
+#mdd-nav button:hover:not(:disabled) { border-color: var(--accent); }
+#mdd-nav button:disabled { opacity: .45; cursor: default; }
+#mdd-nav button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--bg); }

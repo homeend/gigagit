@@ -19,6 +19,7 @@ import (
 
 	"github.com/homeend/gigagit/internal/i18n"
 	"github.com/homeend/gigagit/internal/markdown"
+	"github.com/homeend/gigagit/internal/mddiff"
 	"github.com/homeend/gigagit/internal/promptstate"
 	"github.com/homeend/gigagit/internal/textdiff"
 )
@@ -194,24 +195,8 @@ func (m Model) openMdDiff() (Model, string) {
 }
 
 // mdDiffTexts is the two whole texts of a diff's rows, line N of each being
-// source line N of its side: a line's own \r goes, and a bare one inside a
-// line shows as a space — the parser would read it as a line end and shift
-// every later line number.
-func mdDiffTexts(full []textdiff.Row) (old, new string) {
-	clean := func(s string) string {
-		return strings.ReplaceAll(strings.TrimSuffix(s, "\r"), "\r", " ")
-	}
-	var o, n []string
-	for _, r := range full {
-		if r.LeftNo > 0 {
-			o = append(o, clean(r.Left))
-		}
-		if r.RightNo > 0 {
-			n = append(n, clean(r.Right))
-		}
-	}
-	return strings.Join(o, "\n"), strings.Join(n, "\n")
-}
+// source line N of its side (mddiff.Texts: the rule gg web shares).
+func mdDiffTexts(full []textdiff.Row) (old, new string) { return mddiff.Texts(full) }
 
 // refresh reads the texts again when the diff below was reloaded, so a line
 // number here is never one of an older text.

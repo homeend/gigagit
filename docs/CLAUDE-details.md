@@ -8303,3 +8303,31 @@ cursor), `E`/`R` use `openNotePopupFor`, `x` `toggleThreadResolvedIn`.
 a stale text would put a note on the wrong line. `unfolded` opens the
 folds for a landing without touching the remembered `f`. Not ported: line
 marks (ranged notes), the `.` menu's note rows, `O`, `a`.
+
+**gg web (2026-12-03, spec 2026-12-03-web-md-rendered-design).** The page
+cannot use the TUI's rows (a browser wraps the text), so `internal/mddiff`
+compares UNITS: `Units` flattens the parsed tree into leaves, each carrying
+its `Lead` (quote / list-item containers, an item's marker on its first unit
+only) and, for a code line or table row, its `Pos` in the block.
+`Compare` pairs units with keys that leave OUT how text is drawn (kind,
+level, lead, text) and then calls a pair `same` only when the per-rune style
+numbers agree too — so a restyled paragraph pairs with itself instead of a
+neighbour. `mark` works per changed stretch: an equal-text pair marks its
+restyled runes and is left out of the stretch's joined `WordSpans`
+comparison. Marks are applied on the SERVER (`markInline` wraps text pieces
+in `mark` inline nodes — `markdown.js` paints `<mark class="md-mark">`); a
+code line carries rune ranges. `POST /api/mddiff` takes the two sides'
+LINES from the page (`mdunits.js` `sideLines` over the diff rows it already
+holds) — one route for every diff form, nothing read from the repo.
+`mdunits.js` is pure (node test `mdunitsjs_test.go` feeds it the Go
+`Compare` output): `planRows` (pairs / one-column del-then-add runs / folds
+with 3 units of context, `change` on the entry that starts a change) and
+`unitHTML`. `mddiff.js` is the layer `#mdd`: `onKey` returns false for esc
+(the stack closes it), search is `docSearchHost` over `#mdd-body` (units
+paint as `p` / `.md-h` / `td` / `pre`, the selector it searches), a repaint
+keeps the top row (`topRow` / `restoreTop`) and the current change's bar.
+The source is `files.js` `mdDiffSrc` (the open diff, or the stack's anchor
+slot). A table row is its own fixed-layout table so columns line up across
+rows and sides. Gotchas: the `tk-*` colour rules are selector-scoped
+(`#mdd-body` joined them); the ☰ menu's UI group is alphabetical (a test);
+the view is a snapshot of the diff at open.

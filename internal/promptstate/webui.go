@@ -49,6 +49,12 @@ type WebUI struct {
 	// wider than their pane — the TUI's ctrl+w: "wrap" (the default), "scroll"
 	// (horizontal scrollbar) or "cutoff" (one line, trailing …).
 	TextMode string `toml:"text_mode,omitempty"`
+	// MdSingle / MdMarks / MdPartial are the rendered markdown diff's choices
+	// in gg web (M in a diff): one column instead of two, the tint on changed
+	// rows, changed rows only. The TUI keeps its own (md_diff).
+	MdSingle  bool `toml:"md_single,omitempty"`
+	MdMarks   bool `toml:"md_marks,omitempty"`
+	MdPartial bool `toml:"md_partial,omitempty"`
 }
 
 // WebUIState returns the stored layout and whether anything was ever stored.

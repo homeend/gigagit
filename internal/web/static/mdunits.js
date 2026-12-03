@@ -1,0 +1,194 @@
+// mdunits.js — the pure half of the rendered markdown diff (mddiff.js): what
+// the server's comparison (internal/mddiff) becomes on the page.
+//
+// The server flattens each version of the file into UNITS — a paragraph, a
+// heading, one line of a fenced block, one table row, a rule — aligned in
+// ROWS. A unit carries the containers it sat in (its lead: quote bars, list
+// markers), so each is painted on its own here, beside the unit it is
+// aligned with. planRows turns the rows into what one layout shows; unitHTML
+// paints one unit. No DOM and no imports but the markdown painter, so node
+// runs this file against the server's own output (mdunitsjs_test.go).
+//
+// Safety is markdown.js's: every string from the wire goes through the esc()
+// handed in, and only the tags written below are ever written.
+import { mdInlineHTML } from "./markdown.js";
+
+const CONTEXT = 3; // unchanged rows kept around a change (the TUI's mdDiffContext)
+const LANG = /^[A-Za-z0-9_+#.-]{1,32}$/;
+const TOK = /^[a-z]{1,4}$/;
+const POS = { only: 1, first: 1, mid: 1, last: 1 };
+const ALIGN = { left: 1, center: 1, right: 1 };
+const MARK = /^[0-9]{1,9}\.$|^[•☐☑]$/;
+
+const str = (v) => (typeof v === "string" ? v : "");
+const arr = (v) => (Array.isArray(v) ? v : []);
+const unitAt = (units, no) => (Number.isInteger(no) && no >= 1 && no <= units.length ? units[no - 1] : null);
+
+// planRows is what the view shows, top to bottom, for one layout. Each entry
+// is {kind, …}:
+//   pair   two columns: {row, a, b, rk}  (a / b a unit or null)
+//   same   one column: {row, u}
+//   del    one column: {row, u}          an old unit of a changed stretch
+//   add    one column: {row, u}
+//   fold   {from, n}                     n unchanged rows hidden (partial)
+// `change` on an entry is the 0-based number of the change that STARTS there.
+// One column shows a changed stretch as its old units, then its new ones.
+// open is the set of fold starts the reader opened.
+export function planRows(res, { single = false, partial = false, open = null } = {}) {
+  const rows = arr(res && res.rows);
+  const oldU = arr(res && res.old);
+  const newU = arr(res && res.new);
+  const changed = (r) => r && r.k !== "same";
+  // keep[i]: row i is shown in partial mode — changed, or near a change.
+  let keep = null;
+  if (partial) {
+    keep = new Array(rows.length).fill(false);
+    rows.forEach((r, i) => {
+      if (!changed(r)) return;
+      for (let k = Math.max(0, i - CONTEXT); k <= Math.min(rows.length - 1, i + CONTEXT); k++) keep[k] = true;
+    });
+  }
+  const out = [];
+  let dels = [];
+  let adds = [];
+  let change = -1;
+  let pending = false; // the next entry of a changed stretch starts change `change`
+  const flush = () => {
+    for (const e of dels.concat(adds)) {
+      if (pending) {
+        e.change = change;
+        pending = false;
+      }
+      out.push(e);
+    }
+    dels = [];
+    adds = [];
+  };
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (!r || typeof r !== "object") continue;
+    if (keep && !keep[i] && !(open && open.has(foldStart(keep, i)))) {
+      flush();
+      let n = 1;
+      while (i + n < rows.length && !keep[i + n]) n++;
+      out.push({ kind: "fold", from: i, n });
+      i += n - 1;
+      continue;
+    }
+    const a = unitAt(oldU, r.a);
+    const b = unitAt(newU, r.b);
+    const startsChange = changed(r) && (i === 0 || !changed(rows[i - 1]));
+    if (startsChange) {
+      change++;
+      pending = true;
+    }
+    if (!single) {
+      const e = { kind: "pair", row: i, a, b, rk: str(r.k) };
+      if (pending) {
+        e.change = change;
+        pending = false;
+      }
+      out.push(e);
+    } else if (!changed(r)) {
+      flush();
+      out.push({ kind: "same", row: i, u: b || a });
+    } else {
+      if (a) dels.push({ kind: "del", row: i, u: a });
+      if (b) adds.push({ kind: "add", row: i, u: b });
+    }
+  }
+  flush();
+  return out;
+}
+
+// foldStart is the first row of the hidden run that holds row i.
+function foldStart(keep, i) {
+  while (i > 0 && !keep[i - 1]) i--;
+  return i;
+}
+
+// unitHTML paints one unit, inside its containers.
+export function unitHTML(u, esc) {
+  if (!u || typeof u !== "object") return "";
+  let html;
+  switch (u.k) {
+    case "h": {
+      const level = Math.min(6, Math.max(1, Number.isInteger(u.level) ? u.level : 1));
+      html = `<div class="md-h md-h${level}">${mdInlineHTML(u.in, esc)}</div>`;
+      break;
+    }
+    case "code": html = codeHTML(u, esc); break;
+    case "row": html = rowHTML(u, esc); break;
+    case "hr": html = `<hr class="md-hr">`; break;
+    default: html = `<p>${mdInlineHTML(u.in, esc)}</p>`;
+  }
+  const lead = arr(u.lead);
+  for (let i = lead.length - 1; i >= 0; i--) {
+    const l = lead[i];
+    if (!l || typeof l !== "object") continue;
+    if (l.k === "q") html = `<div class="mdd-q">${html}</div>`;
+    else if (l.k === "li") {
+      const m = MARK.test(str(l.m)) ? str(l.m) : "";
+      html = `<div class="mdd-li"><span class="mdd-mk">${esc(m)}</span><div class="mdd-lib">${html}</div></div>`;
+    }
+  }
+  return html;
+}
+
+const posClass = (u) => (POS[u.pos] === 1 ? ` mdd-${u.pos}` : " mdd-only");
+
+// One line of a fenced block: its token runs become .tk-* spans and its
+// changed rune ranges <mark>s, walked together rune by rune. A malformed run
+// or range is skipped — the text is painted either way.
+function codeHTML(u, esc) {
+  const line = u.line && typeof u.line === "object" ? u.line : {};
+  const rs = Array.from(str(line.t));
+  const cls = new Array(rs.length).fill("");
+  const on = new Array(rs.length).fill(false);
+  for (const t of arr(line.toks)) {
+    if (!t || !Number.isInteger(t.s) || !Number.isInteger(t.e) || !TOK.test(str(t.c))) continue;
+    for (let k = Math.max(0, t.s); k < t.e && k < rs.length; k++) cls[k] = t.c;
+  }
+  for (const m of arr(u.marks)) {
+    if (!m || !Number.isInteger(m.s) || !Number.isInteger(m.e)) continue;
+    for (let k = Math.max(0, m.s); k < m.e && k < rs.length; k++) on[k] = true;
+  }
+  let out = "";
+  for (let i = 0; i < rs.length; ) {
+    let j = i + 1;
+    while (j < rs.length && cls[j] === cls[i] && on[j] === on[i]) j++;
+    let piece = esc(rs.slice(i, j).join(""));
+    if (cls[i]) piece = `<span class="tk-${cls[i]}">${piece}</span>`;
+    if (on[i]) piece = `<mark class="md-mark">${piece}</mark>`;
+    out += piece;
+    i = j;
+  }
+  const lang = LANG.test(str(u.lang)) ? ` data-lang="${esc(str(u.lang))}"` : "";
+  return `<pre class="md-code mdd-code${posClass(u)}"${lang}><code>${out}</code></pre>`;
+}
+
+// One table row, a table of its own: fixed layout and equal columns, so the
+// rows of one table — and the old and the new side of it — line up.
+function rowHTML(u, esc) {
+  const align = arr(u.align);
+  const tag = u.head === true ? "th" : "td";
+  const cells = arr(u.cells)
+    .map((c, i) => `<${tag}${ALIGN[align[i]] === 1 ? ` class="md-al-${align[i]}"` : ""}>${mdInlineHTML(c, esc)}</${tag}>`)
+    .join("");
+  return `<table class="md-table mdd-trow${posClass(u)}"><tr>${cells}</tr></table>`;
+}
+
+// isMarkdownPath: the files the rendered view is offered for (the TUI's rule).
+export function isMarkdownPath(path) {
+  return /\.(md|markdown|mdown)$/i.test(str(path));
+}
+
+// sideLines is one side's lines of a file diff's rows, in order — what the
+// server renders. rows are /api/diff's (left / right, left_no / right_no).
+export function sideLines(rows, side) {
+  const no = side === "old" ? "left_no" : "right_no";
+  const text = side === "old" ? "left" : "right";
+  const out = [];
+  for (const r of arr(rows)) if (r && r[no] > 0) out.push(str(r[text]));
+  return out;
+}

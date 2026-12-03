@@ -56,7 +56,25 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   line range (`Block.Line` / `End`); off by default, so the forge wire
   shape is unchanged.
 
-Not in this step: gg web, HTML files and diagrams.
+- **gg web: `M` in a diff shows a markdown file rendered too.** The same
+  view as the TUI's, over the diff pane: the **rendered** button (shown for
+  a markdown file), `M`, the command palette or the ☰ menu open it for the
+  file being read — any diff: a commit, the working tree, a merge preview, a
+  comparison, a review, a stack's file. `tab` two columns ↔ one column, `m`
+  tint + word marks in two columns (one column always marks), `f` changed
+  rows only (a `⋯ N unchanged rows` line opens on a click), `n` / `p` or
+  `.` / `,` step change to change, `/` `@` `]` `[` search the rendered text,
+  a drag selects one column only, `esc` / `M` / close returns to the diff
+  where it was; every key has a button. The three choices are remembered.
+  The browser wraps the text itself, so the page compares whole rendered
+  UNITS (a paragraph, a heading, a code line, a table row) instead of the
+  TUI's wrapped rows: the changes are the same, a "row" is a paragraph. A
+  paragraph that only changed its look (bold → plain) still pairs with
+  itself. New pure package `internal/mddiff` (units, alignment, word marks)
+  and `POST /api/mddiff`, which renders the lines the page already shows.
+
+Not in this step: the line cursor, go to line and review notes in gg web's
+rendered view; HTML files and diagrams.
 
 ## Branch `*` after a switch
 
