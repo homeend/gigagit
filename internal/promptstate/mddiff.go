@@ -6,7 +6,18 @@ type MdDiff struct {
 	Single  bool `toml:"single,omitempty"`  // one column (false = old and new side by side)
 	Marks   bool `toml:"marks,omitempty"`   // side by side: the changed rows are tinted
 	Partial bool `toml:"partial,omitempty"` // only the changed rows, with a few around each
+	// Diagrams is the answer to "draw this file's diagrams?": "" asks each
+	// time, DiagramsOn draws, DiagramsOff shows the source.
+	Diagrams string `toml:"diagrams,omitempty"`
+	// NoInstall stops the offer to install a missing diagram tool.
+	NoInstall bool `toml:"no_install,omitempty"`
 }
+
+// The remembered answers of MdDiff.Diagrams.
+const (
+	DiagramsOn  = "on"
+	DiagramsOff = "off"
+)
 
 // MdDiff returns the rendered markdown diff's remembered choices.
 func (fs *FileStore) MdDiff() MdDiff { return fs.read().MdDiff }

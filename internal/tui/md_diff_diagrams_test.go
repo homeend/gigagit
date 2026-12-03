@@ -1,0 +1,266 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/homeend/gigagit/internal/diagram"
+	"github.com/homeend/gigagit/internal/promptstate"
+)
+
+func mdFlow(nodes ...string) string {
+	return "# T\n\nBefore.\n\n```mermaid\ngraph LR\n" + strings.Join(nodes, " --> ") + "\n```\n\nAfter.\n"
+}
+
+// mdAnswer resolves the question on screen with opt and runs what follows:
+// the background drawing pass, then its message.
+func mdAnswer(t *testing.T, m Model, opt string) Model {
+	t.Helper()
+	if m.modal == nil {
+		t.Fatal("no question on screen")
+	}
+	nm, _ := m.resolveModal(opt)
+	return mdDrawPass(t, nm.(Model))
+}
+
+// mdDrawPass is what Update's tail does: start the pass the view needs, run
+// it, deliver its message.
+func mdDrawPass(t *testing.T, m Model) Model {
+	t.Helper()
+	m, cmd := m.syncDiagrams()
+	if cmd == nil {
+		return m
+	}
+	msg, ok := cmd().(mdDiagramsMsg)
+	if !ok {
+		t.Fatal("the pass did not answer with its message")
+	}
+	m, _ = m.handleMdDiagrams(msg)
+	if l := layerOf[*mdDiffLayer](m); l != nil {
+		l.render(m, "") // lay out with what was drawn
+	}
+	return m
+}
+
+func mdBody(m Model, l *mdDiffLayer) string {
+	return strings.Join(mdScreen(m, l)[1:], "\n")
+}
+
+func TestMdDiagramsAreAskedForBeforeAnythingIsDrawn(t *testing.T) {
+	t.Parallel()
+	m, l := mdLayerFor(t, mdFlow("Ask", "First"), mdFlow("Ask", "First", "Then"), 160, 40)
+	if m.modal == nil || !strings.Contains(m.modal.req.Prompt, "diagram") {
+		t.Fatalf("no question: %+v", m.modal)
+	}
+	if got := m.modal.req.Options; len(got) != 4 || got[len(got)-1] != "Not now" {
+		t.Fatalf("options %v: esc takes the last one, which must be Not now", got)
+	}
+	if l.dgOn || strings.Contains(mdBody(m, l), "┌") {
+		t.Fatal("drawn before the answer")
+	}
+	// esc: nothing drawn, nothing remembered, no pass started
+	nm, _ := m.resolveModal(abortOption(m.modal.req.Options))
+	m = nm.(Model)
+	if _, cmd := m.syncDiagrams(); cmd != nil || l.dgOn || l.pref.Diagrams != "" {
+		t.Fatalf("Not now drew or remembered: on=%v pref=%q", l.dgOn, l.pref.Diagrams)
+	}
+	if !strings.Contains(mdBody(m, l), "graph LR") {
+		t.Fatal("the source is gone")
+	}
+}
+
+func TestMdDiagramsNoQuestionWithoutDiagramsOrForHTML(t *testing.T) {
+	t.Parallel()
+	if m, _ := mdLayerFor(t, "# T\n\n```go\nx := 1\n```\n", "# T\n\n```go\nx := 2\n```\n", 120, 30); m.modal != nil {
+		t.Fatal("asked about a file with no diagrams")
+	}
+	m, why := mdModelFor("page.html", "<p>one</p>\n", "<p>two</p><pre>graph LR</pre>\n", 120, 30).openMdDiff()
+	if _, ok := m.topLayer().(*mdDiffLayer); !ok {
+		t.Fatalf("no view: %s", why)
+	}
+	if m.modal != nil {
+		t.Fatal("asked about an HTML file")
+	}
+}
+
+func TestMdDiagramDrawnShowsThePictureAndNamesTheFenceLines(t *testing.T) {
+	t.Parallel()
+	src := mdFlow("Named", "Lines")
+	m, l := mdLayerFor(t, src, src+"\nMore.\n", 160, 40)
+	m = mdAnswer(t, m, "Draw")
+	body := mdBody(m, l)
+	if !strings.Contains(body, "┌") || !strings.Contains(body, "Named") || strings.Contains(body, "graph LR") {
+		t.Fatalf("not drawn:\n%s", body)
+	}
+	if l.pref.Diagrams != "" {
+		t.Fatalf("Draw is for this view only, remembered %q", l.pref.Diagrams)
+	}
+	// the cursor on a drawing's row names the whole fence (lines 5–8)
+	for i, d := range l.disp {
+		if d.b.art != "" {
+			l.row = i
+			break
+		}
+	}
+	if at := l.cursorLabel(); !strings.Contains(at, "5") || !strings.Contains(at, "8") {
+		t.Fatalf("cursor label %q, want the fence's lines 5–8", at)
+	}
+	if note := l.diagramNote(); note != "" {
+		t.Fatalf("a clean drawing left a note: %q", note)
+	}
+}
+
+func TestMdDiagramChangedShowsWholeWithNoWordMarks(t *testing.T) {
+	t.Parallel()
+	m, l := mdLayerFor(t, mdFlow("Whole", "Old"), mdFlow("Whole", "New"), 160, 40)
+	m = mdAnswer(t, m, "Draw")
+	_ = m
+	var artRows, changed int
+	for _, d := range l.disp {
+		if d.kind != mdLinePair || (d.a.art == "" && d.b.art == "") {
+			continue
+		}
+		artRows++
+		if d.rk != 0 { // textdiff.Same is the zero kind
+			changed++
+		}
+		if len(d.ea) != 0 || len(d.eb) != 0 {
+			t.Fatalf("a drawing's row carries word marks: %+v", d)
+		}
+	}
+	if artRows == 0 || changed != artRows {
+		t.Fatalf("%d of %d drawing rows changed: a changed diagram changes whole", changed, artRows)
+	}
+	if len(l.starts) != 1 {
+		t.Fatalf("%d changes, want the one diagram", len(l.starts))
+	}
+}
+
+func TestMdDiagramThatDrawsTheSameIsNoChange(t *testing.T) {
+	t.Parallel()
+	old := mdFlow("Same", "Picture")
+	new := strings.Replace(old, "graph LR\n", "graph LR\n%% a comment draws nothing\n", 1)
+	m, l := mdLayerFor(t, old, new, 160, 40)
+	m = mdAnswer(t, m, "Draw")
+	_ = m
+	if len(l.starts) != 0 {
+		t.Fatalf("%d changes for an edit that draws the same picture", len(l.starts))
+	}
+}
+
+func TestMdDiagramNotDrawnKeepsItsSourceAndSaysWhy(t *testing.T) {
+	t.Parallel()
+	src := "# T\n\n```mermaid\nclassDiagram\nKeeps <|-- Source\n```\n"
+	m, l := mdLayerFor(t, src, src+"\nMore.\n", 160, 40)
+	m = mdAnswer(t, m, "Draw")
+	if !strings.Contains(mdBody(m, l), "classDiagram") {
+		t.Fatal("the source of an undrawn diagram is gone")
+	}
+	if head := mdHeader(m, l); !strings.Contains(head, "1 diagram not drawn") {
+		t.Fatalf("header does not say why: %q", head)
+	}
+}
+
+func TestMdDiagramKeyTogglesAndIsRemembered(t *testing.T) {
+	t.Parallel()
+	src := mdFlow("Toggle", "Key")
+	m, l := mdLayerFor(t, src, src+"\nMore.\n", 160, 40)
+	nm, _ := m.resolveModal("Not now")
+	m = nm.(Model)
+	m = mdDrawPass(t, mdKey(m, l, "g"))
+	if !l.dgOn || l.pref.Diagrams != promptstate.DiagramsOn || !strings.Contains(mdBody(m, l), "┌") {
+		t.Fatalf("g did not draw: on=%v pref=%q", l.dgOn, l.pref.Diagrams)
+	}
+	m = mdKey(m, l, "g")
+	if l.dgOn || l.pref.Diagrams != promptstate.DiagramsOff || !strings.Contains(mdBody(m, l), "graph LR") {
+		t.Fatalf("g did not switch back: on=%v pref=%q", l.dgOn, l.pref.Diagrams)
+	}
+	if !strings.Contains(mdDiffHint(), "[g]") {
+		t.Fatal("the hint does not name g")
+	}
+}
+
+func TestMdDiagramAlwaysAndNeverAreRemembered(t *testing.T) {
+	t.Parallel()
+	src := mdFlow("Always", "Never")
+	m, l := mdLayerFor(t, src, src+"\nMore.\n", 160, 40)
+	mdAnswer(t, m, "Always draw")
+	if !l.dgOn || l.pref.Diagrams != promptstate.DiagramsOn {
+		t.Fatalf("Always draw: on=%v pref=%q", l.dgOn, l.pref.Diagrams)
+	}
+	m, l = mdLayerFor(t, src, src+"\nMore.\n", 160, 40)
+	mdAnswer(t, m, "Never draw")
+	if l.dgOn || l.pref.Diagrams != promptstate.DiagramsOff {
+		t.Fatalf("Never draw: on=%v pref=%q", l.dgOn, l.pref.Diagrams)
+	}
+}
+
+func TestMdDiagramWiderThanTheColumnIsCutAndSaid(t *testing.T) {
+	t.Parallel()
+	src := "# T\n\n```mermaid\nsequenceDiagram\nAVeryLongParticipantName->>AnotherVeryLongParticipantName: a message that is long enough to be wide\n```\n"
+	m, l := mdLayerFor(t, src, src+"\nMore.\n", 60, 40)
+	m = mdAnswer(t, m, "Draw")
+	if head := mdHeader(m, l); !l.dgCut {
+		t.Fatalf("a drawing past the column is not marked cut (header %q)", head)
+	}
+}
+
+func TestMdDiagramInstallIsOfferedOncePerViewAndCanBeSilenced(t *testing.T) {
+	t.Parallel()
+	src := mdFlow("Install", "Offer")
+	m, l := mdLayerFor(t, src, src+"\nMore.\n", 160, 40)
+	nm, _ := m.resolveModal("Draw")
+	m = nm.(Model)
+	m, _ = m.syncDiagrams()
+	m, _ = m.handleMdDiagrams(mdDiagramsMsg{sig: l.dgSig, missing: true, install: []string{"brew", "install", "plantuml"}})
+	if m.modal == nil || !strings.Contains(m.modal.req.Prompt, "brew install plantuml") {
+		t.Fatalf("no install offer: %+v", m.modal)
+	}
+	if got := m.modal.req.Options; got[len(got)-1] != "Not now" {
+		t.Fatalf("options %v: esc must be Not now", got)
+	}
+	nm, cmd := m.resolveModal("Not now")
+	m = nm.(Model)
+	if cmd != nil {
+		t.Fatal("Not now ran something")
+	}
+	m, _ = m.handleMdDiagrams(mdDiagramsMsg{sig: l.dgSig, missing: true, install: []string{"brew", "install", "plantuml"}})
+	if m.modal != nil {
+		t.Fatal("offered twice in one view")
+	}
+	l.dgAsked = false
+	m, _ = m.handleMdDiagrams(mdDiagramsMsg{sig: l.dgSig, missing: true, install: []string{"brew", "install", "plantuml"}})
+	nm, _ = m.resolveModal("Do not ask again")
+	m = nm.(Model)
+	if !l.pref.NoInstall {
+		t.Fatal("Do not ask again was not remembered")
+	}
+	l.dgAsked = false
+	if m, _ = m.handleMdDiagrams(mdDiagramsMsg{sig: l.dgSig, missing: true, install: []string{"brew", "install", "plantuml"}}); m.modal != nil {
+		t.Fatal("offered after Do not ask again")
+	}
+	// no command known: no offer
+	l.pref.NoInstall = false
+	if m, _ = m.handleMdDiagrams(mdDiagramsMsg{sig: l.dgSig, missing: true}); m.modal != nil {
+		t.Fatal("offered with no command to run")
+	}
+}
+
+func TestMdDiagramPassRunsAgainOnlyWhenWhatItDrewForChanged(t *testing.T) {
+	t.Parallel()
+	src := mdFlow("Pass", "Again")
+	m, l := mdLayerFor(t, src, src+"\nMore.\n", 160, 40)
+	m = mdAnswer(t, m, "Draw")
+	if _, cmd := m.syncDiagrams(); cmd != nil {
+		t.Fatal("a second pass for the same texts and width")
+	}
+	m.width = 120
+	if _, cmd := m.syncDiagrams(); cmd == nil {
+		t.Fatal("no pass after the width changed")
+	}
+	l.dgEpoch++
+	if _, cmd := m.syncDiagrams(); cmd == nil {
+		t.Fatal("no pass after an install")
+	}
+	_ = diagram.Mermaid
+}

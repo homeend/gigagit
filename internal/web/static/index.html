@@ -319,12 +319,14 @@
         <button id="mdd-layout" title="two columns (old │ new) ↔ one column (tab)">two columns</button>
         <button id="mdd-marks" title="tint the changed rows and mark the words that differ (m); one column always does" aria-pressed="false">marks</button>
         <button id="mdd-fold" title="changed rows only ↔ the whole file (f)" aria-pressed="false">changes only</button>
+        <button id="mdd-dia" class="hidden" title="draw this file's Mermaid / PlantUML blocks as diagrams ↔ show their source (g)" aria-pressed="false">diagrams</button>
         <button id="mdd-close" title="back to the diff (esc)">close</button>
       </span>
     </div>
+    <div id="mdd-diabar" class="hidden"><span id="mdd-dianote"></span><code id="mdd-diacmd" class="hidden"></code><button id="mdd-diacopy" class="hidden" title="copy the install command">copy</button><button id="mdd-diacheck" class="hidden" title="look for the tool again and draw (after you installed it)">check again</button></div>
     <div id="mdd-search" class="hidden search-bar"><span id="mdd-search-lead">/</span><input id="mdd-search-input" type="text" autocomplete="off" spellcheck="false" placeholder="find in the rendered text — enter keeps it, ] [ step, esc clears"><span id="mdd-search-count"></span></div>
     <div id="mdd-body" class="md" tabindex="-1"></div>
-    <div id="mdd-hint">tab columns · f changes only · n / p change · / find · : line · c note · E edit · R reply · z fold · } { notes · esc back</div>
+    <div id="mdd-hint">tab columns · f changes only · g diagrams · n / p change · / find · : line · c note · E edit · R reply · z fold · } { notes · esc back</div>
   </div>
 </div>
 <div id="report" class="hidden">

@@ -59,8 +59,8 @@ func mdWordMarks(rows []textdiff.Row, oldR, newR []mdRow) (eo, en [][]emphLevel)
 				nn = append(nn, n)
 			}
 		}
-		if len(on) == 0 || len(nn) == 0 {
-			continue
+		if len(on) == 0 || len(nn) == 0 || mdAnyArt(oldR, on) || mdAnyArt(newR, nn) {
+			continue // a drawing changes whole: no word of it is "the" change
 		}
 		a, b := mdJoinRows(oldR, on), mdJoinRows(newR, nn)
 		if string(a.text) == string(b.text) { // the same text, drawn differently
@@ -362,4 +362,14 @@ func (l *mdDiffLayer) charKey(m Model, msg tea.KeyMsg, body int) (Model, tea.Cmd
 		return m, m.copyToClipboardCmd(copiedCharsText(res.count), res.copy), true
 	}
 	return m, nil, true
+}
+
+// mdAnyArt reports whether one of the numbered rows is a drawing's.
+func mdAnyArt(rows []mdRow, nos []int) bool {
+	for _, n := range nos {
+		if rows[n-1].art != "" {
+			return true
+		}
+	}
+	return false
 }

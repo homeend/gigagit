@@ -26,8 +26,8 @@
 // mdunits.js is the pure half (what a layout shows, where a note sits, how a
 // unit is painted).
 import { $, esc, postJSON, state } from "./core.js";
-import { closeLayer, pushLayer, scrollLayerKey } from "./layers.js";
-import { opLine } from "./ops.js";
+import { closeLayer, copyText, pushLayer, scrollLayerKey } from "./layers.js";
+import { opLine, showLocalConfirm } from "./ops.js";
 import { registerHelp } from "./menus.js";
 import { saveUI } from "./uistate.js";
 import { openGotoLine } from "./gotoline.js";
@@ -47,8 +47,14 @@ let gen = 0; // a newer open (or a close) makes an older answer stale
 const bodyEl = () => $("mdd-body");
 const prefs = () => {
   const ui = state.ui && state.ui.saved ? state.ui : {};
-  return { single: !!ui.md_single, marks: !!ui.md_marks, partial: !!ui.md_partial };
+  return { single: !!ui.md_single, marks: !!ui.md_marks, partial: !!ui.md_partial, diagrams: ui.md_diagrams === "on" || ui.md_diagrams === "off" ? ui.md_diagrams : "" };
 };
+
+// ask is the request for one diff's rendered comparison: draw = the file's
+// Mermaid / PlantUML blocks as diagrams (the reader said yes), recheck = look
+// for the diagram tools again first (the reader installed one).
+const ask = (path, diff, draw, recheck = false) =>
+  postJSON("/api/mddiff", { kind: renderedKind(path), old: sideLines(diff.rows, "old"), new: sideLines(diff.rows, "new"), diagrams: !!draw, recheck: !!recheck });
 
 // mdDiffRefusal is why src cannot be shown rendered ("" when it can): never a
 // silently degraded render. src is {path, diff, why} — diff an /api/diff
@@ -72,9 +78,10 @@ async function openMdDiff(src, still = () => true, host = null) {
   const why = mdDiffRefusal(src);
   if (why) return opLine(why, true);
   const mine = ++gen;
+  const dia = prefs().diagrams === "on";
   let res;
   try {
-    res = await postJSON("/api/mddiff", { kind: renderedKind(src.path), old: sideLines(src.diff.rows, "old"), new: sideLines(src.diff.rows, "new") });
+    res = await ask(src.path, src.diff, dia);
   } catch (err) {
     if (mine !== gen || !still()) return;
     return opLine(/too large/i.test(err.message) ? "rendered view: the file is too large" : "rendered view: " + err.message, true);
@@ -82,7 +89,7 @@ async function openMdDiff(src, still = () => true, host = null) {
   if (mine !== gen || !still()) return; // another open, or the reader moved on
   // a page built by its scripts, a file of comments: say so, never a blank view
   if (!((res && res.old) || []).length && !((res && res.new) || []).length) return opLine("rendered view: this file shows no text", true);
-  view = { res, title: src.title || src.path, path: src.path, diff: src.diff, maps: lineMaps(src.diff.rows), host, open: new Set(), cur: -1, at: null, col: "new", noteId: "", gone: false, sig: "", loading: null, failed: null };
+  view = { res, title: src.title || src.path, path: src.path, diff: src.diff, maps: lineMaps(src.diff.rows), host, open: new Set(), cur: -1, at: null, col: "new", noteId: "", gone: false, sig: "", loading: null, failed: null, dia };
   search.clear();
   bar.reset();
   $("mdd-title").textContent = "rendered: " + view.title;
@@ -92,6 +99,66 @@ async function openMdDiff(src, still = () => true, host = null) {
   edgeCursor(false);
   bodyEl().scrollTop = 0;
   bodyEl().focus({ preventScroll: true });
+  askDiagrams();
+}
+
+// --- diagrams ------------------------------------------------------------------
+// The server draws a file's Mermaid / PlantUML blocks only when asked to, and
+// the reader is asked first: once per open until they answer always / never
+// (saved with the view's other choices). A drawn diagram is ONE unit, old and
+// new compared whole. PlantUML is a separate program: when it is missing the
+// bar under the header shows the command that installs it — the page never
+// runs it — and "check again" draws once it is there.
+const diaInfo = () => (view && view.res && view.res.diagrams) || null;
+
+function askDiagrams() {
+  const d = diaInfo();
+  if (!d || !d.count || d.drawn || prefs().diagrams !== "") return;
+  const mine = gen;
+  const prompt = d.count === 1 ? "This file has a diagram. Draw it?" : `This file has ${d.count} diagrams. Draw them?`;
+  showLocalConfirm(prompt, ["Draw", "Always draw", "Never draw", "Not now"], (opt) => {
+    if (opt === "Always draw") saveUI({ md_diagrams: "on" });
+    if (opt === "Never draw") saveUI({ md_diagrams: "off" });
+    if (!view || mine !== gen) return; // the view closed, or shows another file now
+    if (opt === "Draw" || opt === "Always draw") setDiagrams(true);
+    else syncChrome();
+  });
+}
+
+// setDiagrams draws (or stops drawing) the diagrams of the diff on screen.
+function setDiagrams(on, recheck = false) {
+  if (!view) return;
+  view.dia = on;
+  flash(on ? "drawing diagrams…" : "");
+  reload(view.diff, recheck);
+}
+
+// toggleDiagrams is g and the diagrams button: remembered.
+function toggleDiagrams() {
+  if (!view) return;
+  if (!diaInfo()) return flash(renderedKind(view.path) === "html" ? "diagrams: markdown files only" : "this file has no diagrams");
+  if (view.loading) return flash("still drawing — try in a moment");
+  saveUI({ md_diagrams: view.dia ? "off" : "on" });
+  setDiagrams(!view.dia);
+}
+
+// syncDiagrams writes the diagrams button and the bar of reasons under the
+// header.
+function syncDiagrams() {
+  const d = diaInfo();
+  $("mdd-dia").classList.toggle("hidden", !d);
+  $("mdd-dia").setAttribute("aria-pressed", String(!!(view && view.dia)));
+  const notes = d && d.drawn && Array.isArray(d.notes) ? d.notes.map(String) : [];
+  const missing = !!(d && d.drawn && d.missing);
+  const cmd = missing && typeof d.install === "string" ? d.install : "";
+  $("mdd-diabar").classList.toggle("hidden", !notes.length);
+  let text = notes.length ? "not drawn: " + notes.join(" · ") : "";
+  if (missing) text += cmd ? " — install it with" : " — install PlantUML (plantuml.com), then";
+  $("mdd-dianote").textContent = text;
+  $("mdd-diacmd").textContent = cmd;
+  $("mdd-diacmd").classList.toggle("hidden", !cmd);
+  $("mdd-diacopy").classList.toggle("hidden", !cmd);
+  $("mdd-diacheck").classList.toggle("hidden", !missing);
 }
 
 function closeMdDiff() {
@@ -184,6 +251,7 @@ function syncChrome() {
   $("mdd-fold").setAttribute("aria-pressed", String(p.partial));
   $("mdd-truncated").classList.toggle("hidden", !view.res.truncated);
   $("mdd-line").textContent = lineLabel();
+  syncDiagrams();
 }
 
 // stepChange lands the next / previous change in the middle of the screen.
@@ -444,7 +512,7 @@ document.addEventListener("gg:operr", (e) => {
 });
 
 // reload renders a newer diff of the same file; the cursor stays on its line.
-async function reload(diff) {
+async function reload(diff, recheck = false) {
   if (!view || !diff || !Array.isArray(diff.rows) || diff.binary || diff.too_large || diff.truncated) {
     if (view) {
       view.gone = true;
@@ -460,7 +528,7 @@ async function reload(diff) {
   view.loading = diff;
   let res;
   try {
-    res = await postJSON("/api/mddiff", { kind: renderedKind(view.path), old: sideLines(diff.rows, "old"), new: sideLines(diff.rows, "new") });
+    res = await ask(view.path, diff, view.dia, recheck);
   } catch (err) {
     if (mine !== gen || !view) return;
     Object.assign(view, { loading: null, failed: diff, gone: true });
@@ -649,6 +717,7 @@ function onKey(e) {
     case "Tab": return e.shiftKey ? false : take(toggleLayout);
     case "m": return take(toggleMarks);
     case "f": return take(toggleFold);
+    case "g": return take(toggleDiagrams);
     case "n": case ".": return take(() => stepChange(1));
     case "p": case ",": return take(() => stepChange(-1));
     case " ": return take(() => pageCursor(1));
@@ -662,6 +731,9 @@ $("mdd-next").addEventListener("click", () => stepChange(1));
 $("mdd-layout").addEventListener("click", toggleLayout);
 $("mdd-marks").addEventListener("click", toggleMarks);
 $("mdd-fold").addEventListener("click", toggleFold);
+$("mdd-dia").addEventListener("click", toggleDiagrams);
+$("mdd-diacopy").addEventListener("click", () => copyText($("mdd-diacmd").textContent, "the install command"));
+$("mdd-diacheck").addEventListener("click", () => setDiagrams(true, true));
 $("mdd-close").addEventListener("click", closeMdDiff);
 $("mdd").addEventListener("mousedown", (e) => {
   if (e.target === $("mdd")) closeMdDiff(); // a click on the backdrop
@@ -720,7 +792,9 @@ registerHelp({
     "(a re-wrapped paragraph, another bullet character, a renamed class) disappears. An HTML file is read as the text a browser would show: its headings, paragraphs, lists, tables and preformatted text — " +
     "no script runs, no stylesheet is applied, nothing is fetched; the head, scripts and hidden elements show nothing. <b>tab</b> two columns (old │ new) ↔ one column (a changed stretch shows " +
     "its old text, then its new); <b>m</b> two columns: tint the changed rows and mark the words that differ (one column always does); " +
-    "<b>f</b> only the changed rows, three around each (click a ⋯ line to open it); <b>n</b> / <b>p</b> or <b>.</b> / <b>,</b> next / previous change; " +
+    "<b>f</b> only the changed rows, three around each (click a ⋯ line to open it); <b>g</b> (the <b>diagrams</b> button) a markdown file's Mermaid / PlantUML blocks drawn as diagrams ↔ their source — " +
+    "asked when the view opens until you answer always / never; a changed diagram shows whole, old and new; Mermaid is drawn as text, PlantUML as a picture by the separate PlantUML program, " +
+    "run sandboxed (when it is missing the bar under the header shows the install command and <b>check again</b>); <b>n</b> / <b>p</b> or <b>.</b> / <b>,</b> next / previous change; " +
     "<b>/</b> <b>@</b> <b>]</b> <b>[</b> search the rendered text; a drag selects one column only; <b>esc</b> or <b>M</b> goes back to the diff where it was. " +
     "A <b>line cursor</b> (↑ ↓ j k, pgup / pgdn, home / end, a click; <b>←</b> / <b>→</b> the old / new column) sits on one paragraph, code line or table row, and the header names the source lines it was written on; " +
     "<b>:</b> goes to a line of the new version (a line that renders nothing — a blank, a fence — lands the next thing after it). " +

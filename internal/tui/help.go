@@ -402,6 +402,7 @@ func helpContent() []contentLine {
 		r("tab", i18n.T("two rendered columns (old │ new) ↔ one column (a changed stretch shows its old rows, then its new ones); a column is at most [ui] reading_width wide")),
 		r("m", i18n.T("two columns: tint the changed rows and mark the words that differ in them (one column always marks the words)")),
 		r("f", i18n.T("only the changed rows, three rows around each ↔ the whole file")),
+		r("g", i18n.T("diagrams on/off: a Mermaid or PlantUML block is shown as its drawing instead of its source (asked once per file until answered always / never; remembered). A changed diagram shows whole, old and new; one that cannot be drawn keeps its source and the header says why. PlantUML is a separate program, run sandboxed — when it is missing gg offers the install command")),
 		r("n/p", i18n.T("next / previous change in the rendered text")),
 		r("↑/↓", i18n.T("move the line cursor over the rendered rows (also pgup / pgdn, home / end; the mouse wheel scrolls); the header names the cursor's source line(s)")),
 		r("alt+←/→", i18n.T("two columns: put the cursor on the old / new column")),

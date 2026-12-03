@@ -170,6 +170,18 @@ func optionDisplayName(value string) string {
 		return i18n.T("Apply patch")
 	case "Cancel":
 		return i18n.T("Cancel")
+	case "Draw": // the rendered view's diagrams (md_diff_diagrams.go)
+		return i18n.T("Draw")
+	case "Always draw":
+		return i18n.T("Always draw")
+	case "Never draw":
+		return i18n.T("Never draw")
+	case "Install":
+		return i18n.T("Install")
+	case "Do not ask again":
+		return i18n.T("Do not ask again")
+	case "Not now":
+		return i18n.T("Not now")
 	case "agreed": // Mark… (note_mark.go)
 		return i18n.T("agreed")
 	case "disagreed":

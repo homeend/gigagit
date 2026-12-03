@@ -589,6 +589,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if paused != nil {
 			cmd = tea.Batch(cmd, paused)
 		}
+		mm, draw := mm.syncDiagrams()
+		if draw != nil {
+			cmd = tea.Batch(cmd, draw)
+		}
 		return mm, cmd
 	}
 	return nm, cmd
@@ -3990,6 +3994,10 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handlePickProbe(msg)
 	case shellDoneMsg:
 		return m.handleShellDone(msg)
+	case mdDiagramsMsg:
+		return m.handleMdDiagrams(msg)
+	case mdInstallDoneMsg:
+		return m.handleMdInstallDone(msg)
 	case opFinishedMsg:
 		if m.opCancel != nil {
 			m.opCancel() // op already returned; this only frees the ctx

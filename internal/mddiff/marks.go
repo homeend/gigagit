@@ -1,6 +1,7 @@
 package mddiff
 
 import (
+	"hash/fnv"
 	"strconv"
 	"strings"
 
@@ -93,6 +94,16 @@ func (s *styler) views(units []Unit) []view {
 			if u.Code != nil {
 				v.text = []rune(u.Code.Text)
 			}
+			v.sty = make([]rune, len(v.text))
+			for k := range v.sty {
+				v.sty[k] = s.id("")
+			}
+		case UnitDiagram:
+			// One "word": the drawing itself. Two drawings are the same text
+			// or wholly different — there is no part of one to mark.
+			h := fnv.New64a()
+			h.Write([]byte(u.Lang + "\x00" + u.SVG + "\x00" + strings.Join(u.Art, "\n")))
+			v.text = []rune("diagram:" + strconv.FormatUint(h.Sum64(), 36))
 			v.sty = make([]rune, len(v.text))
 			for k := range v.sty {
 				v.sty[k] = s.id("")
@@ -246,7 +257,7 @@ func mark(res Result, va, vb []view) {
 // apply writes one unit's marked runes into it: a code line as rune ranges,
 // anything else as InMark nodes around the marked text.
 func apply(u *Unit, on []bool) {
-	if on == nil {
+	if on == nil || u.Kind == UnitDiagram { // a drawing changes whole
 		return
 	}
 	switch u.Kind {
