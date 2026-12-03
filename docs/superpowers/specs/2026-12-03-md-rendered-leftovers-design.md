@@ -122,6 +122,42 @@ in-process).
 
 See "Mermaid in gg web: the cost" below; nothing is built.
 
+## Mermaid in gg web: the cost
+
+Researched 2026-12-03 (mermaid 12.4.1; sizes measured from the npm tarballs,
+behaviour measured in headless Chromium). Nothing is built.
+
+| Option | Added to the binary | Diagrams | Licence | Verdict |
+|--------|--------------------|----------|---------|---------|
+| `mermaid.min.js` (one file) | 5.76 MB (1.66 MB gzip) | all | bundles ELK, **EPL-2.0**, as the default layout | breaks the permissive-only rule |
+| `@mermaid-js/tiny` (one file) | 3.07 MB (0.83 MB gzip) | all but mindmap, architecture; no maths | MIT + permissive deps (DOMPurify taken as Apache-2.0) | the only one that fits |
+| pure-Go renderers | 0 in the page | 20 types / a 12.2.0 port | MIT | young (13 and 6 stars), one needs Go 1.27 |
+| keep the text drawing | 0 | flowchart, sequence, ER | — | today |
+
+The binary is 58.3 MB today; Go embeds the file uncompressed.
+
+What a safe build needs, beyond dropping the file in:
+
+- The picture as `<img src="data:image/svg+xml,…">`, never live SVG in the
+  page. That works only with `htmlLabels: false` (with HTML labels the SVG
+  is not well-formed and the image does not load).
+- A diagram can override the page's config from its own source
+  (`%%{init}%%`, front matter): `htmlLabels`, `flowchart`, `layout`,
+  `fontFamily`, `themeCSS`, `themeVariables` must be locked (`secure`).
+- A hostile diagram makes the browser FETCH (`url(...)` in `themeCSS` /
+  `fontFamily`) even in strict mode. Only a Content-Security-Policy stops
+  it — gg web sends none today, so this is a page-wide change.
+- Mermaid draws in an element it attaches to the page for a moment; the
+  script must be loaded on demand as a classic script (a dynamic `import()`
+  of the one-file build fails). Load + first flowchart: about 150 ms.
+- 17 releases in the last 12 months, 12 security advisories in three years
+  (none open in 12.4.1); an update replaces the whole 3 MB file.
+
+My recommendation: do not vendor now. The cost is 3 MB, a CSP for the whole
+page and a dependency to keep patched, for a picture of the same diagrams
+the text drawing already shows (plus class, state, gantt and the rest). If
+real pictures matter, the tiny build behind `<img>` + CSP is the way.
+
 ## Minors of the first review
 
 - **The focused change no longer drifts across `tab` / resize**: after a
