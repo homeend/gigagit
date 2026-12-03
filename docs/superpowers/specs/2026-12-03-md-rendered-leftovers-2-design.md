@@ -135,6 +135,68 @@ My calls:
 
 ## 6. A heading whose level alone changed (TUI)
 
+`## Title` → `### Title` read "no changes in the rendered text" in the TUI:
+it draws every heading level alike, and the comparison is over what is
+drawn. gg web sizes headings by level and showed the change.
+
+Now the TUI's rendered diff:
+
+- compares a heading row's LEVEL too (`mdRow.lvl` in `mdRowsText`), so the
+  pair is a change — counted, stepped by `n` / `p`, shown by `f`, and
+  enough for `[ui] rendered_diff` to open the view;
+- names the level on both rows where the level is ALL that changed (same
+  text, drawn the same, in one changed stretch): `Section title  (level 2)`
+  / `Section title  (level 3)`, dim, after the text (`mdLevelTags`,
+  `mdTagged`).
+
+Why a tag and not a different look per level: the layout (`mdRows`) is
+shared with every markdown the TUI draws — overviews, review text, forge
+comments — and their golden screens; restyling headings there is a design
+change nobody asked for. The tag is honest about what the TUI draws: the
+two rows DO look the same, and the tag says what the reader cannot see.
+
+My calls:
+
+- The tag is not text: a search does not find it, `v` does not copy it, a
+  note's line is unaffected.
+- It shows only where the level alone changed. A reworded heading that
+  also changed level shows as any reworded heading does (no tag): the words
+  already say it changed.
+- A heading that fills its column gives up its end (`…`) so the tag always
+  shows — a changed row with no visible difference is the thing being fixed.
+- The one-file view never tags (nothing is compared).
+
 ## 7. `[ui] rendered_diff = true` in a repository's config — proposal only
 
+**What happens.** The bool overlay is OR-only (`overlayUI`: a `true` in
+any layer wins; a `false` never clears one). Settings → Rendered diffs
+writes the GLOBAL file. With `rendered_diff = true` in the repository's
+config, switching it off in Settings writes `false` globally, the row shows
+"off" until the next config load, and diffs go on opening rendered.
+
+**Proposed (smallest, no new key, no overlay change):** after the write,
+Settings re-reads the effective config, as the file-width row already does.
+When the repository's config still turns the setting on, the row stays "on"
+and the status line says so: "rendered diffs saved off globally; this
+repository's settings turn them on". gg web's Settings gets the same note.
+The reader learns where to change it; nothing is promised that does not
+happen.
+
+**Alternatives, not proposed:** an inverted `disable_rendered_diff` key
+(the project's rule for default-ON behaviour — this one is default-off, and
+two keys for one switch is worse); a tri-state overlay for this one bool
+(breaks the one rule every other `[ui]` bool follows); having Settings
+write `false` into the repository's file (Settings writes global for every
+other row, and a committed repo config is not the reader's to edit from a
+toggle).
+
+Nothing is built for this until the user says which.
+
 ## Left for later
+
+- A per-file host for the stacked split's rendered view (follow + notes).
+- Syntax colour for a diagram file shown as source in the rendered view.
+- Notes addressed inside a long line (they stay line-addressed).
+- A page-look HTML preview.
+
+## 7. `[ui] rendered_diff = true` in a repository's config — proposal only

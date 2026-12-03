@@ -118,6 +118,13 @@ type mdRow struct {
 	art string
 	// cut: the row was wider than its room and lost its end (mdClip).
 	cut bool
+	// lvl is a heading row's level (1–6), 0 on every other row. The rows of
+	// every level are drawn alike, so the rendered diff — which must still
+	// tell a level from another — compares it (mdRowsText) and, where the
+	// level is ALL that changed, names it in tag: a note the diff draws after
+	// the row, never part of its text (md_diff.go mdLevelTags).
+	lvl int
+	tag string
 }
 
 // mdRun is a stretch of runes of one class, the unit inline layout works in.
@@ -175,6 +182,11 @@ func mdBlocks(blocks []markdown.Block, width int, tight bool) []mdRow {
 // mdBlock lays one block out and names its rows' source lines.
 func mdBlock(b markdown.Block, width int) []mdRow {
 	rows := mdBlockRows(b, width)
+	if b.Kind == markdown.KindHeading {
+		for i := range rows {
+			rows[i].lvl = b.Level
+		}
+	}
 	if b.Line <= 0 {
 		return rows
 	}
@@ -388,7 +400,7 @@ func mdClip(row mdRow, width int) mdRow {
 		w += cw
 		n++
 	}
-	return mdRow{text: string(r[:n]), cls: row.cls[:n], pre: row.pre, src: row.src, srcEnd: row.srcEnd, col: row.col, art: row.art, cut: true}
+	return mdRow{text: string(r[:n]), cls: row.cls[:n], pre: row.pre, src: row.src, srcEnd: row.srcEnd, col: row.col, art: row.art, cut: true, lvl: row.lvl}
 }
 
 // mdTable lays a table out in aligned columns sized to their widest cell.
