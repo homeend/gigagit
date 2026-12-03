@@ -175,7 +175,31 @@ package's tree builder (`html.Parse`).
   in Chromium and Firefox (commit, working tree, `:`, a note, refusal; no
   request left the page).
 
+## Review (2026-12-03, after the merge — fixed on `fix/html-rendered-review`)
+
+- An omitted `</head>` (valid HTML) put the whole page inside the head:
+  nothing showed. A start tag that is not head content, or text, now ends it.
+- A self-closing tag (`<script src="a.js"/>`, `<a name="x"/>` — XHTML)
+  opened an element and could swallow the rest of the file: it is now an
+  element with no content, and a CDATA section is text.
+- A newline written as an entity inside `<pre>` moved the line count, so a
+  code line could name a line after the block: such a text's lines now all
+  name the text's own line.
+- Past the nesting bound a hidden element's content showed; a leading space
+  inside a styled element stayed inside it (a markup-only change read as a
+  change); `colspan=100` on one row turned the table into paragraphs; a
+  caption written after the rows showed before them; `<noframes>`,
+  `<noembed>` and `<textarea>` showed; cells with no row were paragraphs; a
+  checkbox inside an item's paragraph was no task.
+
 ## Left for later
+- A minified one-line file: every block is line 1, so the header reads
+  "line 1" everywhere, `:` and a reload's cursor re-anchor land the first
+  block, and a note shows under the last one. The view is still readable;
+  remembering the block beside the line would fix the re-anchors.
+- The TUI parses each side twice on open (the no-text check, then the
+  layout); deeply nested inline styles parse slowly (about a second for an
+  adversarial 256 KB file).
 
 - A page preview (the look, not the text) — approach 2, with its sandbox.
 - `rowspan`, column alignment (`align`), `<details>` folding, `<sup>` /

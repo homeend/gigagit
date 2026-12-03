@@ -26,6 +26,11 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   `golang.org/x/net/html`, BSD-3-Clause); `mddiff.KindOf` is the one rule
   for which files get the view. Spec
   `docs/superpowers/specs/2026-12-03-html-rendered-diff-design.md`.
+  Review fixes: a page whose `</head>` is left out no longer reads as
+  empty; a self-closing tag (XHTML) no longer swallows what follows it; a
+  newline entity inside `<pre>` no longer shifts line numbers; a space just
+  inside a styled element is no change; `colspan` past the table's width,
+  a caption after the rows and cells without a row keep the table a table.
 - **`M` in a diff shows a markdown file rendered** (`.md`, `.markdown`,
   `.mdown`): the old and the new version as formatted text instead of
   source, with the changes marked. The two versions are compared by what
