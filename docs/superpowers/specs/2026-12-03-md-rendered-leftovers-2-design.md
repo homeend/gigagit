@@ -166,7 +166,7 @@ My calls:
   shows — a changed row with no visible difference is the thing being fixed.
 - The one-file view never tags (nothing is compared).
 
-## 7. `[ui] rendered_diff = true` in a repository's config — proposal only
+## 7. `[ui] rendered_diff = true` in a repository's config
 
 **What happens.** The bool overlay is OR-only (`overlayUI`: a `true` in
 any layer wins; a `false` never clears one). Settings → Rendered diffs
@@ -190,7 +190,7 @@ write `false` into the repository's file (Settings writes global for every
 other row, and a committed repo config is not the reader's to edit from a
 toggle).
 
-Nothing is built for this until the user says which.
+**Decided 2026-12-03: the user said build the proposal.** Built on `fix/rendered-diff-repo-setting`: TUI `toggleRenderedDiff` re-reads the effective config after writing off; gg web's Settings shows the same note after its save (the answer of `GET /api/settings` is already the value in effect). Turning the setting ON needs no note.
 
 ## Review (read-only, 2026-12-03)
 
@@ -217,4 +217,4 @@ of level-changed headings; the texts are bounded at 256 KB).
 - Notes addressed inside a long line (they stay line-addressed).
 - A page-look HTML preview.
 
-## 7. `[ui] rendered_diff = true` in a repository's config — proposal only
+## 7. `[ui] rendered_diff = true` in a repository's config

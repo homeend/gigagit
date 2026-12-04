@@ -186,6 +186,11 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   folded here is folded in the diff.
 
 ### Fixed
+- **Settings said "rendered diffs off" while they stayed on.** With `[ui]
+  rendered_diff = true` in a repository's own config, switching the setting
+  off in Settings writes the global file — and the repository's value still
+  wins. The row now stays "on" and Settings says why: "rendered diffs saved
+  off globally; this repo's settings turn them on" (TUI and `gg web`).
 - **A block that starts on the line an earlier block ends on lost the
   cursor on a resize or a re-read** (`<p>a⏎b</p><p>c</p>`: the cursor on
   "c" moved to the paragraph before). Such a block now carries its column

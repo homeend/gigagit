@@ -94,7 +94,19 @@ async function setOpt(patch) {
     state.settings = await getJSON("/api/settings");
   } catch {}
   renderSettings();
+  renderedDiffNote(patch);
   applyToPage(patch);
+}
+
+// renderedDiffNote says why the rendered-diffs row still reads "on" after it
+// was switched off: the save writes the GLOBAL file, and a repository whose
+// own settings turn the setting on keeps it on (a true in any layer wins).
+// Called after the fresh GET and the re-render — state.settings is the value
+// in effect.
+function renderedDiffNote(patch) {
+  if (patch.rendered_diff !== false || !state.settings || !state.settings.rendered_diff) return;
+  const note = $("settings-box").querySelector(".serr");
+  if (note) note.textContent = "rendered diffs saved off globally; this repo's settings turn them on";
 }
 
 // applyToPage makes the two keys the web itself consumes take effect on the
@@ -258,6 +270,7 @@ async function saveSettings() {
   renderSettings({ fresh: true });
   // The field shows the width in effect: a repo's own [ui] file_width wins
   // over the global one just written — say so, or the save looks ignored.
+  renderedDiffNote(patch);
   if ("file_width" in patch && state.settings && state.settings.file_width !== patch.file_width) {
     const note = box.querySelector(".serr");
     if (note) note.textContent = `file width saved globally; this repo's settings set ${state.settings.file_width}`;

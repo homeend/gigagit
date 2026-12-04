@@ -427,9 +427,19 @@ func (m Model) toggleRenderedDiff() Model {
 	}
 	if on {
 		m.statusMsg = i18n.T("rendered diffs on (a markdown or HTML file's diff opens rendered; M shows the source)")
-	} else {
-		m.statusMsg = i18n.T("rendered diffs off")
+		return m
 	}
+	// Off was written to the GLOBAL file, and a true in any layer wins (the
+	// bool overlay is OR-only): a repository whose own settings turn the
+	// setting on keeps it on. The row and the status line say what is in
+	// effect, as the file-width row does — never "off" while diffs go on
+	// opening rendered.
+	if cfg, err := config.Load(config.DefaultGlobalPath(), m.repoConfigPath); err == nil && cfg.UI.RenderedDiff {
+		m.cfg.UI.RenderedDiff = true
+		m.statusMsg = i18n.T("rendered diffs saved off globally; this repo's settings turn them on")
+		return m
+	}
+	m.statusMsg = i18n.T("rendered diffs off")
 	return m
 }
 

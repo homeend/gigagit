@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -182,5 +183,35 @@ func TestRenderedDiffSettingYieldsToWhatIsOnScreen(t *testing.T) {
 	})
 	if _, ok := m.topLayer().(*mdDiffLayer); ok {
 		t.Fatal("the view opened under a search being typed")
+	}
+}
+
+// Switching rendered diffs off writes the global file; a repository whose
+// own settings turn them on keeps them on (a true in any layer wins), and
+// Settings says so instead of showing "off".
+func TestRenderedDiffOffWhileTheRepoTurnsItOn(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := footerModel()
+	m.repoConfigPath = filepath.Join(t.TempDir(), ".gg.toml")
+	// no repo setting: off is off
+	m.cfg.UI.RenderedDiff = true
+	m = m.toggleRenderedDiff()
+	if m.cfg.UI.RenderedDiff || m.statusMsg != "rendered diffs off" {
+		t.Fatalf("no repo setting: on=%v %q", m.cfg.UI.RenderedDiff, m.statusMsg)
+	}
+	m = m.toggleRenderedDiff()
+	if !m.cfg.UI.RenderedDiff {
+		t.Fatal("on again")
+	}
+	// the repository turns it on
+	if err := os.WriteFile(m.repoConfigPath, []byte("[ui]\nrendered_diff = true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m = m.toggleRenderedDiff()
+	if !m.cfg.UI.RenderedDiff || !strings.Contains(m.statusMsg, "this repo's settings turn them on") {
+		t.Fatalf("the repo's setting: on=%v %q", m.cfg.UI.RenderedDiff, m.statusMsg)
+	}
+	if g, err := config.Load(config.DefaultGlobalPath(), ""); err != nil || g.UI.RenderedDiff {
+		t.Fatalf("the global file was not written off: %v %v", g.UI.RenderedDiff, err)
 	}
 }
