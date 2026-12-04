@@ -848,7 +848,7 @@ function stepFile(dir) {
 
 const toggleLayout = () => setPref({ md_single: !prefs().single });
 const toggleMarks = () => {
-  if (prefs().single) return flash("one column always marks the changes");
+  if (prefs().single) return flash("one column always highlights the changes");
   setPref({ md_plain: prefs().marks }); // stored inverted: the marks are on by default
 };
 function toggleFold() {
