@@ -213,9 +213,15 @@ func TestMdDiffMarksOffThenOn(t *testing.T) {
 	if row.kind != mdLinePair || row.rk == textdiff.Same {
 		t.Fatalf("row = %+v", row)
 	}
-	l.pref.Marks = false
+	if !l.marks() {
+		t.Fatal("two columns mark the changes unless the user switched that off")
+	}
+	l.pref.Plain = true
+	if l.marks() {
+		t.Fatal("m did not take the marks away")
+	}
 	off := l.paint(0, row, 100)
-	l.pref.Marks = true
+	l.pref.Plain = false
 	on := l.paint(0, row, 100)
 	if ansi.Strip(off) != ansi.Strip(on) {
 		t.Fatal("marks changed the text")

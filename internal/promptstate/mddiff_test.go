@@ -12,7 +12,7 @@ func TestMdDiffRoundTripsBesideOtherPrefs(t *testing.T) {
 	if got := fs.MdDiff(); got != (MdDiff{}) {
 		t.Fatalf("fresh store = %+v, want zero", got)
 	}
-	want := MdDiff{Single: true, Marks: true}
+	want := MdDiff{Single: true, Plain: true}
 	if err := fs.SetMdDiff(want); err != nil {
 		t.Fatal(err)
 	}

@@ -27,4 +27,4 @@ Closing paragraph.                                                   │ Closing
 
 
 
-[tab] cols  [f] changes  [g] charts  [n/p] next  [/] find  [v] copy  [c] note  [:] line  [esc] back
+[tab] cols  [h] highlight  [f] changes  [g] charts  [n/p] next  [N/P] file  [/] find  [v] copy  [c] note  [:] line  [esc] back

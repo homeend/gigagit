@@ -144,6 +144,9 @@ type diffStack struct {
 	// done at key time — the lines it names do not exist yet — so it is parked,
 	// exactly like the single-file view's }/{ landing.
 	land *stackLanding
+	// mdWant is the file (index+1, 0 none) a rendered view is owed on once
+	// its diff arrives: N / P in the view stepped onto it (md_step.go).
+	mdWant, mdWantGen int
 	// jumpLand is a go-to-line parked on a file whose rows have not arrived
 	// (linejump_diff.go): it lands when they do (stackFileMsg) and any other
 	// key abandons it, as a hunt.
@@ -676,6 +679,7 @@ func (m Model) applyStackFile(msg stackFileMsg) (Model, tea.Cmd) {
 	v.syncStackTitle()
 	// A ] / [ that stepped into this file lands now that its rows exist.
 	m, hcmd := m.drainStackHunt(msg.idx, body)
+	m = m.drainMdWant(v, msg.idx)
 	// This file's own review notes follow its diff: they resolve against the
 	// rows that just arrived, so they cannot be asked for any earlier.
 	return m, tea.Batch(hcmd, m.stackNotesCmd(v.stk.gen, msg.idx, f.d))

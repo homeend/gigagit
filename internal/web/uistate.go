@@ -58,10 +58,10 @@ type uiStateWire struct {
 	// TextMode is the long-line display mode shared by the diff pane, the
 	// history overlay and blame: "wrap" (the default), "scroll" or "cutoff".
 	TextMode string `json:"text_mode"`
-	// MdSingle / MdMarks / MdPartial are the rendered markdown diff's layout
-	// (one column), tint and changed-rows-only choices (mddiff.js).
+	// MdSingle / MdPlain / MdPartial are the rendered markdown diff's layout
+	// (one column), tint-off and changed-rows-only choices (mddiff.js).
 	MdSingle  bool `json:"md_single"`
-	MdMarks   bool `json:"md_marks"`
+	MdPlain   bool `json:"md_plain"`
 	MdPartial bool `json:"md_partial"`
 	// MdDiagrams is the answer to "draw this file's diagrams?" in that view:
 	// "" (ask), "on" or "off".
@@ -106,7 +106,7 @@ func (s *Server) handleUIStateGet(w http.ResponseWriter, r *http.Request) {
 		DiffView:           allowedDiffView(st.DiffView),
 		TextMode:           allowedTextMode(st.TextMode),
 		MdSingle:           st.MdSingle,
-		MdMarks:            st.MdMarks,
+		MdPlain:            st.MdPlain,
 		MdPartial:          st.MdPartial,
 		MdDiagrams:         allowedDiagrams(st.MdDiagrams),
 	})
@@ -139,7 +139,7 @@ func (s *Server) handleUIStateSet(w http.ResponseWriter, r *http.Request) {
 		DiffView:           allowedDiffView(in.DiffView),
 		TextMode:           allowedTextMode(in.TextMode),
 		MdSingle:           in.MdSingle,
-		MdMarks:            in.MdMarks,
+		MdPlain:            in.MdPlain,
 		MdPartial:          in.MdPartial,
 		MdDiagrams:         allowedDiagrams(in.MdDiagrams),
 	}); err != nil {

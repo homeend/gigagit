@@ -129,6 +129,9 @@ type mdDiffLayer struct {
 	file bool
 	// auto: [ui] rendered_diff opened the view with its diff (leave).
 	auto bool
+	// stack is the overview split's stacked pane a one-file view was opened
+	// from (nil otherwise): N / P step its files (md_step.go).
+	stack *stackPane
 	// doc is the file document a one-file view was opened over (nil: blame);
 	// docAt / docLen name the lines its text was read from, stale: it has no
 	// text to read now and the view shows the last one (refreshFile). fnotes
@@ -161,7 +164,7 @@ func (l *mdDiffLayer) parsed() [2]markdown.Doc {
 // them: a file's one text is always one whole column with nothing marked.
 func (l *mdDiffLayer) single() bool  { return l.file || l.pref.Single }
 func (l *mdDiffLayer) partial() bool { return !l.file && l.pref.Partial && !l.unfolded }
-func (l *mdDiffLayer) marks() bool   { return !l.file && l.pref.Marks }
+func (l *mdDiffLayer) marks() bool   { return !l.file && !l.pref.Plain }
 
 // isMarkdownPath reports whether path names a markdown file.
 func isMarkdownPath(path string) bool { return mddiff.KindOf(path) == mddiff.Markdown }
@@ -663,8 +666,8 @@ func (l *mdDiffLayer) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 		return m.pushLayer(newContentPopup(i18n.T("Help — keys"), helpFor(i18n.T("Rendered diff (M)"), mdDiffHint()))), nil
 	case "tab":
 		l.pref.Single, save = !l.pref.Single, true
-	case "m":
-		l.pref.Marks, save = !l.pref.Marks, true
+	case "h": // not m: M opens and leaves this view
+		l.pref.Plain, save = !l.pref.Plain, true
 	case "g":
 		return l.toggleDiagrams(m), nil
 	case "f":
@@ -675,6 +678,10 @@ func (l *mdDiffLayer) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 		}
 		l.unfolded = false
 		l.pref.Partial, save = !l.pref.Partial, true
+	case "N":
+		return l.stepFile(m, 1)
+	case "P":
+		return l.stepFile(m, -1)
 	case "n":
 		l.step(1, body)
 	case "p":
@@ -707,7 +714,7 @@ func (l *mdDiffLayer) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 
 // mdDiffHint is the view's key line.
 func mdDiffHint() string {
-	return i18n.T("[tab] cols  [f] changes  [g] charts  [n/p] next  [/] find  [v] copy  [c] note  [:] line  [esc] back")
+	return i18n.T("[tab] cols  [h] highlight  [f] changes  [g] charts  [n/p] next  [N/P] file  [/] find  [v] copy  [c] note  [:] line  [esc] back")
 }
 
 // paint styles display row i at width w.
@@ -837,7 +844,11 @@ func (l *mdDiffLayer) render(m Model, below string) string {
 		if len(l.fnotes) > 0 {
 			hint = mdFileNoteHint()
 		}
+		if l.stack != nil {
+			hint = i18n.T("[N/P] file") + "  " + hint
+		}
 	}
+	hint = fitHint(hint, w)
 	if l.cs.on {
 		hint = charSelHint(l.cs, l.csRows)
 		if !l.single() {

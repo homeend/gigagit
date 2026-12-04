@@ -120,6 +120,9 @@ type windowState struct {
 	// a stack with S re-opens the file asynchronously, and a fresh view lands
 	// on its first change block, not on the line being read. nil = nothing.
 	diffLand *lineLanding
+	// mdStep is a rendered view owed to the diff a file step (N / P in the
+	// view) just sent for: it opens when that load lands (md_step.go).
+	mdStep *mdStepWant
 
 	// filesPreviewSet / filesPreviewCounts are the open preview's note scope
 	// and its per-path badge counts; nil/empty when the files view is not

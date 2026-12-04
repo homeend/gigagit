@@ -25,7 +25,7 @@ func TestRenderedFileIsWiredEverywhere(t *testing.T) {
 		{"mddiff.js", `export { closeMdDiff, lineOnScreen, mdDiffRefusal, openMdDiff, openRenderedFile };`, "the one-file open is exported"},
 		{"mddiff.js", `if (view && view.file) return { single: true, marks: false, partial: false, diagrams };`, "one text: one whole column, nothing marked, whatever the diff view remembers"},
 		{"mddiff.js", `  if (view && view.file) return fileKey(e.key) ? take(() => {}) : false;`, "the diff-only keys are not taken"},
-		{"mddiff.js", `return openMdDiff({ path: src.path, title: src.title, diff: fileDiff(src.lines), file: true, line: src.line, lines: src.lines, fhost }, still, null);`, "no DIFF note host: a diff under the page is not this file's source"},
+		{"mddiff.js", `return openMdDiff({ path: src.path, title: src.title, diff: fileDiff(src.lines), file: true, line: src.line, lines: src.lines, fhost, step: src.step }, still, null);`, "no DIFF note host: a diff under the page is not this file's source"},
 		{"mddiff.js", `document.addEventListener("gg:filepaint", onFilePaint);`, "the view follows the view it was opened over"},
 		{"mddiff.js", `placeNotes(view.res, view.maps, fn.map((n) => ({ ...n, side: "new", line: n.end })))`, "a file's note hangs under the unit holding its last line"},
 		{"viewer.js", `document.dispatchEvent(new Event("gg:filepaint"));`, "the viewer says when it painted"},

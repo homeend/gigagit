@@ -113,7 +113,7 @@ func TestMdDiffParsesEachTextOnce(t *testing.T) {
 	if !ok {
 		t.Fatalf("no view: %q", why)
 	}
-	m = mdKey(m, l, "tab", "m", "f", "f", "tab", "n", "p", "g", "g")
+	m = mdKey(m, l, "tab", "h", "f", "f", "tab", "n", "p", "g", "g")
 	m.width, m.height = 90, 24
 	mdScreen(m, l)
 	m.width, m.height = 140, 40
