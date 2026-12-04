@@ -188,6 +188,39 @@ func (m Model) stepDiffFile(dir int) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// stepDiffFileBy is n stepDiffFile calls that open only the LAST file: the
+// selection walks the files in between (the same walkers, so the nth entry
+// of diffFileSequence is where it lands) without sending for their diffs.
+func (m Model) stepDiffFileBy(dir, n int) (tea.Model, tea.Cmd) {
+	for ; n > 1; n-- {
+		switch m.diffNav {
+		case diffNavTree:
+			if m.filesView == nil {
+				return m, nil
+			}
+			next := nextFileRow(m.filesView.visible(), m.filesView.sel, dir)
+			if next < 0 {
+				return m, nil
+			}
+			m.filesView.sel = next
+		case diffNavStatus, diffNavStaged:
+			staged := m.diffNav == diffNavStaged
+			s, _, ok := m.nextStatusFile(dir, staged)
+			if !ok {
+				return m, nil
+			}
+			if staged {
+				m.sel[panelStaged] = s
+			} else {
+				m.sel[panelFiles] = s
+			}
+		default:
+			return m, nil
+		}
+	}
+	return m.stepDiffFile(dir)
+}
+
 // nextFileRow returns the index of the first real file row (path != "") reached
 // from index `from` moving in direction dir (excluding `from` itself), or -1 if
 // none remains. It skips heading rows, the placeholder and an @notes/ review

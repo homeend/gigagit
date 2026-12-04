@@ -8399,8 +8399,22 @@ the changed rows and mark the differing words from the start; `h` (not `m` —
 `M` opens and leaves the view) takes that away and brings it back. A bool that
 is on by default is stored inverted: `promptstate.MdDiff.Plain` (`no_marks`),
 `WebUI.MdPlain` (`md_no_marks`, wire `md_plain`); the old `marks` / `md_marks`
-keys are not read. The TUI key line must stay within 100 columns
-(`TestMdDiffHintFits`), so `[h] marks` cost `[esc]` its label.
+keys are not read. The TUI key line is longer than 100 columns now: `fitHint`
+drops whole entries in `mdHintDrop` order on a narrow terminal.
+
+**Rendered view: `N` / `P` step files (2026-12-04, spec
+`docs/superpowers/specs/2026-12-04-md-rendered-marks-and-file-step-design.md`).**
+The next / previous file `mddiff.KindOf` accepts, of the list the view was
+opened from, opened rendered; one press, no wrap. TUI `md_step.go`: the layer
+is popped FIRST, then the diff below steps (`stepDiffFileBy` walks the
+selection, one load), and the view is owed to that load — `Model.mdStep`
+(tag-gated, drained beside `autoRenderedDiff`, which a reused view skips) or
+`diffStack.mdWant` (drained in `applyStackFile`); an overview's stacked pane
+moves its cursor to the header and runs `openRenderedStackFile`
+(`mdDiffLayer.stack`). gg web: the opener hands `openMdDiff` a `step(dir)`;
+`files.js` `stepRendered` opens the row and `landStepRendered` waits for
+`gg:diffpaint`. The per-file diagram question still opens on arrival and
+takes the next key — a probe must answer it.
 
 **Rendered view, second leftovers (2026-12-03, spec `docs/superpowers/specs/2026-12-03-md-rendered-leftovers-2-design.md`).**
 *A block's place is where it STARTS*: (first line, byte column). `htmldoc.columns`

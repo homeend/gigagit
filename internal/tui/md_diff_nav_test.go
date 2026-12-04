@@ -254,7 +254,7 @@ func TestMdDiffWordMarksALookChange(t *testing.T) {
 
 func TestMdDiffHintFits(t *testing.T) {
 	t.Parallel()
-	if n := lipgloss.Width(mdDiffHint()); n > 100 {
+	if n := lipgloss.Width(fitHint(mdDiffHint(), 100)); n > 100 { // a narrow terminal drops entries (md_step.go)
 		t.Fatalf("the hint is %d wide, over 100", n)
 	}
 	for _, k := range []string{"[/]", "[v]"} {

@@ -26,7 +26,7 @@ import { isSwitcherKey, openSwitcher } from "./openfiles.js";
 import { openGotoLine } from "./gotoline.js";
 import { closeConsole } from "./console.js";
 import { closeFinder } from "./wtfinder.js";
-import { lineOnScreen, openRenderedFile } from "./mddiff.js";
+import { closeMdDiff, lineOnScreen, openRenderedFile } from "./mddiff.js";
 import { renderedKind } from "./mdunits.js";
 
 // --- viewer model (pure; guarded against Go) ---
@@ -1941,7 +1941,20 @@ function renderStackFile(st) {
   const k = st.cur.k, s = st.slots[k];
   if (!s || !renderedKind(s.path)) return opLine("rendered view: markdown, HTML and diagram files only", true);
   if (!shows(s)) return opLine(s.collapsed ? "rendered view: the file is folded (- unfolds it)" : "rendered view: this file shows no lines", true);
-  openRenderedFile({ path: s.path, title: s.path, lines: s.lines.map((l) => l.text), line: st.cur.line || 1 }, () => !!split && split.stack === st && st.slots[k] === s && shows(s));
+  // N / P in the view: the next / previous file of the stream that can be
+  // rendered; the cursor goes to its header and M's own open runs there (a
+  // folded or unread file stays as it is, with the reason).
+  const step = (dir) => {
+    let j = k + dir;
+    while (j >= 0 && j < st.slots.length && !renderedKind(st.slots[j].path)) j += dir;
+    if (j < 0 || j >= st.slots.length) return false;
+    closeMdDiff();
+    st.cur = { k: j, line: 0 };
+    paintStackCursor("start");
+    renderStackFile(st);
+    return true;
+  };
+  openRenderedFile({ path: s.path, title: s.path, lines: s.lines.map((l) => l.text), line: st.cur.line || 1, step }, () => !!split && split.stack === st && st.slots[k] === s && shows(s));
 }
 
 // stepStackAnchor is n / p in the stack: the next / previous band across

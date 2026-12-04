@@ -405,6 +405,7 @@ func helpContent() []contentLine {
 		r("f", i18n.T("only the changed rows, three rows around each ↔ the whole file")),
 		r("g", i18n.T("diagrams on/off: a Mermaid or PlantUML block is shown as its drawing instead of its source (asked once per file until answered always / never; remembered). A changed diagram shows whole, old and new; one that cannot be drawn keeps its source and the header says why. PlantUML is a separate program, run sandboxed — when it is missing gg offers the install command")),
 		r("n/p", i18n.T("next / previous change in the rendered text")),
+		r("N/P", i18n.T("next / previous file that can be rendered (markdown, HTML, a diagram file), opened rendered: of the list the diff was opened from, of a stacked diff, or of an overview split's stacked files — the files in between are passed over; one press, no wrap")),
 		r("↑/↓", i18n.T("move the line cursor over the rendered rows (also pgup / pgdn, home / end; the mouse wheel scrolls); the header names the cursor's source line(s)")),
 		r("alt+←/→", i18n.T("two columns: put the cursor on the old / new column")),
 		r(":", i18n.T("go to a source line: type a number, enter lands the row rendered from it (the new version's line numbers; a deleted file's old ones), esc cancels; line:column lands the block holding that byte of the line (a minified page is one line)")),

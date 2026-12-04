@@ -202,11 +202,7 @@ func (m Model) previewRenderedKey(msg tea.KeyMsg) (Model, tea.Cmd, bool) {
 // scroll without moving the cursor); line is the 1-based line of that file
 // there, 0 on its header. ok false before the first file.
 func (p *stackPane) stackFileAt(m Model) (f streamFile, line int, ok bool) {
-	rows, _ := p.sv.geomOf(m, p)
-	at := p.d.p.sel
-	if p.d.p.cur >= p.d.p.sel && p.d.p.cur < p.d.p.sel+max(rows, 1) {
-		at = p.d.p.cur
-	}
+	at := p.stackLineAt(m)
 	fi := p.stream.fileAt(at)
 	if fi < 0 {
 		return streamFile{}, 0, false
@@ -217,6 +213,18 @@ func (p *stackPane) stackFileAt(m Model) (f streamFile, line int, ok bool) {
 	}
 	return f, line, true
 }
+
+// stackLineAt is the stream line the reader is on (stackFileAt).
+func (p *stackPane) stackLineAt(m Model) int {
+	rows, _ := p.sv.geomOf(m, p)
+	if p.d.p.cur >= p.d.p.sel && p.d.p.cur < p.d.p.sel+max(rows, 1) {
+		return p.d.p.cur
+	}
+	return p.d.p.sel
+}
+
+// stackFileIndex is the index of the file the reader is on, -1 before the first.
+func (p *stackPane) stackFileIndex(m Model) int { return p.stream.fileAt(p.stackLineAt(m)) }
 
 // openRenderedStackFile is M in an overview split's STACKED file pane: the
 // file the reader is on, rendered. The stream is every file one after
@@ -261,6 +269,8 @@ func (m Model) openRenderedStackFile(p *stackPane) Model {
 	nm, why := m.openRenderedText(f.path, context, strings.Join(rows, "\n"), line, nil)
 	if why != "" {
 		nm.statusMsg = why
+	} else if l, ok := nm.topLayer().(*mdDiffLayer); ok {
+		l.stack = p
 	}
 	return nm
 }
@@ -447,6 +457,10 @@ func (l *mdDiffLayer) updateFile(m Model, msg tea.KeyMsg, body int) (Model, tea.
 		return nm, cmd
 	}
 	switch msg.String() {
+	case "N":
+		return l.stepFile(m, 1)
+	case "P":
+		return l.stepFile(m, -1)
 	case "esc", "M":
 		return m.popLayer(), nil
 	case "?":

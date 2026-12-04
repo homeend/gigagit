@@ -959,7 +959,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Leaving a stack (S) parked the line the reader was on: the view it
 		// named exists only now.
 		m = m.drainLineLanding(dv, msg.tag)
-		m = m.autoRenderedDiff(dv, msg.tag, parked)
+		m = m.drainMdStep(dv, msg.tag, parked)
 		return m, tea.Batch(m.loadNotesCmd(), scmd, m.diffTokCmd(dv, msg.tag, nil))
 	case notesLoadedMsg:
 		dv := m.diffLayer()

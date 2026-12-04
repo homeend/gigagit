@@ -8,13 +8,25 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
 
 ## Rendered markdown diff
 
+### Added
+- **`N` / `P` in the rendered view step to the next / previous file that can
+  be rendered** (TUI and `gg web`), opened rendered at once: of the list a
+  diff was opened from, of a stacked diff, or of an overview split's stacked
+  files. Files that are not markdown, HTML or a diagram file are passed over;
+  one press, no wrap; a file that cannot be rendered after all stays as its
+  source, with the reason. Before, choosing another file meant leaving the
+  view, moving the cursor and pressing `M` again. Spec:
+  `docs/superpowers/specs/2026-12-04-md-rendered-marks-and-file-step-design.md`.
+
 ### Changed
 - **The rendered diff's two columns mark the changes from the start, and the
   key is `h`** (TUI and `gg web`). Changed rows are tinted red on the old side
   and green on the new one, with the words that differ marked, as one column
   always did; before, two columns opened plain until `m` was pressed. The
   toggle moved from `m` to `h` ("highlight"), because `M` opens and leaves the
-  view, and the TUI's key line now names it. The choice is remembered as
+  view, and the key line now names it. On a terminal too narrow for the whole
+  key line the TUI drops whole entries (diagrams first) instead of cutting
+  the last ones mid-word. The choice is remembered as
   before, stored inverted (`no_marks` / `md_no_marks`): a `marks = true` saved
   earlier is no longer read, so everyone starts with the marks on.
 

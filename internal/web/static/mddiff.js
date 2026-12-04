@@ -55,7 +55,7 @@ const prefs = () => {
 };
 const mddHome = document.createComment("mdd"); // the layer's own place in the page
 $("mdd").before(mddHome);
-const DIFF_HINT = "tab columns · f changes only · g diagrams · n / p change · / find · : line (or line:column) · c note · E edit · R reply · z fold · } { notes · esc back";
+const DIFF_HINT = "tab columns · h highlight · f changes only · g diagrams · n / p change · N / P file · / find · : line (or line:column) · c note · E edit · R reply · z fold · } { notes · esc back";
 const FILE_HINT = "g diagrams · / find · : line (or line:column) · ↑ ↓ cursor · esc back";
 const FILE_NOTE_HINT = "} { notes · d delete / r reference the note under the cursor · g diagrams · / find · : line (or line:column) · esc back";
 
@@ -104,6 +104,7 @@ async function openMdDiff(src, still = () => true, host = null) {
   if (!((res && res.old) || []).length && !((res && res.new) || []).length) return src.auto ? undefined : opLine("rendered view: this file shows no text", true);
   if (src.auto && !(res.changes || []).length && !res.truncated) return opLine("no changes in the rendered text — this is the source diff (M shows it rendered)");
   view = { res, title: src.title || src.path, path: src.path, diff: src.diff, maps: lineMaps(src.diff.rows), host, open: new Set(), cur: -1, at: null, col: "new", noteId: "", gone: false, sig: "", loading: null, failed: null, dia, file: !!src.file, fhost: src.fhost || null, lines: src.lines || [], stale: false };
+  view.step = src.step || null; // N / P: the opener's walk over its files (stepFile)
   $("mdd-box").classList.toggle("file", view.file);
   $("mdd-close").title = view.file ? "back to the file (esc)" : "back to the diff (esc)";
   search.clear();
@@ -139,7 +140,7 @@ async function openMdDiff(src, still = () => true, host = null) {
 function openRenderedFile(src, still = () => true, fhost = null) {
   if (!src || !renderedKind(src.path)) return opLine("rendered view: markdown, HTML and diagram files only", true);
   if (!Array.isArray(src.lines) || !src.lines.length) return opLine(src.why || "rendered view: not a text file", true);
-  return openMdDiff({ path: src.path, title: src.title, diff: fileDiff(src.lines), file: true, line: src.line, lines: src.lines, fhost }, still, null);
+  return openMdDiff({ path: src.path, title: src.title, diff: fileDiff(src.lines), file: true, line: src.line, lines: src.lines, fhost, step: src.step }, still, null);
 }
 
 // fileDiff is one text as a diff with nothing changed: what the view renders.
@@ -834,6 +835,17 @@ function setPref(patch) {
   paint(false);
 }
 
+// stepFile is N / P: the next / previous file that can be rendered, of the
+// list the view was opened from (the files beside a diff, a stack's, an
+// overview split's stacked files), opened rendered — the opener's step(dir)
+// does the walk and answers false at the end of its list. One press, no wrap.
+// A file viewer, a preview and blame hold one file.
+function stepFile(dir) {
+  if (!view) return;
+  if (!view.step) return flash("this is one file — no other to step to");
+  if (!view.step(dir)) flash(dir > 0 ? "no next file to render" : "no previous file to render");
+}
+
 const toggleLayout = () => setPref({ md_single: !prefs().single });
 const toggleMarks = () => {
   if (prefs().single) return flash("one column always marks the changes");
@@ -898,6 +910,8 @@ function onKey(e) {
     case "g": return take(toggleDiagrams);
     case " ": return take(() => pageCursor(1));
     case "M": return take(closeMdDiff);
+    case "N": return take(() => stepFile(1));
+    case "P": return take(() => stepFile(-1));
   }
   if (view && view.file) return fileKey(e.key) ? take(() => {}) : false;
   switch (e.key) {
@@ -989,6 +1003,7 @@ registerHelp({
     "(a re-wrapped paragraph, another bullet character, a renamed class) disappears. An HTML file is read as the text a browser would show: its headings, paragraphs, lists, tables and preformatted text — " +
     "no script runs, no stylesheet is applied, nothing is fetched; the head, scripts and hidden elements show nothing. <b>tab</b> two columns (old │ new) ↔ one column (a changed stretch shows " +
     "its old text, then its new); <b>h</b> two columns: the tint on changed rows and the marks on the words that differ, off and on again (on at first; one column always marks them); " +
+    "<b>N</b> / <b>P</b> the next / previous file that can be rendered (markdown, HTML, a diagram file) — of the files beside the diff, of a stack, or of an overview split's stacked files — opened rendered, the files in between passed over; " +
     "<b>f</b> only the changed rows, three around each (click a ⋯ line to open it); <b>g</b> (the <b>diagrams</b> button) a markdown file's Mermaid / PlantUML blocks drawn as diagrams ↔ their source — " +
     "asked when the view opens until you answer always / never; a changed diagram shows whole, old and new; Mermaid is drawn as text, PlantUML as a picture by the separate PlantUML program, " +
     "run sandboxed (when it is missing the bar under the header shows the install command and <b>check again</b>); <b>n</b> / <b>p</b> or <b>.</b> / <b>,</b> next / previous change; " +
