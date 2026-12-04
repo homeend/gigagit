@@ -60,7 +60,7 @@ function saveUI(patch) {
     diff_view: "full",
     text_mode: "wrap",
     md_single: false,
-    md_marks: false,
+    md_plain: false,
     md_partial: false,
     md_diagrams: "",
   };

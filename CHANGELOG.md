@@ -8,6 +8,16 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
 
 ## Rendered markdown diff
 
+### Changed
+- **The rendered diff's two columns mark the changes from the start, and the
+  key is `h`** (TUI and `gg web`). Changed rows are tinted red on the old side
+  and green on the new one, with the words that differ marked, as one column
+  always did; before, two columns opened plain until `m` was pressed. The
+  toggle moved from `m` to `h` ("highlight"), because `M` opens and leaves the
+  view, and the TUI's key line now names it. The choice is remembered as
+  before, stored inverted (`no_marks` / `md_no_marks`): a `marks = true` saved
+  earlier is no longer read, so everyone starts with the marks on.
+
 ### Added
 - **`:` takes `line:column` in the rendered view** (TUI and `gg web`). In a
   file whose blocks share a line — a minified HTML page — `:1:2345` lands

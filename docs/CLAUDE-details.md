@@ -8394,6 +8394,14 @@ edits the row in place and `mdClip` copies named fields — a new `mdRow`
 field must be added to `mdClip`'s literal. **Cut:** `mdRow.cut` (set by
 `mdClip`) + `mdArtCut` feed the header's "diagram cut".
 
+**Rendered view: marks on by default, key `h` (2026-12-04).** Two columns tint
+the changed rows and mark the differing words from the start; `h` (not `m` —
+`M` opens and leaves the view) takes that away and brings it back. A bool that
+is on by default is stored inverted: `promptstate.MdDiff.Plain` (`no_marks`),
+`WebUI.MdPlain` (`md_no_marks`, wire `md_plain`); the old `marks` / `md_marks`
+keys are not read. The TUI key line must stay within 100 columns
+(`TestMdDiffHintFits`), so `[h] marks` cost `[esc]` its label.
+
 **Rendered view, second leftovers (2026-12-03, spec `docs/superpowers/specs/2026-12-03-md-rendered-leftovers-2-design.md`).**
 *A block's place is where it STARTS*: (first line, byte column). `htmldoc.columns`
 keeps a column on a leaf whose first line holds another leaf — one starting

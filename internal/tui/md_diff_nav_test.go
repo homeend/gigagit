@@ -212,14 +212,18 @@ func TestMdDiffWordMarks(t *testing.T) {
 	if got := mdMaskText(pair.b.text, pair.eb); got != "red" {
 		t.Fatalf("new side marks %q, want red", got)
 	}
+	if l.wordMask(pair, 0) == nil {
+		t.Fatal("two columns show the word marks from the start")
+	}
+	m = mdKey(m, l, "h")
 	if l.wordMask(pair, 0) != nil {
-		t.Fatal("two columns without marks show word marks")
+		t.Fatal("h did not take the word marks away")
 	}
 	m = mdKey(m, l, "m")
-	if l.wordMask(pair, 0) == nil {
-		t.Fatal("m did not turn the word marks on")
+	if l.wordMask(pair, 0) != nil {
+		t.Fatal("m still toggles the marks")
 	}
-	mdKey(m, l, "m", "tab")
+	mdKey(m, l, "tab")
 	var del, add string
 	for _, d := range l.disp {
 		switch d.kind {

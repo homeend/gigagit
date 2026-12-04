@@ -8,8 +8,9 @@
 // working tree, a merge preview, a review, a stack's file.
 //
 // Two layouts, tab between them: two columns (old │ new, rows aligned) and
-// one column (a changed stretch as its old units, then its new ones). m marks
-// the changes in two columns (one column always marks them), f shows only the
+// one column (a changed stretch as its old units, then its new ones). h takes
+// the marks on the changes away in two columns and brings them back (they are
+// on at first; one column always marks them), f shows only the
 // changed rows with three around each. The three choices are remembered
 // (/api/uistate). The browser wraps the text, so what is compared is whole
 // paragraphs, not the TUI's wrapped rows: "change X/N" counts the same
@@ -50,7 +51,7 @@ const prefs = () => {
   const diagrams = ui.md_diagrams === "on" || ui.md_diagrams === "off" ? ui.md_diagrams : "";
   // one file's text (openRenderedFile): always one whole column, nothing marked
   if (view && view.file) return { single: true, marks: false, partial: false, diagrams };
-  return { single: !!ui.md_single, marks: !!ui.md_marks, partial: !!ui.md_partial, diagrams };
+  return { single: !!ui.md_single, marks: !ui.md_plain, partial: !!ui.md_partial, diagrams };
 };
 const mddHome = document.createComment("mdd"); // the layer's own place in the page
 $("mdd").before(mddHome);
@@ -836,7 +837,7 @@ function setPref(patch) {
 const toggleLayout = () => setPref({ md_single: !prefs().single });
 const toggleMarks = () => {
   if (prefs().single) return flash("one column always marks the changes");
-  setPref({ md_marks: !prefs().marks });
+  setPref({ md_plain: prefs().marks }); // stored inverted: the marks are on by default
 };
 function toggleFold() {
   if (view) view.open = new Set(); // flipping forgets the runs opened before
@@ -909,7 +910,7 @@ function onKey(e) {
     case "}": return take(() => stepNote(1));
     case "{": return take(() => stepNote(-1));
     case "Tab": return e.shiftKey ? false : take(toggleLayout);
-    case "m": return take(toggleMarks);
+    case "h": return take(toggleMarks); // not m: M opens and leaves this view
     case "f": return take(toggleFold);
     case "n": case ".": return take(() => stepChange(1));
     case "p": case ",": return take(() => stepChange(-1));
@@ -987,7 +988,7 @@ registerHelp({
     "the old and the new version <b>rendered</b> instead of their source, the changes marked — a change that only touches the formatting or the markup " +
     "(a re-wrapped paragraph, another bullet character, a renamed class) disappears. An HTML file is read as the text a browser would show: its headings, paragraphs, lists, tables and preformatted text — " +
     "no script runs, no stylesheet is applied, nothing is fetched; the head, scripts and hidden elements show nothing. <b>tab</b> two columns (old │ new) ↔ one column (a changed stretch shows " +
-    "its old text, then its new); <b>m</b> two columns: tint the changed rows and mark the words that differ (one column always does); " +
+    "its old text, then its new); <b>h</b> two columns: the tint on changed rows and the marks on the words that differ, off and on again (on at first; one column always marks them); " +
     "<b>f</b> only the changed rows, three around each (click a ⋯ line to open it); <b>g</b> (the <b>diagrams</b> button) a markdown file's Mermaid / PlantUML blocks drawn as diagrams ↔ their source — " +
     "asked when the view opens until you answer always / never; a changed diagram shows whole, old and new; Mermaid is drawn as text, PlantUML as a picture by the separate PlantUML program, " +
     "run sandboxed (when it is missing the bar under the header shows the install command and <b>check again</b>); <b>n</b> / <b>p</b> or <b>.</b> / <b>,</b> next / previous change; " +

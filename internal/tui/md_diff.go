@@ -161,7 +161,7 @@ func (l *mdDiffLayer) parsed() [2]markdown.Doc {
 // them: a file's one text is always one whole column with nothing marked.
 func (l *mdDiffLayer) single() bool  { return l.file || l.pref.Single }
 func (l *mdDiffLayer) partial() bool { return !l.file && l.pref.Partial && !l.unfolded }
-func (l *mdDiffLayer) marks() bool   { return !l.file && l.pref.Marks }
+func (l *mdDiffLayer) marks() bool   { return !l.file && !l.pref.Plain }
 
 // isMarkdownPath reports whether path names a markdown file.
 func isMarkdownPath(path string) bool { return mddiff.KindOf(path) == mddiff.Markdown }
@@ -663,8 +663,8 @@ func (l *mdDiffLayer) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 		return m.pushLayer(newContentPopup(i18n.T("Help — keys"), helpFor(i18n.T("Rendered diff (M)"), mdDiffHint()))), nil
 	case "tab":
 		l.pref.Single, save = !l.pref.Single, true
-	case "m":
-		l.pref.Marks, save = !l.pref.Marks, true
+	case "h": // not m: M opens and leaves this view
+		l.pref.Plain, save = !l.pref.Plain, true
 	case "g":
 		return l.toggleDiagrams(m), nil
 	case "f":
@@ -707,7 +707,7 @@ func (l *mdDiffLayer) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 
 // mdDiffHint is the view's key line.
 func mdDiffHint() string {
-	return i18n.T("[tab] cols  [f] changes  [g] charts  [n/p] next  [/] find  [v] copy  [c] note  [:] line  [esc] back")
+	return i18n.T("[tab] cols  [h] marks  [f] fold  [g] draw  [n/p] next  [/] find  [v] copy  [c] note  [:] line  [esc]")
 }
 
 // paint styles display row i at width w.

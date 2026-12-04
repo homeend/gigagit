@@ -54,13 +54,13 @@ func TestRenderedViewRemembersChoices(t *testing.T) {
 	m := tempPromptStore(t, mdModelFor("spec.md", "old\n", "new\n", 100, 30))
 	m, _ = m.openMdDiff()
 	l := m.topLayer().(*mdDiffLayer)
-	if l.pref.Single || l.pref.Marks || l.pref.Partial {
+	if l.pref.Single || l.pref.Plain || l.pref.Partial {
 		t.Fatalf("first open: %+v", l.pref)
 	}
-	m = mdKey(m, l, "tab", "m", "esc")
+	m = mdKey(m, l, "tab", "h", "esc")
 	m, _ = m.openMdDiff()
 	l = m.topLayer().(*mdDiffLayer)
-	if !l.pref.Single || !l.pref.Marks || l.pref.Partial {
+	if !l.pref.Single || !l.pref.Plain || l.pref.Partial {
 		t.Fatalf("reopened: %+v", l.pref)
 	}
 }

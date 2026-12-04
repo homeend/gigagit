@@ -3,8 +3,11 @@ package promptstate
 // MdDiff is how the TUI's rendered markdown diff (M in a diff) was last
 // left: machine-local UX memory, like the stacked-diff preference.
 type MdDiff struct {
-	Single  bool `toml:"single,omitempty"`  // one column (false = old and new side by side)
-	Marks   bool `toml:"marks,omitempty"`   // side by side: the changed rows are tinted
+	Single bool `toml:"single,omitempty"` // one column (false = old and new side by side)
+	// Plain switches the tint on changed rows off in two columns. Stored
+	// inverted, because the tint is on unless the user took it away (the old
+	// `marks` key, written when it was off by default, is no longer read).
+	Plain   bool `toml:"no_marks,omitempty"`
 	Partial bool `toml:"partial,omitempty"` // only the changed rows, with a few around each
 	// Diagrams is the answer to "draw this file's diagrams?": "" asks each
 	// time, DiagramsOn draws, DiagramsOff shows the source.

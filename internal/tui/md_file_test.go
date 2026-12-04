@@ -71,14 +71,14 @@ func TestRenderedFileHasNoDiffKeys(t *testing.T) {
 	m = tempPromptStore(t, m)
 	m, l := renderedOver(t, m, fv)
 	before := strings.Join(mdScreen(m, l), "\n")
-	m = mdKey(m, l, "tab", "m", "f", "n", "p", "c")
+	m = mdKey(m, l, "tab", "h", "f", "n", "p", "c")
 	if _, ok := m.topLayer().(*mdDiffLayer); !ok {
 		t.Fatalf("a diff key left the view: %T", m.topLayer())
 	}
 	if after := strings.Join(mdScreen(m, l), "\n"); after != before {
 		t.Errorf("a diff key changed the screen:\n%s\n---\n%s", before, after)
 	}
-	if p := m.promptStore.MdDiff(); p.Single || p.Marks || p.Partial {
+	if p := m.promptStore.MdDiff(); p.Single || p.Plain || p.Partial {
 		t.Errorf("the file view saved diff choices: %+v", p)
 	}
 }
