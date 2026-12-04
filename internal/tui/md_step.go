@@ -23,8 +23,9 @@ import (
 
 // mdStepWant is the rendered view owed to a single-file diff still loading.
 type mdStepWant struct {
-	tag  string // the load it waits for
-	auto bool   // the view it replaces stood for its diff ([ui] rendered_diff)
+	dv   *diffView // the view that was stepped: a diff opened anew is another one
+	tag  string    // the load it waits for
+	auto bool      // the view it replaces stood for its diff ([ui] rendered_diff)
 }
 
 func (l *mdDiffLayer) stepFile(m Model, dir int) (Model, tea.Cmd) {
@@ -60,10 +61,11 @@ func (l *mdDiffLayer) stepFile(m Model, dir int) (Model, tea.Cmd) {
 		v.goToStackFile(next, m.diffBodyRows())
 		v.syncStackTitle()
 		m, cmd := m.pumpStack()
-		if v.stk.files[next].load == stackLoaded {
+		// a conflicted file is never sent for: say so now rather than wait
+		if f := v.stk.files[next]; f.load == stackLoaded || f.conflict {
 			return m.openStepped(false), cmd
 		}
-		v.stk.mdWant = next + 1
+		v.stk.mdWant, v.stk.mdWantGen = next+1, v.stk.gen
 		return m, cmd
 	}
 	k := slices.IndexFunc(m.diffFileSequence(dir), renderedPath)
@@ -71,11 +73,14 @@ func (l *mdDiffLayer) stepFile(m Model, dir int) (Model, tea.Cmd) {
 		m.statusMsg = none
 		return m, nil
 	}
-	auto := l.auto
+	auto, was := l.auto, m.diffTag
 	m = m.popLayer()
 	tm, cmd := m.stepDiffFileBy(dir, k+1)
 	m = tm.(Model)
-	m.mdStep = &mdStepWant{tag: m.diffTag, auto: auto}
+	if m.diffTag == was { // nothing was opened (a terminal too narrow for a diff): the file read stays
+		return m.openStepped(auto), cmd
+	}
+	m.mdStep = &mdStepWant{dv: v, tag: m.diffTag, auto: auto}
 	return m, cmd
 }
 
@@ -98,12 +103,12 @@ func (m Model) openStepped(auto bool) Model {
 // walked away from (another diff, something opened over it) is dropped.
 func (m Model) drainMdStep(dv *diffView, tag string, parked bool) Model {
 	w := m.mdStep
-	if w == nil || w.tag != tag {
+	if w == nil || w.tag != tag || w.dv != dv {
 		m.mdStep = nil
 		return m.autoRenderedDiff(dv, tag, parked)
 	}
 	m.mdStep = nil
-	if parked || m.modal != nil || m.actionMenu != nil || m.topLayer() != layer(dv) {
+	if parked || mdStepBusy(m, dv) {
 		return m
 	}
 	return m.openStepped(w.auto)
@@ -114,11 +119,19 @@ func (m Model) drainMdWant(v *diffView, idx int) Model {
 	if v.stk == nil || v.stk.mdWant != idx+1 {
 		return m
 	}
+	fresh := v.stk.mdWantGen == v.stk.gen // a stack built anew holds other files at this index
 	v.stk.mdWant = 0
-	if v.curFile() != idx || m.modal != nil || m.actionMenu != nil || v.search.typing || m.topLayer() != layer(v) {
+	if !fresh || v.curFile() != idx || mdStepBusy(m, v) {
 		return m
 	}
 	return m.openStepped(false)
+}
+
+// mdStepBusy: the reader is doing something on the loading diff (a search, a
+// selection, a menu, a question) — the view must not take their next key.
+func mdStepBusy(m Model, dv *diffView) bool {
+	return m.modal != nil || m.actionMenu != nil || m.topLayer() != layer(dv) ||
+		dv.search.typing || dv.search.active() || dv.cs.on || dv.lsel.on
 }
 
 // stepStackPane is the step in an overview split's stacked pane: the cursor
@@ -126,6 +139,10 @@ func (m Model) drainMdWant(v *diffView, idx int) Model {
 // folded or not read yet stays as it is, with the reason.
 func (l *mdDiffLayer) stepStackPane(m Model, dir int, none string) (Model, tea.Cmd) {
 	p := l.stack
+	if m.splitLayer() != p.sv || p.sv.right != p { // the pane the view was opened from is gone
+		m.statusMsg = none
+		return m, nil
+	}
 	next := -1
 	for i := p.stackFileIndex(m) + dir; i >= 0 && i < len(p.stream.files); i += dir {
 		if renderedPath(p.stream.files[i].path) {

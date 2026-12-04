@@ -63,5 +63,14 @@ opener hands the view a `step(dir)` (`files.js` `stepRendered`, `viewer.js`
 `renderStackFile`), `mddiff.js` takes `N` / `P` in every mode so the page's
 own `P` (push) never sees them.
 
+Review (read-only, one pass) — fixed: in gg web a second `P` typed while the
+view stepped reached the page's push (the key router now drops `N` / `P`
+while a step is pending; extra presses are lost, not queued); a step is owed
+to the VIEW that was stepped, so esc on the loading diff and a new open of
+that file is not rendered unasked (web: forgotten after 8 s); a search typed
+on the loading diff keeps the keys; a conflicted file says why at once (TUI
+stack) or is passed over (gg web's list, like the TUI's); a stack rebuilt
+meanwhile drops the step.
+
 Not done: wrap-around; stepping in a file viewer over the F list; a real-TUI
 probe of the overview's stacked files (unit test only — gg web's was probed).

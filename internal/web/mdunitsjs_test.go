@@ -183,6 +183,8 @@ func TestMdDiffIsWiredEverywhere(t *testing.T) {
 		{"mddiff.js", `case "h": return take(toggleMarks);`, "h, not m: M opens and leaves the view"},
 		{"mddiff.js", `case "N": return take(() => stepFile(1));`, "N / P step files in every mode: the page's own P (push) must never see the key"},
 		{"files.js", "openMdDiff({ ...src, step: stepRendered }", "the diff's view walks the file list"},
+		{"keys.js", "if (renderedStepPending()) return;\n    doPush();", "a second P typed while the view steps never pushes"},
+		{"files.js", `f.section !== "conflicts"`, "a conflicted row opens the resolver: the step passes it over"},
 		{"files.js", "openMdDiff({ ...src, auto: true, step: stepRendered }", "and so does the view the setting opened"},
 		{"viewer.js", "line: st.cur.line || 1, step }", "an overview split's stacked files step too"},
 		{"mddiff.js", "marks: !ui.md_plain,", "two columns mark the changes unless the user switched that off"},

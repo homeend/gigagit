@@ -740,7 +740,7 @@ A **markdown or HTML file's diff** can be read rendered in `gg web` as well:
 `M` (or the **rendered** button, shown for a `.md` or `.html` file — an HTML
 file is read as its text, nothing in it runs or is fetched) puts the old and the new
 version side by side as formatted text, the changes marked and
-formatting-only changes gone — `tab` one column, `m` marks, `f` changed rows
+formatting-only changes gone — `tab` one column, `h` highlight (on at first), `N`/`P` the next / previous file that can be rendered, `f` changed rows
 only, `n` / `p` step the changes, `/` searches, `esc` goes back. A line
 cursor (arrows, `j` / `k`, a click; `←` / `→` the old / new column) names
 the source lines of the block it is on, `:` goes to a line, and the diff's

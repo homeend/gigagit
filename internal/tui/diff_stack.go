@@ -146,7 +146,7 @@ type diffStack struct {
 	land *stackLanding
 	// mdWant is the file (index+1, 0 none) a rendered view is owed on once
 	// its diff arrives: N / P in the view stepped onto it (md_step.go).
-	mdWant int
+	mdWant, mdWantGen int
 	// jumpLand is a go-to-line parked on a file whose rows have not arrived
 	// (linejump_diff.go): it lands when they do (stackFileMsg) and any other
 	// key abandons it, as a hunt.

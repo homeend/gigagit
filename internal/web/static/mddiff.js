@@ -357,7 +357,7 @@ function paint(fresh) {
   const fn = view.file ? fileNotes() : [];
   const place = nc ? placeNotes(view.res, view.maps, nc.notes.filter(view.host.shown)) : fn.length ? placeNotes(view.res, view.maps, fn.map((n) => ({ ...n, side: "new", line: n.end }))) : null;
   view.sig = view.file ? JSON.stringify(fn) : noteSig(nc);
-  $("mdd-hint").textContent = !view.file ? DIFF_HINT : fn.length ? FILE_NOTE_HINT : FILE_HINT;
+  $("mdd-hint").textContent = !view.file ? DIFF_HINT : (view.step ? "N / P file · " : "") + (fn.length ? FILE_NOTE_HINT : FILE_HINT);
   const boxes = (list) => list.map((n) => (view.file ? view.fhost.boxHTML(n) : view.host.boxHTML(n, nc.ad, 0))).join("");
   const plan = planRows(view.res, { single: p.single, partial: p.partial, open: view.open, place });
   let html = "";

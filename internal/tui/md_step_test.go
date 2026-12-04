@@ -111,6 +111,61 @@ func TestRenderedViewStepClosesTheOldViewWhileLoading(t *testing.T) {
 	}
 }
 
+// Esc on the loading diff and a new open of that same file is a new view:
+// the step is not owed to it. And a reader typing a search on the loading
+// diff keeps the keys.
+func TestRenderedViewStepIsOwedToItsOwnViewOnly(t *testing.T) {
+	t.Parallel()
+	for name, spoil := range map[string]func(*Model){
+		"another view": func(m *Model) { m.mdStep.dv = &diffView{} },
+		"a search":     func(m *Model) { m.diffLayer().search.typing = true },
+	} {
+		m, l := stepRepoModel(t)
+		m, cmd := l.update(m, keyMsg("N"))
+		if m.mdStep == nil || m.mdStep.dv != m.diffLayer() {
+			t.Fatalf("%s: owed %+v", name, m.mdStep)
+		}
+		spoil(&m)
+		m = pumpAll(t, m, cmd)
+		if _, ok := m.topLayer().(*diffView); !ok || m.mdStep != nil {
+			t.Fatalf("%s: the step opened %T (owed %v)", name, m.topLayer(), m.mdStep)
+		}
+	}
+}
+
+func TestRenderedViewStepOntoAConflictedStackFileSaysWhy(t *testing.T) {
+	t.Parallel()
+	m, v := mdStackOf(t)
+	v.stk.files[2].d, v.stk.files[2].conflict = nil, true
+	v.rebuildLines()
+	lo, _ := v.fileLineRange(0)
+	v.setCursorLine(lo+1, m.diffBodyRows())
+	m, _ = m.openMdDiff()
+	m, _ = m.topLayer().(*mdDiffLayer).update(m, keyMsg("N"))
+	if _, ok := m.topLayer().(*diffView); !ok || v.stk.mdWant != 0 || m.diffNotice == "" || v.curFile() != 2 {
+		t.Fatalf("top %T, owed %d, notice %q, cursor in file %d", m.topLayer(), v.stk.mdWant, m.diffNotice, v.curFile())
+	}
+}
+
+// A stack rebuilt while the file loaded holds other files at that index.
+func TestRenderedViewStepIsDroppedWhenTheStackWasRebuilt(t *testing.T) {
+	t.Parallel()
+	m, v := mdStackOf(t)
+	late := v.stk.files[2].d
+	v.stk.files[2].d, v.stk.files[2].load = nil, stackLoading
+	v.stk.inflight = 1
+	v.rebuildLines()
+	lo, _ := v.fileLineRange(0)
+	v.setCursorLine(lo+1, m.diffBodyRows())
+	m, _ = m.openMdDiff()
+	m, _ = m.topLayer().(*mdDiffLayer).update(m, keyMsg("N"))
+	v.stk.gen++
+	m, _ = m.applyStackFile(stackFileMsg{gen: v.stk.gen, idx: 2, view: late})
+	if _, ok := m.topLayer().(*diffView); !ok || v.stk.mdWant != 0 {
+		t.Fatalf("top %T, owed %d", m.topLayer(), v.stk.mdWant)
+	}
+}
+
 func mdStackOf(t *testing.T) (Model, *diffView) {
 	t.Helper()
 	rows := func(old, new string) []textdiff.Row {
