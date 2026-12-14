@@ -194,3 +194,61 @@ func TestDetachedRowIsNoBranch(t *testing.T) {
 		t.Fatalf("row 1 = %+v %v, want feature", b, ok)
 	}
 }
+
+// rowOf is the rendered Branches row at display index di.
+func rowOf(m Model, di int) string {
+	rows, _ := m.panelView(panelBranches)
+	return rows[di]
+}
+
+func TestDetachedRowText(t *testing.T) {
+	t.Parallel()
+	m := detachedModel()
+	if got, want := strings.TrimSpace(rowOf(m, 0)), "(detached) wt-local-providers  fa4e3f5 "+pausedMark(m.worktrees[3]); got != want {
+		t.Errorf("row = %q, want %q", got, want)
+	}
+	if !strings.Contains(rowOf(m, 0), "cherry-pick conflict") {
+		t.Errorf("row %q does not say what is stopped there", rowOf(m, 0))
+	}
+	m.worktrees[3].Paused, m.worktrees[3].Conflicted = "", false
+	if got, want := strings.TrimSpace(rowOf(m, 0)), "(detached) wt-local-providers  fa4e3f5"; got != want {
+		t.Errorf("nothing paused: row = %q, want %q", got, want)
+	}
+	// A listing without a head (a prunable tree): the name alone, no panic.
+	m.worktrees[3].Head = ""
+	if got, want := strings.TrimSpace(rowOf(m, 0)), "(detached) wt-local-providers"; got != want {
+		t.Errorf("no head: row = %q, want %q", got, want)
+	}
+	m.worktrees[3].Head = "abc"
+	if got, want := strings.TrimSpace(rowOf(m, 0)), "(detached) wt-local-providers  abc"; got != want {
+		t.Errorf("short head: row = %q, want %q", got, want)
+	}
+}
+
+func TestDetachedRowGutterMarks(t *testing.T) {
+	t.Parallel()
+	m := detachedModel() // main is HEAD: the head column is in play
+	col := func(row, text string) int { return len([]rune(row[:strings.Index(row, text)])) }
+	if a, b := col(rowOf(m, 0), "(detached)"), col(rowOf(m, 1), "feature"); a != b {
+		t.Fatalf("the detached row's text starts at column %d, a branch's at %d", a, b)
+	}
+	if strings.Contains(rowOf(m, 0), "*") {
+		t.Fatalf("row %q carries the head mark, yet gg stands in /repo", rowOf(m, 0))
+	}
+	// gg stands in the detached worktree: no branch is HEAD, the row is.
+	for i := range m.branches {
+		m.branches[i].IsHead = false
+	}
+	m.currentWorktree = detPath
+	if !strings.HasPrefix(rowOf(m, 0), "* (detached)") {
+		t.Fatalf("row = %q, want the head mark on the detached row", rowOf(m, 0))
+	}
+	if a, b := col(rowOf(m, 0), "(detached)"), col(rowOf(m, 1), "feature"); a != b {
+		t.Fatalf("with the head mark: the detached row's text starts at %d, a branch's at %d", a, b)
+	}
+	// A workspace member's copy marks the viewed worktree with ':'.
+	m.markViewedBranch = true
+	if g := rowOf(m, 0)[:strings.Index(rowOf(m, 0), "(detached)")]; !strings.Contains(g, ":") || strings.Contains(g, "◉") {
+		t.Fatalf("gutter = %q, want ':' and never the scope mark", g)
+	}
+}
