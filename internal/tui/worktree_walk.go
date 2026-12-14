@@ -292,7 +292,8 @@ func (m Model) hideConsoleHere() Model {
 }
 
 // cursorWorktree is the worktree the Branches cursor's row names (a
-// session sub-row names its branch's); false for a branch no worktree has.
+// session sub-row names its branch's, a detached worktree's row its own);
+// false for a branch no worktree has.
 func (m Model) cursorWorktree() (string, bool) {
 	di := m.sel[panelBranches]
 	idx := m.displayIndices(panelBranches)
@@ -301,6 +302,9 @@ func (m Model) cursorWorktree() (string, bool) {
 		return "", false
 	}
 	e := ents[idx[di]]
+	if e.wt != "" {
+		return e.wt, true // a detached worktree's row, or a session under it
+	}
 	mm := m.asMember(e.member) // the row's member: its branches, its worktrees
 	if e.heading || e.br < 0 || e.br >= len(mm.branches) {
 		return "", false

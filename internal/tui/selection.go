@@ -93,6 +93,12 @@ func (m Model) restorePanelSel(p panel, key string) Model {
 			}
 		}
 	}
+	if p == panelBranches {
+		if i, ok := m.branchRowMoved(key); ok {
+			m.sel[p] = i
+			return m
+		}
+	}
 	// Key not found or empty: clamp existing index to valid range.
 	if m.sel[p] >= n {
 		m.sel[p] = n - 1

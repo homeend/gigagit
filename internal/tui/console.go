@@ -756,6 +756,19 @@ func (m Model) worktreeOrder() []int {
 		if u >= len(ents) || ents[u].sub() {
 			continue
 		}
+		if ents[u].detached() { // a detached worktree's own row: a stop where it is listed
+			for i, w := range m.worktrees {
+				if w.Path == ents[u].wt && !seen[i] {
+					seen[i] = true
+					out = append(out, i)
+					break
+				}
+			}
+			continue
+		}
+		if ents[u].br < 0 || ents[u].br >= len(m.branches) {
+			continue
+		}
 		name := m.branches[ents[u].br].Name
 		for i, w := range m.worktrees {
 			if w.HeldBranch() == name && !seen[i] && !w.Bare {

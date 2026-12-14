@@ -252,3 +252,150 @@ func TestDetachedRowGutterMarks(t *testing.T) {
 		t.Fatalf("gutter = %q, want ':' and never the scope mark", g)
 	}
 }
+
+func TestWorktreeBranchRowFindsDetachedRow(t *testing.T) {
+	t.Parallel()
+	m := detachedModel()
+	if di, ok := m.worktreeBranchRow(detPath); !ok || di != 0 {
+		t.Fatalf("worktreeBranchRow = %d %v, want the detached row at 0", di, ok)
+	}
+	m.sel[panelBranches] = 2
+	m = m.selectWorktreeBranch(detPath)
+	if m.sel[panelBranches] != 0 {
+		t.Fatalf("selectWorktreeBranch left the cursor at %d, want the detached row", m.sel[panelBranches])
+	}
+	// A bare tree has no row of any kind.
+	m.worktrees = append(m.worktrees, model.Worktree{Path: "/repo.git", Bare: true})
+	if _, ok := m.worktreeBranchRow("/repo.git"); ok {
+		t.Fatal("a bare worktree resolved to a row")
+	}
+}
+
+func TestCursorWorktreeOnDetachedRow(t *testing.T) {
+	t.Parallel()
+	m := detachedModel()
+	m.sel[panelBranches] = 0
+	if p, ok := m.cursorWorktree(); !ok || p != detPath {
+		t.Fatalf("cursorWorktree on the detached row = %q %v", p, ok)
+	}
+}
+
+func TestWorktreeOrderPutsDetachedFirst(t *testing.T) {
+	t.Parallel()
+	m := detachedModel() // worktrees: /repo main, other (no row), feature, detached; rows: detached, feature, main, loose
+	got := m.worktreeOrder()
+	want := []int{3, 2, 0, 1}
+	if len(got) != len(want) {
+		t.Fatalf("worktreeOrder = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("worktreeOrder = %v, want %v (the list's order: the detached row leads)", got, want)
+		}
+	}
+}
+
+// The row lives exactly as long as the tree holds no branch: back on one,
+// the cursor that stood on the row follows the worktree to its branch row.
+func TestDetachedRowGoneWhenBranchReturns(t *testing.T) {
+	t.Parallel()
+	m := detachedModel()
+	m.sel[panelBranches] = 0
+	key := m.panelSelKey(panelBranches)
+	m.worktrees[3].Detached, m.worktrees[3].Branch, m.worktrees[3].Paused = false, "loose", ""
+	m = m.restorePanelSel(panelBranches, key)
+	if detachedRowAt(m, detPath) != -1 {
+		t.Fatal("the detached row outlived the detached HEAD")
+	}
+	if b, ok := m.selectedBranch(); !ok || b.Name != "loose" {
+		t.Fatalf("cursor on %+v %v, want the worktree's branch row (loose)", b, ok)
+	}
+}
+
+// Serial: installs a process-global session manager.
+//
+// The cursor on a session keeps to that session when its worktree goes
+// from a detached HEAD back to a branch, and the other way.
+func TestSessionCursorFollowsAcrossDetach(t *testing.T) {
+	m := loadedModel(t)
+	wt := t.TempDir()
+	m.branches = append(m.branches, model.Branch{Name: "zz-stack"})
+	m.worktrees = append(m.worktrees, model.Worktree{Path: wt, Detached: true, Head: "fa4e3f56"})
+	mm := m
+	mm.currentWorktree = wt
+	s := startTestSession(t, mm, `sleep 5`)
+	id := s.Info().ID
+	last := len(m.worktrees) - 1
+
+	m = m.selectSessionRow(id)
+	if e, ok := m.selectedBranchEntry(); !ok || e.sess != id || e.wt != wt {
+		t.Fatalf("selectSessionRow landed on %+v, want the session under the detached row", e)
+	}
+	key := m.panelSelKey(panelBranches)
+	m.worktrees[last].Detached, m.worktrees[last].Branch = false, "zz-stack"
+	m = m.restorePanelSel(panelBranches, key)
+	if e, ok := m.selectedBranchEntry(); !ok || e.sess != id || e.wt != "" {
+		t.Fatalf("back on a branch the cursor is on %+v, want the same session under zz-stack", e)
+	}
+	key = m.panelSelKey(panelBranches)
+	m.worktrees[last].Detached, m.worktrees[last].Branch = true, ""
+	m = m.restorePanelSel(panelBranches, key)
+	if e, ok := m.selectedBranchEntry(); !ok || e.sess != id || e.wt != wt {
+		t.Fatalf("detached again the cursor is on %+v, want the session under the detached row", e)
+	}
+}
+
+func TestDetachedRowAppearsUnderActiveFilter(t *testing.T) {
+	t.Parallel()
+	m := showInWorktreesModel()
+	m.filterPanel, m.filterQuery = panelBranches, "loose"
+	m.sel[panelBranches] = 0
+	key := m.panelSelKey(panelBranches)
+	m.worktrees = append(m.worktrees, model.Worktree{Path: detPath, Detached: true, Head: "fa4e3f56"})
+	m = m.restorePanelSel(panelBranches, key)
+	if n := m.panelLen(panelBranches); n != 1 || m.sel[panelBranches] != 0 {
+		t.Fatalf("under /loose: %d rows, cursor %d — the detached row does not match the query", n, m.sel[panelBranches])
+	}
+	m.filterQuery = "wt-local"
+	m = m.restorePanelSel(panelBranches, key)
+	if n := m.panelLen(panelBranches); n != 1 || detachedRowAt(m, detPath) != 0 || m.sel[panelBranches] != 0 {
+		t.Fatalf("under /wt-local: %d rows, cursor %d, want the detached row alone", n, m.sel[panelBranches])
+	}
+}
+
+// In a workspace the row sits at the top of its own repository's group.
+func TestWorkspaceDetachedRowUnderItsMember(t *testing.T) {
+	t.Parallel()
+	m := wsFilterModel(t)
+	b := m.ws.members[1-m.ws.live]
+	b.worktrees = append(b.worktrees, model.Worktree{Path: detPath, Detached: true, Head: "fa4e3f56"})
+	ents, rows, _ := m.groupedBranchEntries()
+	at := -1
+	for i, e := range ents {
+		if e.detached() {
+			if at >= 0 {
+				t.Fatalf("two detached rows: %d and %d", at, i)
+			}
+			at = i
+		}
+	}
+	if at < 1 || !ents[at-1].heading || ents[at-1].member != ents[at].member || ents[at].member == m.ws.live {
+		t.Fatalf("detached row at %d (%+v), want directly under the sleeping member's heading", at, ents)
+	}
+	if !strings.Contains(rows[at], "(detached) wt-local-providers") {
+		t.Fatalf("row = %q", rows[at])
+	}
+	// Another member's row is no row of the live repository.
+	m.sel[panelBranches] = at
+	if _, ok := m.selectedDetachedWorktree(); ok {
+		t.Fatal("a sleeping member's detached row resolved as the live member's")
+	}
+	// …but a key that acts on it knows which member and which worktree.
+	if mem, heading, p, ok := m.cursorRowMember(panelBranches); !ok || heading || mem != ents[at].member || p != detPath {
+		t.Fatalf("cursorRowMember = %d %v %q %v, want the sleeping member and the detached worktree", mem, heading, p, ok)
+	}
+	if n := m.panelLen(panelBranches); n != 13 {
+		t.Fatalf("%d rows, want 13", n)
+	}
+	_ = m.View()
+}

@@ -34,6 +34,9 @@ func (m Model) cursorRowMember(p panel) (member int, heading bool, path string, 
 			return e.member, true, "", true
 		}
 		mm := m.asMember(e.member)
+		if e.wt != "" {
+			path = e.wt // a detached worktree's row, or a session under it
+		}
 		if e.br >= 0 && e.br < len(mm.branches) {
 			if wt, has := mm.worktreePathOf(mm.branches[e.br].Name); has {
 				path = wt
