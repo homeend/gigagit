@@ -1,0 +1,45 @@
+name = "tui: a worktree on a detached HEAD has its own Branches row"
+
+# The report (2026-12-14): an agent rebased a stack by detaching HEAD and
+# cherry-picking, and its worktree — on no branch — fell off the Branches
+# tab with the sessions it ran. wt-x is detached at feature/x's tip and
+# stopped in a conflicting cherry-pick of main. The tab leads with its row:
+# "(detached) wt-x  <commit> ✗ cherry-pick conflict". alt+w twice shows that
+# worktree and lands on the row (the head mark moves to it: no branch is
+# HEAD there); a key that needs a branch says there is none.
+[input]
+steps = [
+  { write = "a.txt", content = "a\n" }, { commit = "one" },
+  { branch = "feature/x" },
+  { write = "a.txt", content = "main\n" }, { commit = "two" },
+  { worktree = "wt-x", branch = "feature/x" },
+  { write = "a.txt", content = "x\n", cwd = "wt-x" }, { commit = "x change", cwd = "wt-x" },
+  { detach = "feature/x", cwd = "wt-x" },
+]
+
+[[run]]
+cmd = ["cherry-pick", "main"]
+cwd = "wt-x"
+exit = 1
+
+[tui]
+size = "160x40"
+
+[[tui.step]]
+name = "listed"
+wait = true
+screen_contains = ["(detached) wt-x  d45d790 ✗ cherry-pick", "* main"]
+
+[[tui.step]]
+keys = ["M-w"]
+
+[[tui.step]]
+name = "shown"
+keys = ["M-w"]
+screen_contains = ["* (detached) wt-x", "[enter] tip", "wt-x  branch (detached)"]
+screen_excludes = ["* main", "[d]elete", "[s]witch", "reloading"]
+
+[[tui.step]]
+name = "no-branch-key"
+keys = ["d"]
+screen_contains = ["no branch on this row: the worktree is on a detached HEAD"]

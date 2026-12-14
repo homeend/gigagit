@@ -158,6 +158,8 @@ func (b *Sandbox) runSteps(t *testing.T, steps []Step, defaultDir string) {
 			b.git(t, dir, "branch", "-D", st.BranchDelete)
 		case "switch":
 			b.git(t, dir, "switch", st.Switch)
+		case "detach":
+			b.git(t, dir, "switch", "--detach", st.Detach)
 		case "stash":
 			b.git(t, dir, "stash", "push", "-u", "-m", st.Stash)
 		case "worktree":
