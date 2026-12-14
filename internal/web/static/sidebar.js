@@ -554,6 +554,16 @@ function detachedRows(member, live, worktrees, cols) {
     .join("");
 }
 
+// openDetachedRow is a click on a detached worktree's row: into the worktree,
+// then its commit — what a branch another worktree holds does.
+function openDetachedRow(wt, member, h) {
+  const m = wsMembers().find((x) => x.path === member);
+  const fallback = m ? defaultWorktreeOf(m, (memberRows(m.path) || {}).worktrees) : "";
+  return runRowPlan(branchClickPlan(member, liveMemberPath(), wt, fallback, switchingWorktree()), doReroot, switchLanded, liveMemberPath, () => {
+    if (h) gotoBranchTip({ hash: h });
+  });
+}
+
 function renderBranches() {
   const cols = listCols("branches-list");
   const searching = !!sideQuery("branches");
@@ -1045,16 +1055,7 @@ $("branches-list").addEventListener("click", (e) => {
   if (li && li.dataset.overview) return openPermanentOverview(li.dataset.overview);
   if (li && li.dataset.sid) return openConsole(li.dataset.sid, { fromBranches: true });
   if (li && li.classList.contains("ws-head")) return adoptMember(li.dataset.member);
-  if (li && li.dataset.wt) {
-    // A detached worktree's row: into the worktree, then its commit — what
-    // a branch another worktree holds does.
-    const { wt, member, h } = li.dataset;
-    const m = wsMembers().find((x) => x.path === member);
-    const fallback = m ? defaultWorktreeOf(m, (memberRows(m.path) || {}).worktrees) : "";
-    return runRowPlan(branchClickPlan(member, liveMemberPath(), wt, fallback, switchingWorktree()), doReroot, switchLanded, liveMemberPath, () => {
-      if (h) gotoBranchTip({ hash: h });
-    });
-  }
+  if (li && li.dataset.wt) return openDetachedRow(li.dataset.wt, li.dataset.member, li.dataset.h);
   if (!li || !li.dataset.n) return;
   const { n, member } = li.dataset;
   // A branch checked out in another worktree goes there first, in this
@@ -1089,7 +1090,7 @@ $("branches-list").addEventListener("contextmenu", (e) => {
     const live = !member || member === liveMemberPath();
     const items = [];
     if (!live || pathKey(wt) !== pathKey(switchingWorktree())) items.push({ label: "go to worktree", act: () => doReroot(wt) });
-    if (h) items.push({ label: "show commits", act: () => li.click() });
+    if (h) items.push({ label: "show commits", act: () => openDetachedRow(wt, member, h) }); // by value: a repaint under the menu detaches li
     return items.length ? showCtxMenu(items, x, y) : undefined;
   }
   if (!li || !li.dataset.n) return;

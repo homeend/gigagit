@@ -494,13 +494,6 @@ func TestDetachedRowRefusesBranchKeys(t *testing.T) {
 	if got := nm.(Model); got.statusMsg == want || got.topLayer() == nil {
 		t.Fatalf("b on a branch row: status %q popup %v", got.statusMsg, got.topLayer() != nil)
 	}
-	// And from another panel, w still acts on nothing it should not.
-	m, _ = detachedRealModel(t)
-	m.focus = panelCommits
-	nm, _ = m.Update(key("w"))
-	if got := nm.(Model); got.statusMsg == want {
-		t.Fatal("the refusal fired with the keyboard off the Branches tab")
-	}
 }
 
 func TestDetachedRowMenu(t *testing.T) {
@@ -570,5 +563,50 @@ func TestSessionSubRowUnderDetachedRowKeepsItsKeys(t *testing.T) {
 	nm, _ = m.Update(keyType(tea.KeyEnter))
 	if got := nm.(Model); got.console == nil && got.focus == panelCommits {
 		t.Fatal("enter on the sub-row ran the detached row's action, not the session's")
+	}
+}
+
+// The report's own shape: the detached worktree's commits are on NO branch
+// (picked there), so the feed of another worktree does not hold them. enter
+// must not start a history search for a commit it can never find.
+func TestDetachedRowEnterOnCommitOutsideTheFeed(t *testing.T) {
+	t.Parallel()
+	m, wt := detachedRealModel(t)
+	for _, args := range [][]string{{"-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-m", "picked"}} {
+		if out, err := exec.Command("git", append([]string{"-C", wt}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	nm, _ := m.Update(m.readSourceCmd(context.Background(), srcWorktrees, reloadOpts{manual: true})())
+	m = nm.(Model)
+	m.sel[panelBranches] = detachedRowAt(m, wt)
+	nm, cmd := m.Update(keyType(tea.KeyEnter))
+	m = nm.(Model)
+	if cmd != nil || m.modal != nil || m.focus != panelBranches {
+		t.Fatalf("enter searched for a commit no branch holds: cmd=%v modal=%v focus=%v", cmd != nil, m.modal != nil, m.focus)
+	}
+	if m.statusMsg != i18n.T("that commit is on no branch: it shows from its own worktree — s goes there") {
+		t.Fatalf("status = %q", m.statusMsg)
+	}
+}
+
+// w / W act on the Branches selection from any panel: with the cursor there
+// on a detached row they say so instead of doing nothing.
+func TestDetachedRowRefusesWorktreeKeyFromAnotherPanel(t *testing.T) {
+	t.Parallel()
+	want := i18n.T("no branch on this row: the worktree is on a detached HEAD")
+	for _, k := range []string{"w", "W"} {
+		m, _ := detachedRealModel(t)
+		m.focus = panelCommits
+		nm, _ := m.Update(key(k))
+		if got := nm.(Model); got.statusMsg != want || got.topLayer() != nil {
+			t.Errorf("%s from Commits: status %q layer %v", k, got.statusMsg, got.topLayer() != nil)
+		}
+		// Every other branch key belongs to the focused panel there.
+		m.statusMsg = ""
+		nm, _ = m.Update(key("d"))
+		if got := nm.(Model); got.statusMsg == want {
+			t.Errorf("d from Commits was taken for the Branches row")
+		}
 	}
 }

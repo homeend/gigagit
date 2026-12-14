@@ -20,7 +20,9 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   row carries, with its sessions under it. It stays on top under every sort,
   no branch filter hides it, and it is gone when the worktree is back on a
   branch (the cursor follows the session or the worktree's branch row).
-  `enter` goes to its commit, `s` / `ctrl+s` to the worktree, the `.` menu
+  `enter` goes to its commit when the Commits list holds it (commits picked
+  there, on no branch, show only from that worktree, and the row says so
+  instead of searching), `s` / `ctrl+s` to the worktree, the `.` menu
   offers both plus Start agent / Open terminal there; a key that needs a
   branch (`b B w W d m ctrl+g`) says `no branch on this row`. `alt+w` visits
   it where it is listed (it used to come last) and every walk lands on it.

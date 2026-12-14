@@ -76,11 +76,20 @@ func (m Model) branchRowMoved(key string) (int, bool) {
 // HEAD commit, s / ctrl+s to the worktree itself; a key that acts on the
 // cursor's BRANCH says there is none rather than doing nothing.
 func (m Model) detachedRowKey(key string) (tea.Model, tea.Cmd, bool) {
-	if m.focus != panelBranches || m.topLayer() != nil || m.filterTyping {
+	if m.topLayer() != nil || m.filterTyping {
 		return m, nil, false
 	}
 	w, ok := m.selectedDetachedWorktree()
 	if !ok {
+		return m, nil, false
+	}
+	if m.focus != panelBranches {
+		// w / W make a worktree from the Branches selection whatever panel
+		// has the keys (canOpenWorktreePopup): the one key to answer here.
+		if (key == "w" || key == "W") && m.console == nil && m.filesView == nil && m.stashView == nil {
+			m.statusMsg = i18n.T("no branch on this row: the worktree is on a detached HEAD")
+			return m, nil, true
+		}
 		return m, nil, false
 	}
 	switch key {
@@ -112,12 +121,20 @@ func (m Model) detachedGoToWorktree(w model.Worktree) (tea.Model, tea.Cmd) {
 }
 
 // detachedShowCommits is enter on the row: the Commits cursor goes to the
-// worktree's HEAD commit, as it goes to a branch row's tip.
+// worktree's HEAD commit when the list holds it, as it goes to a branch
+// row's tip.
 func (m Model) detachedShowCommits(w model.Worktree) (tea.Model, tea.Cmd) {
 	if w.Head == "" {
 		return m, nil
 	}
-	return m.gotoCommitByHash(w.Head)
+	// Only a LOADED commit: the feed walks the branches and the viewed
+	// tree's HEAD, so another worktree's detached commits (picked there, on
+	// no branch) are not in it at any depth — never the deep search.
+	if nm, _, ok := m.gotoLoadedCommit(w.Head); ok {
+		return nm, nil
+	}
+	m.statusMsg = i18n.T("that commit is on no branch: it shows from its own worktree — s goes there")
+	return m, nil
 }
 
 // detachedRowActions are the row's own . menu rows beside the footer's.
