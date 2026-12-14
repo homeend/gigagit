@@ -7,12 +7,21 @@
 // console.js runs them; nothing here touches the DOM.
 
 // branchesWalkOrder is every walk's order (the TUI's worktreeOrder): the
-// worktrees as the Branches list shows their branches, top to bottom, then the
-// ones it does not show (detached, a filtered branch). names: its rows' branch
-// names; rows: {path, branch, bare}. A bare repository is no stop.
-function branchesWalkOrder(names, rows) {
+// worktrees as the Branches list shows them, top to bottom — its detached
+// worktrees' own rows first (first: their paths in the list's order), then the
+// branches' — then the ones it does not show (a filtered branch, a row a
+// search hides). names: its rows' branch names; rows: {path, branch, bare}.
+// A bare repository is no stop.
+function branchesWalkOrder(names, rows, first = []) {
   const out = [];
   const seen = new Set();
+  for (const p of first) {
+    const r = rows.find((x) => x.path === p && !x.bare && !seen.has(x.path));
+    if (r) {
+      seen.add(r.path);
+      out.push(r.path);
+    }
+  }
   for (const n of names) {
     const r = rows.find((x) => x.branch === n && !x.bare && !seen.has(x.path));
     if (r) {
@@ -212,6 +221,31 @@ function worktreeLabel(w) {
   return w.detached ? "(detached)" : w.branch || "(?)";
 }
 
+// detachedWorktrees are the worktrees no branch row stands for (the TUI's
+// detachedWorktrees): not bare, and holding no branch — each has a Branches
+// row of its own, its sessions under it.
+function detachedWorktrees(worktrees) {
+  return (worktrees || []).filter((w) => !w.bare && !heldBranch(w));
+}
+
+// detachedLabel is that row's text (the TUI's detachedRowText, without the
+// paused mark): "(detached) <worktree>  <short sha>".
+function detachedLabel(w) {
+  return "(detached) " + wtBase(w.path) + (w.head ? "  " + String(w.head).slice(0, 7) : "");
+}
+
+// worktreeLanding is the row alt+w's and alt+q's plain stop lands on at path
+// (the TUI's worktreeBranchRow): {branch} its held branch's, {wt} its own row
+// when it is on a detached HEAD (keyed by the LISTED path), null when it is
+// bare or unlisted.
+function worktreeLanding(worktrees, path) {
+  const k = pathKey(path);
+  const w = (worktrees || []).find((x) => pathKey(x.path) === k);
+  if (!w || w.bare) return null;
+  const b = heldBranch(w);
+  return b ? { branch: b } : { wt: w.path };
+}
+
 // worktreeBranch is the branch row alt+w's and alt+q's plain stop lands on
 // at path — its held branch; "" when detached by anything but a paused
 // rebase, or unlisted.
@@ -220,4 +254,4 @@ function worktreeBranch(worktrees, path) {
   return heldBranch((worktrees || []).find((x) => pathKey(x.path) === k));
 }
 
-export { branchesWalkOrder, heldBranch, landingAfterOpen, listedPath, pathKey, returnPlan, worktreeBranch, worktreeLabel, screenStops, sessionStops, switchTarget, walkAllScreens, walkLine, walkNext, walkRing, walkScreens, wtCycle };
+export { branchesWalkOrder, detachedLabel, detachedWorktrees, worktreeLanding, heldBranch, landingAfterOpen, listedPath, pathKey, returnPlan, worktreeBranch, worktreeLabel, screenStops, sessionStops, switchTarget, walkAllScreens, walkLine, walkNext, walkRing, walkScreens, wtCycle };

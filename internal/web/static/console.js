@@ -10,7 +10,7 @@ import { doReroot, opLine, showLocalConfirm, switchingWorktree } from "./ops.js"
 import { branchesShow, setFocus } from "./panefocus.js";
 import { drillOut } from "./files.js";
 import { allWorktreeRows, liveDirs, walkOrder } from "./workspace.js";
-import { branchesWalkOrder, heldBranch, landingAfterOpen, pathKey, returnPlan, screenStops, sessionStops, switchTarget, walkAllScreens, walkLine, walkNext, walkRing, walkScreens, worktreeBranch, wtCycle } from "./walk.js";
+import { branchesWalkOrder, heldBranch, landingAfterOpen, pathKey, returnPlan, worktreeLanding, screenStops, sessionStops, switchTarget, walkAllScreens, walkLine, walkNext, walkRing, walkScreens, wtCycle } from "./walk.js";
 import { land, landingGen } from "./sidebar.js";
 import { closeViewer } from "./viewer.js";
 import { closeHistory } from "./filehist.js";
@@ -579,8 +579,9 @@ function wtOrder() {
   }
   const out = [];
   for (const [m, rows] of rowsOf) {
-    const names = [...document.querySelectorAll("#branches-list li[data-n]")].filter((li) => (li.dataset.member || "") === m).map((li) => li.dataset.n);
-    out.push(...branchesWalkOrder(names, rows));
+    const mine = (sel) => [...document.querySelectorAll("#branches-list " + sel)].filter((li) => (li.dataset.member || "") === m);
+    const names = mine("li[data-n]").map((li) => li.dataset.n);
+    out.push(...branchesWalkOrder(names, rows, mine("li[data-wt]").map((li) => li.dataset.wt))); // the detached rows lead the list
   }
   return out;
 }
@@ -655,10 +656,10 @@ function focusBranches() {
 }
 
 // landWorktree is selectWorktreeBranch: the mark lands on the branch
-// checked out at path — none when detached or filtered out.
+// checked out at path, or on the worktree's own row when it is on a
+// detached HEAD — none when it is unlisted.
 function landWorktree(path) {
-  const b = worktreeBranch(allWorktreeRows(), path);
-  land(b ? { branch: b } : null);
+  land(worktreeLanding(allWorktreeRows(), path));
 }
 
 // WINDOWS are what alt+w closes (the TUI's closeWindows): the console, the
@@ -683,7 +684,7 @@ function cycleWorktrees() {
   if (top && !WINDOWS.includes(top.id)) return;
   if (state.op) return opLine("an operation is running — switch once it has finished");
   const skip = allWorktreeRows().filter((w) => w.unreachable).map((w) => w.path);
-  const here = branchesShow(worktreeBranch(allWorktreeRows(), switchingWorktree()));
+  const here = branchesShow(worktreeLanding(allWorktreeRows(), switchingWorktree()));
   const r = wtCycle(wtOrder(), switchingWorktree(), !!top || state.layout !== "list" || !here, !!con.id, skip);
   if (r.close) closeWindows();
   focusBranches();

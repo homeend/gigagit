@@ -223,6 +223,10 @@ type textRevealer interface{ TextReveal(i int) string }
 // fully un-elided, shown by the reveal tooltip when it differs from Row(i).
 type fullRower interface{ Full(i int) string }
 
+// pinned is an optional panelList capability: rows that stay at the top of
+// the list, in backing order, whatever the sort mode.
+type pinned interface{ Pinned(i int) bool }
+
 // parented is an optional panelList capability: the backing index of row i's
 // parent element for lookups that are per PARENT, not per row — the branch
 // filter slots' hidden verdicts are per branch, and a session sub-row shares
@@ -258,11 +262,20 @@ func (l branchList) Name(i int) string {
 }
 func (l branchList) Date(i int) int64 { return l.branch(i).UnixTime }
 func (l branchList) Parent(i int) int { return l.ents[i].br }
+
+// Pinned: a detached worktree's row and its sub-rows stay above the sorted
+// branches — they have no branch name or tip date to sort by.
+func (l branchList) Pinned(i int) bool { return l.ents[i].wt != "" }
 func (l branchList) Key(i int) string {
 	if l.ents[i].heading {
 		return headingKeyPrefix + l.rows[i]
 	}
 	k := memberKeyPrefix(l.ents[i].member) + l.branch(i).Name // every member has a main: another member's key is qualified
+	if wt := l.ents[i].wt; wt != "" {
+		// A detached worktree's row: keyed by its checkout (no branch name,
+		// and two such rows must not share a key). \x00 cannot start a ref.
+		k = memberKeyPrefix(l.ents[i].member) + detachedKeyPrefix + string(model.KeyOf(wt))
+	}
 	if s := l.ents[i].sess; s != "" {
 		k += "\x00" + string(s)
 	}
@@ -295,6 +308,10 @@ func (l branchList) Haystack(i int) string {
 
 // headingKeyPrefix starts the Key of a grouped tab's member heading row.
 const headingKeyPrefix = "\x00heading:"
+
+// detachedKeyPrefix starts (after the member prefix) the Key of a detached
+// worktree's Branches row.
+const detachedKeyPrefix = "\x00wt:"
 
 // memberKeyPrefix qualifies a grouped row's key by its member, so two
 // members' `main` rows never restore onto each other; the first member's
@@ -763,7 +780,7 @@ func (m Model) displayIndicesBase(p panel) (idx []int) {
 			if pp, ok := l.(parented); ok {
 				pi = pp.Parent(i)
 			}
-			if pi < len(bfHidden) && bfHidden[pi] {
+			if pi >= 0 && pi < len(bfHidden) && bfHidden[pi] { // pi < 0: a detached worktree's row, never hidden
 				continue
 			}
 		}
@@ -785,7 +802,34 @@ func (m Model) displayIndicesBase(p panel) (idx []int) {
 		idx = append(idx, i)
 	}
 	sortIndices(l, m.sortModes[p], idx)
+	if pl, ok := l.(pinned); ok && m.sortModes[p] != sortDefault {
+		idx = pinFirst(pl, idx)
+	}
 	return idx
+}
+
+// pinFirst moves the pinned rows of a sorted idx back to the top, in backing
+// order (the order they were built in: a row, then its sub-rows). One pass;
+// idx itself when nothing is pinned — the usual case, on a per-key path.
+func pinFirst(pl pinned, idx []int) []int {
+	var top []int
+	for _, u := range idx {
+		if pl.Pinned(u) {
+			top = append(top, u)
+		}
+	}
+	if len(top) == 0 {
+		return idx
+	}
+	sort.Ints(top)
+	out := make([]int, 0, len(idx))
+	out = append(out, top...)
+	for _, u := range idx {
+		if !pl.Pinned(u) {
+			out = append(out, u)
+		}
+	}
+	return out
 }
 
 func (m Model) panelView(p panel) (rows []string, idx []int) {
@@ -881,8 +925,8 @@ func (m Model) backingIndex(p panel) (int, bool) {
 	if p == panelBranches {
 		// The same interleave: a session sub-row is not a branch.
 		ents := m.branchEntries()
-		if u >= len(ents) || ents[u].sub() || ents[u].heading || ents[u].member != m.liveMember() {
-			return 0, false // a sub-row, a heading, or another member's row
+		if u >= len(ents) || ents[u].sub() || ents[u].heading || ents[u].br < 0 || ents[u].member != m.liveMember() {
+			return 0, false // a sub-row, a heading, a detached worktree's row, or another member's row
 		}
 		return ents[u].br, true
 	}

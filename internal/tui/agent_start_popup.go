@@ -446,13 +446,17 @@ func (m Model) branchSessionRows() []actionRow {
 	if m.focus != panelBranches {
 		return nil
 	}
-	b, ok := m.selectedBranch()
-	if !ok {
-		return nil
-	}
-	path, ok := m.worktreePathOf(b.Name)
-	if !ok || path == "" {
-		return nil
+	var path string
+	if w, ok := m.selectedDetachedWorktree(); ok {
+		path = w.Path // a detached worktree's own row names its checkout too
+	} else {
+		b, ok := m.selectedBranch()
+		if !ok {
+			return nil
+		}
+		if path, ok = m.worktreePathOf(b.Name); !ok || path == "" {
+			return nil
+		}
 	}
 	name := shortWorktreeName(path)
 	return []actionRow{

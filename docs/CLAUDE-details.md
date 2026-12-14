@@ -4848,6 +4848,20 @@ copies its own drag-selection with OSC 52 — which x/vt ignores.
   included) resolves — so the rows exist exactly where the row shows a
   worktree path — and hands the path to the same `startAgentFor` /
   `openTerminal`.
+- **Detached worktree row (2026-12-14, spec 2026-12-14-detached-worktree-row):**
+  `branchEntries()` leads with one `brEntry{br: -1, wt: path}` per
+  `detachedWorktrees()` (not bare, `HeldBranch() == ""`) and its sessions
+  (`{br: -1, wt, sess}`). It is never a `model.Branch`: `backingIndex`
+  refuses `br < 0`, so `selectedBranch()` is false and no branch op can
+  start from it — any new site indexing `m.branches[e.br]` must guard
+  `br < 0`. `branchList.Pinned` + the partition after `sortIndices` keep the
+  block on top; `Parent` is -1 (no filter verdict); `Key` is
+  `\x00wt:<KeyOf(path)>`. `branchOnlyRows` appends the detached rows after
+  the branches' (shared gutter columns, `detachedGutter`). Keys, menu rows
+  and the cursor follow-up (`branchRowMoved`, called by `restorePanelSel`)
+  live in `detached_row.go`. Web: `walk.js` `detachedWorktrees` /
+  `detachedLabel` / `worktreeLanding`, `sidebar.js` `detachedRows`
+  (`li.bdet[data-wt]`), landing kind `wt`.
 - **Session sub-rows under branches (v2, 2026-09-28):** `branchEntries()`
   (worktree_sessions.go) interleaves `brEntry{br, sess}` sub-rows after each
   branch whose `worktreePathOf` matches a session's `Dir` (sessions only, no

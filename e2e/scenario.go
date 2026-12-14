@@ -147,6 +147,9 @@ type Step struct {
 	Commit  string `toml:"commit"`
 	Branch  string `toml:"branch"`
 	Switch  string `toml:"switch"`
+	// Detach is a rev; the step runs `git switch --detach <rev>` (a
+	// worktree on a detached HEAD: pair it with cwd).
+	Detach string `toml:"detach"`
 	// Stash is the stash message; the step runs `git stash push -u -m <msg>`.
 	Stash        string `toml:"stash"`
 	Worktree     string `toml:"worktree"`      // sandbox-root-relative path; Branch holds the branch
@@ -178,6 +181,9 @@ func (s Step) kind() (string, error) {
 	}
 	if s.Switch != "" {
 		kinds = append(kinds, "switch")
+	}
+	if s.Detach != "" {
+		kinds = append(kinds, "detach")
 	}
 	if s.Stash != "" {
 		kinds = append(kinds, "stash")

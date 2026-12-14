@@ -1169,6 +1169,16 @@ func (m Model) branchRowsFor(ents []brEntry) []string {
 			}
 			continue
 		}
+		if e.detached() {
+			row := ""
+			for i, w := range m.detachedWorktrees() {
+				if w.Path == e.wt && len(m.branches)+i < len(rows) {
+					row = rows[len(m.branches)+i]
+				}
+			}
+			out = append(out, row)
+			continue
+		}
 		out = append(out, rows[e.br])
 	}
 	return out
@@ -1217,11 +1227,26 @@ func (m Model) branchOnlyRows() ([]string, int) {
 	// the names of the sleeping members (no ':' of their own) stay aligned
 	// with the live member's.
 	active[2] = active[2] || m.markViewedBranch
+	// A detached worktree's row (detachedRowText) shares the gutter: with
+	// gg standing in such a tree no BRANCH is head, yet the column is in play.
+	for _, w := range m.detachedWorktrees() {
+		for i, g := range m.detachedGutter(w.Path) {
+			active[i] = active[i] || g != ' '
+		}
+	}
 	// A branch the active filter WOULD hide but may not (HEAD, or checked out
 	// in a worktree) is marked so the row's presence is explained.
 	_, exempt, _ := m.branchFilterHidden(panelBranches)
-	out := make([]string, 0, len(m.branches))
+	out := make([]string, 0, len(m.branches)+len(m.detachedWorktrees()))
 	gutterW := 0
+	for _, on := range active {
+		if on {
+			gutterW++
+		}
+	}
+	if gutterW > 0 {
+		gutterW++ // one separator before the name
+	}
 	for i, b := range m.branches {
 		gutter := make([]rune, 0, len(indicators)+1)
 		for i, ind := range indicators {
@@ -1232,7 +1257,6 @@ func (m Model) branchOnlyRows() ([]string, int) {
 		if len(gutter) > 0 {
 			gutter = append(gutter, ' ') // one separator before the name
 		}
-		gutterW = len(gutter)
 		row := string(gutter) + b.Name
 		if mark := m.branchPausedMark(b.Name); mark != "" {
 			row += " " + mark
@@ -1251,7 +1275,53 @@ func (m Model) branchOnlyRows() ([]string, int) {
 		}
 		out = append(out, row)
 	}
+	// One row per detached worktree, after the branches' (branchRowsFor
+	// finds them by path): the same gutter columns, then the row's text.
+	for _, w := range m.detachedWorktrees() {
+		gutter := make([]rune, 0, len(indicators)+1)
+		for i, g := range m.detachedGutter(w.Path) {
+			if active[i] {
+				gutter = append(gutter, g)
+			}
+		}
+		if len(gutter) > 0 {
+			gutter = append(gutter, ' ')
+		}
+		out = append(out, string(gutter)+detachedRowText(w))
+	}
 	return out, gutterW
+}
+
+// detachedGutter is the Branches gutter of a detached worktree's row, in
+// branchOnlyRows' column order: never in the commit scope (no branch to
+// name), the head mark when it is the tree the panels show (no branch is
+// HEAD there), and a workspace group's viewed mark likewise.
+func (m Model) detachedGutter(path string) [3]rune {
+	g := [3]rune{' ', ' ', ' '}
+	if m.currentWorktree != "" && samePathTUI(path, m.currentWorktree) {
+		g[1] = '*'
+		if m.markViewedBranch {
+			g[2] = ':'
+		}
+	}
+	return g
+}
+
+// detachedRowText is the Branches row of a worktree on a detached HEAD,
+// without its gutter: "(detached) <worktree>  <short sha>", then what is
+// stopped there (the mark a branch row carries for its worktree).
+func detachedRowText(w model.Worktree) string {
+	row := "(detached) " + shortWorktreeName(w.Path) // git's own word, as the Worktrees tab writes it
+	if h := w.Head; h != "" {
+		if len(h) > 7 {
+			h = h[:7]
+		}
+		row += "  " + h
+	}
+	if mark := pausedMark(w); mark != "" {
+		row += " " + mark
+	}
+	return row
 }
 
 // remoteRows builds the Remotes tab rows: one short ref per line.

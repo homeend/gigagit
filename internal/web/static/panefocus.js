@@ -61,15 +61,18 @@ function focusOrder() {
 }
 
 // branchesShow is alt+w's "you are here" (the TUI's worktreeShownInBranches): the
-// Branches list has the keys and its cursor on the viewed worktree's branch, or
-// on any row when it has none to land on. A hidden sidebar has nothing to show,
-// so it never holds the walk back.
-function branchesShow(branch) {
+// Branches list has the keys and its cursor on the viewed worktree's row —
+// its branch's ({branch}), or its own when it is on a detached HEAD ({wt}) —
+// or on any row when it has none to land on (null). A hidden sidebar has
+// nothing to show, so it never holds the walk back.
+function branchesShow(at) {
   if (!shown("branches-pane")) return true;
   if (focusTarget() !== "side") return false;
-  if (!branch) return true;
+  if (!at) return true;
   const row = sideRow();
-  return !!row && row.matches("#branches-list li[data-n]") && row.dataset.n === branch && (row.classList.contains("head") || row.classList.contains("landed"));
+  if (!row || !(row.classList.contains("head") || row.classList.contains("landed"))) return false;
+  if (at.wt) return row.matches("#branches-list li[data-wt]") && row.dataset.wt === at.wt;
+  return row.matches("#branches-list li[data-n]") && row.dataset.n === at.branch;
 }
 
 let epoch = 0; // counts the user's focus moves (a slow open must not undo one)

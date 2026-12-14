@@ -1099,12 +1099,17 @@ func (m Model) selectWorktreeBranch(path string) Model {
 }
 
 // worktreeBranchRow is the Branches display row of path's checked-out
-// branch — or the one a paused rebase there rewrites (HeldBranch) — the
-// branch row, never a sub-row; false when it has none shown.
+// branch — or the one a paused rebase there rewrites (HeldBranch), or the
+// worktree's own row when it is on a detached HEAD — never a sub-row;
+// false when it has none shown.
 func (m Model) worktreeBranchRow(path string) (int, bool) {
-	name := m.listedWorktreeAt(path).HeldBranch()
+	w := m.listedWorktreeAt(path)
+	name := w.HeldBranch()
 	if name == "" {
-		return 0, false
+		if w.Path == "" || w.Bare {
+			return 0, false
+		}
+		return m.detachedRowIndex(w.Path) // on a detached HEAD: its own row
 	}
 	bi := -1
 	for i, b := range m.branches {
