@@ -28,7 +28,7 @@ import { claimHint, markPrefix, pausedMark } from "./wtmarks.js";
 import { focusSideSearch, noMatchRow, onSideSearch, sideMatch, sideQuery } from "./sidesearch.js";
 import { openRemoteHeads } from "./remoteheads.js";
 import { openWorktreeDialog } from "./wtnew.js";
-import { heldBranch, worktreeLabel } from "./walk.js";
+import { detachedLabel, detachedWorktrees, heldBranch, pathKey, worktreeLabel } from "./walk.js";
 import { compareAllowed, defaultWorktreeOf, groupedRows, headMark, branchClickPlan, liveMemberPath, loadMember, memberOfPath, memberRows, rememberLive, rowActionPlan, runRowPlan, workspaceOpen, wsMembers } from "./workspace.js";
 
 // The remotes and tags payloads are CAPPED at 100 rows server-side, so their
@@ -532,6 +532,28 @@ function groups(list, sortFn) {
   return groupedRows(wsMembers(), live, list, memberRows, sortFn);
 }
 
+// detachedRows are the Branches rows of the worktrees on a detached HEAD (the
+// TUI's detached row): at the top of the list (of their member's group),
+// each with its sessions under it. No data-n and not draggable: the branch
+// menu and drops skip them. A branch filter never hides one; a search keeps
+// the ones whose text matches.
+function detachedRows(member, live, worktrees, cols) {
+  return detachedWorktrees(worktrees)
+    .filter((w) => sideMatch("branches", detachedLabel(w), w.path))
+    .map((w) => {
+      const here = live && !!state.worktree && pathKey(w.path) === pathKey(state.worktree);
+      const paused = pausedMark(w);
+      return (
+        `<li class="bdet${here ? " head" : ""}${live ? landedClass(state.landing, "wt", w.path) : ""}"${member ? ` data-member="${esc(member)}"` : ""} data-wt="${esc(w.path)}" data-h="${esc(w.head || "")}"` +
+        ` title="${esc(w.path + (paused ? "\n" + paused : ""))}">` +
+        `${member ? `<span class="mk">${headMark(here, live)}</span>` : mark(here)}${esc(detachedLabel(w))}` +
+        (paused ? `<span class="bpaused${w.conflicted ? " conflict" : ""}">${esc(paused)}</span>` : "") +
+        `</li>` + sessionSubRows(w.path, cols, true)
+      );
+    })
+    .join("");
+}
+
 function renderBranches() {
   const cols = listCols("branches-list");
   const searching = !!sideQuery("branches");
@@ -585,10 +607,12 @@ function renderBranches() {
   // over nothing) and says so when no member has one.
   $("branches-list").innerHTML = workspaceOpen()
     ? groups("branches", sorted)
-        .filter((g) => !searching || g.rows.length)
-        .map((g) => groupHeading(g) + g.rows.map(row(g.path, g.live, (memberRows(g.path) || {}).worktrees || [])).join(""))
+        .map((g) => ({ g, wts: (memberRows(g.path) || {}).worktrees || [] }))
+        .map(({ g, wts }) => ({ g, wts, det: g.missing || g.error ? "" : detachedRows(g.path, g.live, wts, cols) }))
+        .filter(({ g, det }) => !searching || g.rows.length || det)
+        .map(({ g, wts, det }) => groupHeading(g) + det + g.rows.map(row(g.path, g.live, wts)).join(""))
         .join("") || noMatchRow("branches", false)
-    : sorted(state.branches).map(row("", true, state.worktrees)).join("") || noMatchRow("branches", false);
+    : detachedRows("", true, state.worktrees, cols) + sorted(state.branches).map(row("", true, state.worktrees)).join("") || noMatchRow("branches", false);
   // The chip carries the hidden count, so the header has to be redrawn with
   // the rows it counts.
   applySection("branches", isCollapsed("branches"));
@@ -1021,6 +1045,16 @@ $("branches-list").addEventListener("click", (e) => {
   if (li && li.dataset.overview) return openPermanentOverview(li.dataset.overview);
   if (li && li.dataset.sid) return openConsole(li.dataset.sid, { fromBranches: true });
   if (li && li.classList.contains("ws-head")) return adoptMember(li.dataset.member);
+  if (li && li.dataset.wt) {
+    // A detached worktree's row: into the worktree, then its commit — what
+    // a branch another worktree holds does.
+    const { wt, member, h } = li.dataset;
+    const m = wsMembers().find((x) => x.path === member);
+    const fallback = m ? defaultWorktreeOf(m, (memberRows(m.path) || {}).worktrees) : "";
+    return runRowPlan(branchClickPlan(member, liveMemberPath(), wt, fallback, switchingWorktree()), doReroot, switchLanded, liveMemberPath, () => {
+      if (h) gotoBranchTip({ hash: h });
+    });
+  }
   if (!li || !li.dataset.n) return;
   const { n, member } = li.dataset;
   // A branch checked out in another worktree goes there first, in this
@@ -1047,6 +1081,17 @@ $("branches-list").addEventListener("contextmenu", (e) => {
     return overviewMenu(li.dataset.overview, e.clientX, e.clientY);
   }
   if (sessionRowMenu(li, e)) return;
+  if (li && li.dataset.wt) {
+    // A detached worktree's row is no branch: its two actions, the TUI's.
+    e.preventDefault();
+    const { wt, member, h } = li.dataset;
+    const [x, y] = [e.clientX, e.clientY];
+    const live = !member || member === liveMemberPath();
+    const items = [];
+    if (!live || pathKey(wt) !== pathKey(switchingWorktree())) items.push({ label: "go to worktree", act: () => doReroot(wt) });
+    if (h) items.push({ label: "show commits", act: () => li.click() });
+    return items.length ? showCtxMenu(items, x, y) : undefined;
+  }
   if (!li || !li.dataset.n) return;
   e.preventDefault();
   const { n, member } = li.dataset;

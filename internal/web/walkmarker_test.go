@@ -93,7 +93,7 @@ func TestWalkLandingWired(t *testing.T) {
 		{con, `land({ sid: id })`, "a walk's session stop lands on its sub-row"},
 		{con, "landWorktree(dir)", "alt+q's page stop lands on the worktree's branch"},
 		{con, "landWorktree(switchingWorktree())", "alt+w that does not move lands on the viewed worktree's branch"},
-		{con, "worktreeBranch(allWorktreeRows(), path)", "a worktree's landing row is its checked-out branch"},
+		{con, "land(worktreeLanding(allWorktreeRows(), path))", "a worktree's landing row is its checked-out branch, or its own row when detached"},
 		{con, "landingAfterOpen(state.landing, id, !!opts.fromBranches)", "every open goes through landingAfterOpen"},
 		{side, `openConsole(li.dataset.sid, { fromBranches: true })`, "a Branches sub-row click lands there"},
 		{side, `const fromBranches = !!li.closest("#branches-list");`, "Open session reads the list when the menu opens (a repaint detaches li)"},
@@ -104,5 +104,62 @@ func TestWalkLandingWired(t *testing.T) {
 		if !strings.Contains(pin.src, pin.want) {
 			t.Errorf("%s: missing %q", pin.why, pin.want)
 		}
+	}
+}
+
+// A worktree on a detached HEAD has a Branches row of its own (the TUI's
+// detached row): which worktrees get one, what the row says, and where a
+// worktree's landing goes — its branch row, else its own row.
+func TestDetachedWorktreeRowJS(t *testing.T) {
+	t.Parallel()
+	var mod strings.Builder
+	for _, fn := range []string{"pathKey", "wtBase", "heldBranch", "detachedWorktrees", "detachedLabel", "worktreeLanding"} {
+		mod.WriteString(jsFunc(t, "walk.js", fn) + "\n")
+	}
+	src := mod.String() + `
+const wts = [
+  {path: "/r", branch: "main"},
+  {path: "/r/wt-local-providers", branch: "", detached: true, head: "fa4e3f56aa11bb22"},
+  {path: "/r/reb", branch: "", detached: true, rebasing: "feat"},
+  {path: "/r.git", branch: "", bare: true},
+  {path: "/r/nohead", branch: "", detached: true, head: ""},
+];
+console.log(JSON.stringify([
+  detachedWorktrees(wts).map((w) => w.path),
+  detachedWorktrees(null),
+  detachedLabel(wts[1]),
+  detachedLabel(wts[4]),
+  worktreeLanding(wts, "/r"),
+  worktreeLanding(wts, "/r/wt-local-providers/"), // a spelling of the listed path: the listed one is the key
+  worktreeLanding(wts, "/r/reb"),                 // a paused rebase keeps its branch's row
+  worktreeLanding(wts, "/r.git"),
+  worktreeLanding(wts, "/elsewhere"),
+]));
+`
+	want := `[["/r/wt-local-providers","/r/nohead"],[],"(detached) wt-local-providers  fa4e3f5","(detached) nohead",{"branch":"main"},{"wt":"/r/wt-local-providers"},{"branch":"feat"},null,null]`
+	if got := nodeRun(t, src); got != want {
+		t.Errorf("detached rows =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// The walk order follows the Branches list: its detached rows lead, in the
+// list's order, before the branches' worktrees.
+func TestBranchesWalkOrderDetachedFirstJS(t *testing.T) {
+	t.Parallel()
+	src := jsFunc(t, "walk.js", "branchesWalkOrder") + `
+const rows = [
+  { path: "/r", branch: "main" }, { path: "/r/a", branch: "alpha" },
+  { path: "/r/d1", branch: "" }, { path: "/r/d2", branch: "" }, { path: "/r/b", branch: "", bare: true },
+];
+console.log(JSON.stringify([
+  branchesWalkOrder(["alpha", "main"], rows, ["/r/d2", "/r/d1"]),
+  branchesWalkOrder(["alpha", "main"], rows, ["/r/d1"]),   // d2's row is hidden (a search): it comes last
+  branchesWalkOrder(["alpha", "main"], rows, ["/r/b", "/gone"]), // a bare or unlisted path is no stop
+  branchesWalkOrder(["alpha", "main"], rows),
+]));
+`
+	want := `[["/r/d2","/r/d1","/r/a","/r"],["/r/d1","/r/a","/r","/r/d2"],["/r/a","/r","/r/d1","/r/d2"],["/r/a","/r","/r/d1","/r/d2"]]`
+	if got := nodeRun(t, src); got != want {
+		t.Errorf("walk order =\n%s\nwant\n%s", got, want)
 	}
 }
