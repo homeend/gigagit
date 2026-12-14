@@ -1169,6 +1169,10 @@ func (m Model) branchRowsFor(ents []brEntry) []string {
 			}
 			continue
 		}
+		if e.detached() {
+			out = append(out, strings.Repeat(" ", gutterW)+"(detached) "+shortWorktreeName(e.wt))
+			continue
+		}
 		out = append(out, rows[e.br])
 	}
 	return out

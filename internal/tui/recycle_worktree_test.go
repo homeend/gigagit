@@ -54,6 +54,7 @@ func TestRecyclePickerListsOtherWorktreesOnly(t *testing.T) {
 	t.Parallel()
 	m := recycleModel()
 	m.worktrees = append(m.worktrees, model.Worktree{Path: "/repo-bare", Bare: true}, model.Worktree{Path: "/repo-wt/det", Detached: true})
+	m.sel[panelBranches] = branchRowIndex(m, "loose") // the detached worktree's row leads the list
 	row, ok := rowByID(availableActions(m), "recycle-worktree")
 	if !ok {
 		t.Fatal("row not offered")
@@ -188,6 +189,7 @@ func TestRecyclePickerBranchColumnAligned(t *testing.T) {
 		{Path: "/tmp/claude-1000/-mnt-t-others-gigagit/22501cfc-34d0-48fe-8b7d-ff6528344fbf/scratchpad/rc/wt", Branch: "wt-branch"},
 		{Path: "/repo-wt/det", Detached: true},
 	}
+	m.sel[panelBranches] = branchRowIndex(m, "loose") // the detached worktree's row leads the list
 	row, _ := rowByID(availableActions(m), "recycle-worktree")
 	nm, _ := row.run(m)
 	m = nm.(Model)

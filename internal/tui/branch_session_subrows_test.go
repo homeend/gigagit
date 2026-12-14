@@ -28,7 +28,7 @@ func branchSubRowIndex(m Model, id domain.SessionID) int {
 func branchRowIndex(m Model, name string) int {
 	ents := m.branchEntries()
 	for di, u := range m.displayIndices(panelBranches) {
-		if u < len(ents) && !ents[u].sub() && m.branches[ents[u].br].Name == name {
+		if u < len(ents) && !ents[u].sub() && ents[u].br >= 0 && m.branches[ents[u].br].Name == name {
 			return di
 		}
 	}

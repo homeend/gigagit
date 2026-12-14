@@ -7,6 +7,7 @@ import (
 
 	"github.com/homeend/gigagit/internal/domain"
 	"github.com/homeend/gigagit/internal/i18n"
+	"github.com/homeend/gigagit/internal/model"
 )
 
 type wtEntry struct {
@@ -73,17 +74,39 @@ type brEntry struct {
 	review string // an AI review of the branch's current tip: its note id
 	// overview is a permanent overview of the branch's current tip: its id.
 	overview string
-	member   int  // the workspace member the row belongs to (0 with no workspace)
-	heading  bool // a member heading row (workspace_rows.go): never selectable
+	member   int // the workspace member the row belongs to (0 with no workspace)
+	// wt is the worktree a DETACHED row stands for, and of the session
+	// sub-rows under it: a worktree on a detached HEAD has no branch to hang
+	// its sessions under, so it gets a row of its own (br is -1 on these).
+	wt      string
+	heading bool // a member heading row (workspace_rows.go): never selectable
 }
 
 // sub reports a sub-row (a session, a review or an overview), not a branch.
 func (e brEntry) sub() bool { return e.sess != "" || e.review != "" || e.overview != "" }
 
+// detached reports the row of a worktree on a detached HEAD (not one of the
+// session sub-rows under it): no branch, so every branch action refuses it.
+func (e brEntry) detached() bool { return e.wt != "" && !e.sub() }
+
+// detachedWorktrees are the worktrees no branch row stands for: not bare,
+// and holding no branch (HeldBranch — a paused rebase of a branch keeps that
+// branch's row). In worktree-list order.
+func (m Model) detachedWorktrees() []model.Worktree {
+	var out []model.Worktree
+	for _, w := range m.worktrees {
+		if !w.Bare && w.HeldBranch() == "" {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
 // branchEntries is the Branches list in display order: each branch followed
 // by the sessions of its worktree (worktreePathOf — the same lookup the row's
 // path marker uses, so a sub-row appears exactly under a row that names a
-// checkout). Sessions only: ◆ tasks stay on the Worktrees and Headless tabs.
+// checkout), after one row per worktree on a detached HEAD with ITS
+// sessions. Sessions only: ◆ tasks stay on the Worktrees and Headless tabs.
 func (m Model) branchEntries() []brEntry {
 	if m.ws != nil {
 		ents, _, _ := m.groupedBranchEntries()
@@ -94,6 +117,14 @@ func (m Model) branchEntries() []brEntry {
 		byDir[filepath.Clean(info.Dir)] = append(byDir[filepath.Clean(info.Dir)], info)
 	}
 	out := make([]brEntry, 0, len(m.branches))
+	// The detached worktrees lead the list (displayIndicesBase pins them
+	// there under every sort), each with its sessions.
+	for _, w := range m.detachedWorktrees() {
+		out = append(out, brEntry{br: -1, wt: w.Path})
+		for _, info := range byDir[filepath.Clean(w.Path)] {
+			out = append(out, brEntry{br: -1, wt: w.Path, sess: info.ID})
+		}
+	}
 	for i, b := range m.branches {
 		out = append(out, brEntry{br: i})
 		if len(byDir) > 0 {
