@@ -79,6 +79,9 @@ func (m Model) detachedRowKey(key string) (tea.Model, tea.Cmd, bool) {
 	if m.topLayer() != nil || m.filterTyping {
 		return m, nil, false
 	}
+	if m.focus != panelBranches && key != "w" && key != "W" {
+		return m, nil, false // every key of every panel passes here: no list work for them
+	}
 	w, ok := m.selectedDetachedWorktree()
 	if !ok {
 		return m, nil, false
@@ -129,11 +132,13 @@ func (m Model) detachedShowCommits(w model.Worktree) (tea.Model, tea.Cmd) {
 	}
 	// Only a LOADED commit: the feed walks the branches and the viewed
 	// tree's HEAD, so another worktree's detached commits (picked there, on
-	// no branch) are not in it at any depth — never the deep search.
+	// no branch) are not in it at any depth — a deep search would page the
+	// whole history to say "not found". The status holds for a commit past
+	// the loaded page too.
 	if nm, _, ok := m.gotoLoadedCommit(w.Head); ok {
 		return nm, nil
 	}
-	m.statusMsg = i18n.T("that commit is on no branch: it shows from its own worktree — s goes there")
+	m.statusMsg = i18n.T("that commit is not in this Commits list: s goes to its worktree, where it shows")
 	return m, nil
 }
 

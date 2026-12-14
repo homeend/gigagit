@@ -585,7 +585,7 @@ func TestDetachedRowEnterOnCommitOutsideTheFeed(t *testing.T) {
 	if cmd != nil || m.modal != nil || m.focus != panelBranches {
 		t.Fatalf("enter searched for a commit no branch holds: cmd=%v modal=%v focus=%v", cmd != nil, m.modal != nil, m.focus)
 	}
-	if m.statusMsg != i18n.T("that commit is on no branch: it shows from its own worktree — s goes there") {
+	if m.statusMsg != i18n.T("that commit is not in this Commits list: s goes to its worktree, where it shows") {
 		t.Fatalf("status = %q", m.statusMsg)
 	}
 }

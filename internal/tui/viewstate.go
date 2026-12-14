@@ -803,15 +803,33 @@ func (m Model) displayIndicesBase(p panel) (idx []int) {
 	}
 	sortIndices(l, m.sortModes[p], idx)
 	if pl, ok := l.(pinned); ok && m.sortModes[p] != sortDefault {
-		sort.SliceStable(idx, func(a, b int) bool {
-			pa, pb := pl.Pinned(idx[a]), pl.Pinned(idx[b])
-			if pa != pb {
-				return pa
-			}
-			return pa && idx[a] < idx[b] // the pinned block keeps its backing order
-		})
+		idx = pinFirst(pl, idx)
 	}
 	return idx
+}
+
+// pinFirst moves the pinned rows of a sorted idx back to the top, in backing
+// order (the order they were built in: a row, then its sub-rows). One pass;
+// idx itself when nothing is pinned — the usual case, on a per-key path.
+func pinFirst(pl pinned, idx []int) []int {
+	var top []int
+	for _, u := range idx {
+		if pl.Pinned(u) {
+			top = append(top, u)
+		}
+	}
+	if len(top) == 0 {
+		return idx
+	}
+	sort.Ints(top)
+	out := make([]int, 0, len(idx))
+	out = append(out, top...)
+	for _, u := range idx {
+		if !pl.Pinned(u) {
+			out = append(out, u)
+		}
+	}
+	return out
 }
 
 func (m Model) panelView(p panel) (rows []string, idx []int) {
