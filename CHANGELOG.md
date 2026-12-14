@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## A Branches row for a worktree on a detached HEAD
+
+### Fixed
+- **A worktree on a detached HEAD lost its agents and terminals from the
+  Branches tab.** Sessions are listed under the branch their worktree has
+  checked out; a worktree with no branch — detached by hand, mid cherry-pick
+  or revert on a detached HEAD, a bisect: what an agent does when it rebases
+  a stack of branches by picking — had no row, so its sessions were on none
+  (a paused `git rebase` of a named branch was never affected: git records
+  the branch). Such a worktree now has a row of its own at the top of the
+  list, `(detached) <worktree>  <commit>` plus the paused-op mark a branch
+  row carries, with its sessions under it. It stays on top under every sort,
+  no branch filter hides it, and it is gone when the worktree is back on a
+  branch (the cursor follows the session or the worktree's branch row).
+  `enter` goes to its commit, `s` / `ctrl+s` to the worktree, the `.` menu
+  offers both plus Start agent / Open terminal there; a key that needs a
+  branch (`b B w W d m ctrl+g`) says `no branch on this row`. `alt+w` visits
+  it where it is listed (it used to come last) and every walk lands on it.
+  **gg web** shows the same row in the sidebar's branches (click: into the
+  worktree and to its commit; right-click: go to worktree, show commits).
+  e2e scenario `tui_detached_worktree_row`; the harness gained a `{detach}`
+  input step.
+
 ## Rendered markdown diff
 
 ### Added
