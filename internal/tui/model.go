@@ -2842,6 +2842,11 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			m = nm
 		}
+		// A detached worktree's Branches row is no branch: its own keys,
+		// and a word for the branch keys it cannot serve (detached_row.go).
+		if nm, cmd, ok := m.detachedRowKey(msg.String()); ok {
+			return nm, cmd
+		}
 		switch msg.String() {
 		case "q", "ctrl+c":
 			return m, tea.Quit

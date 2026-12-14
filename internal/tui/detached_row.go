@@ -3,7 +3,10 @@ package tui
 import (
 	"strings"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/homeend/gigagit/internal/domain"
+	"github.com/homeend/gigagit/internal/i18n"
 	"github.com/homeend/gigagit/internal/model"
 )
 
@@ -65,4 +68,72 @@ func (m Model) branchRowMoved(key string) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// detachedRowKey handles a key on a detached worktree's Branches row; ok is
+// false anywhere else, and for a key the row has no word on (navigation,
+// the tab's own keys, the whole-tree keys). enter goes to the worktree's
+// HEAD commit, s / ctrl+s to the worktree itself; a key that acts on the
+// cursor's BRANCH says there is none rather than doing nothing.
+func (m Model) detachedRowKey(key string) (tea.Model, tea.Cmd, bool) {
+	if m.focus != panelBranches || m.topLayer() != nil || m.filterTyping {
+		return m, nil, false
+	}
+	w, ok := m.selectedDetachedWorktree()
+	if !ok {
+		return m, nil, false
+	}
+	switch key {
+	case "enter":
+		nm, cmd := m.detachedShowCommits(w)
+		return nm, cmd, true
+	case "s", "ctrl+s":
+		nm, cmd := m.detachedGoToWorktree(w)
+		return nm, cmd, true
+	case "b", "B", "w", "W", "d", "m", "ctrl+g":
+		m.statusMsg = i18n.T("no branch on this row: the worktree is on a detached HEAD")
+		return m, nil, true
+	}
+	return m, nil, false
+}
+
+// detachedGoToWorktree is s on the row: gg goes to that worktree, the way
+// ctrl+s goes to the one a branch is checked out in.
+func (m Model) detachedGoToWorktree(w model.Worktree) (tea.Model, tea.Cmd) {
+	if !m.opsIdle() {
+		m.statusMsg = i18n.T("an operation is running — switch once it has finished")
+		return m, nil
+	}
+	if samePathTUI(w.Path, m.currentWorktree) {
+		m.statusMsg = i18n.T("already in this worktree")
+		return m, nil
+	}
+	return m.guardedReRoot(w.Path, true, true)
+}
+
+// detachedShowCommits is enter on the row: the Commits cursor goes to the
+// worktree's HEAD commit, as it goes to a branch row's tip.
+func (m Model) detachedShowCommits(w model.Worktree) (tea.Model, tea.Cmd) {
+	if w.Head == "" {
+		return m, nil
+	}
+	return m.gotoCommitByHash(w.Head)
+}
+
+// detachedRowActions are the row's own . menu rows beside the footer's.
+func (m Model) detachedRowActions() []actionRow {
+	if m.focus != panelBranches {
+		return nil
+	}
+	w, ok := m.selectedDetachedWorktree()
+	if !ok {
+		return nil
+	}
+	var rows []actionRow // "Go to worktree" is the footer's s binding (contextBindings)
+	if w.Head != "" {
+		rows = append(rows, actionRow{id: "detached-show-commits", key: "enter", label: i18n.T("Show commits"), run: func(m Model) (tea.Model, tea.Cmd) {
+			return m.detachedShowCommits(w)
+		}})
+	}
+	return rows
 }

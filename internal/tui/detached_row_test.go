@@ -1,10 +1,16 @@
 package tui
 
 import (
+	"context"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/homeend/gigagit/internal/domain"
+	"github.com/homeend/gigagit/internal/i18n"
 	"github.com/homeend/gigagit/internal/model"
 )
 
@@ -398,4 +404,171 @@ func TestWorkspaceDetachedRowUnderItsMember(t *testing.T) {
 		t.Fatalf("%d rows, want 13", n)
 	}
 	_ = m.View()
+}
+
+// detachedRealModel is a real repository with a linked worktree on a
+// detached HEAD (its first commit), read into the Model.
+func detachedRealModel(t *testing.T) (Model, string) {
+	t.Helper()
+	m := loadedModelLinearCommits(t, 3)
+	m.width, m.height = 140, 40
+	wt := filepath.Join(t.TempDir(), "wt-det")
+	if out, err := exec.Command("git", "-C", m.currentWorktree, "worktree", "add", "--detach", wt, "HEAD~2").CombinedOutput(); err != nil {
+		t.Fatalf("worktree add: %v\n%s", err, out)
+	}
+	nm, _ := m.Update(m.readSourceCmd(context.Background(), srcWorktrees, reloadOpts{manual: true})())
+	m = nm.(Model)
+	m.focus, m.activeLeftTab = panelBranches, panelBranches
+	at := detachedRowAt(m, wt)
+	if at != 0 {
+		t.Fatalf("fixture: the detached row is at %d: %+v", at, m.worktrees)
+	}
+	m.sel[panelBranches] = at
+	return m, wt
+}
+
+func TestDetachedRowEnterJumpsToItsHead(t *testing.T) {
+	t.Parallel()
+	m, wt := detachedRealModel(t)
+	head := m.listedWorktreeAt(wt).Head
+	nm, _ := m.Update(keyType(tea.KeyEnter))
+	m = nm.(Model)
+	if m.focus != panelCommits {
+		t.Fatalf("enter on the detached row left the focus on %v", m.focus)
+	}
+	bi, ok := m.backingIndex(panelCommits)
+	if !ok || m.commits[bi].Hash != head {
+		t.Fatalf("Commits cursor not on the worktree's HEAD %s", head)
+	}
+}
+
+func TestDetachedRowSwitchGoesToWorktree(t *testing.T) {
+	t.Parallel()
+	for _, k := range []tea.KeyMsg{key("s"), {Type: tea.KeyCtrlS}} {
+		m, wt := detachedRealModel(t)
+		nm, _ := m.Update(k)
+		m = nm.(Model)
+		if m.modal != nil {
+			t.Fatalf("%s raised a question: %+v", k, m.modal.req)
+		}
+		if m.viewed != model.KeyOf(wt) {
+			t.Fatalf("%s: viewed = %q, want the detached worktree %q (status %q)", k, m.viewed, wt, m.statusMsg)
+		}
+	}
+}
+
+func TestDetachedRowSwitchWhenAlreadyThere(t *testing.T) {
+	t.Parallel()
+	m, wt := detachedRealModel(t)
+	nm, _ := m.Update(key("s"))
+	m = nm.(Model)
+	m.focus, m.activeLeftTab = panelBranches, panelBranches
+	m.sel[panelBranches] = detachedRowAt(m, wt)
+	m.statusMsg = ""
+	nm, cmd := m.Update(key("s"))
+	m = nm.(Model)
+	if cmd != nil || m.statusMsg != i18n.T("already in this worktree") || m.viewed != model.KeyOf(wt) {
+		t.Fatalf("s on the row of the worktree on screen: cmd=%v status=%q viewed=%q", cmd != nil, m.statusMsg, m.viewed)
+	}
+}
+
+func TestDetachedRowRefusesBranchKeys(t *testing.T) {
+	t.Parallel()
+	want := i18n.T("no branch on this row: the worktree is on a detached HEAD")
+	for _, k := range []tea.KeyMsg{key("b"), key("B"), key("w"), key("W"), key("d"), key("m"), {Type: tea.KeyCtrlG}} {
+		m, _ := detachedRealModel(t)
+		before := m
+		nm, cmd := m.Update(k)
+		m = nm.(Model)
+		if m.statusMsg != want {
+			t.Errorf("%s: status = %q, want %q", k, m.statusMsg, want)
+		}
+		if cmd != nil || m.modal != nil || m.topLayer() != nil || m.running || m.focus != before.focus || m.sel[panelBranches] != before.sel[panelBranches] {
+			t.Errorf("%s did something on a row with no branch: cmd=%v modal=%v layer=%v running=%v", k, cmd != nil, m.modal != nil, m.topLayer() != nil, m.running)
+		}
+	}
+	// On a branch row the same keys are untouched by the refusal.
+	m, _ := detachedRealModel(t)
+	m.sel[panelBranches] = 1
+	nm, _ := m.Update(key("b"))
+	if got := nm.(Model); got.statusMsg == want || got.topLayer() == nil {
+		t.Fatalf("b on a branch row: status %q popup %v", got.statusMsg, got.topLayer() != nil)
+	}
+	// And from another panel, w still acts on nothing it should not.
+	m, _ = detachedRealModel(t)
+	m.focus = panelCommits
+	nm, _ = m.Update(key("w"))
+	if got := nm.(Model); got.statusMsg == want {
+		t.Fatal("the refusal fired with the keyboard off the Branches tab")
+	}
+}
+
+func TestDetachedRowMenu(t *testing.T) {
+	t.Parallel()
+	m, wt := detachedRealModel(t)
+	rows := availableActions(m)
+	got := ids(rows)
+	for _, id := range []string{"detached-goto-worktree", "detached-show-commits", "start-agent", "open-terminal"} {
+		if !got[id] {
+			t.Errorf("menu lacks %q: %v", id, got)
+		}
+	}
+	for _, id := range []string{"switch", "branch", "worktree", "delete-branch", "branch-merge", "branch-rebase", "commits-goto-tip", "mark"} {
+		if got[id] {
+			t.Errorf("branch action %q offered on the detached row", id)
+		}
+	}
+	r, _ := rowByID(rows, "start-agent")
+	if !strings.Contains(r.label, filepath.Base(wt)) {
+		t.Errorf("Start agent label %q does not name the worktree", r.label)
+	}
+	r, _ = rowByID(rows, "detached-goto-worktree")
+	if r.label != i18n.T("Go to worktree") || r.key != "s" {
+		t.Fatalf("Go to worktree row = %+v", r)
+	}
+	nm, _ := m.Update(key(r.key)) // a footer binding's row: the menu replays its key
+	if v := nm.(Model).viewed; v != model.KeyOf(wt) {
+		t.Fatalf("Go to worktree: viewed = %q", v)
+	}
+	r, _ = rowByID(rows, "detached-show-commits")
+	nm, _ = r.run(m)
+	if f := nm.(Model).focus; f != panelCommits {
+		t.Fatalf("Show commits left the focus on %v", f)
+	}
+}
+
+func TestDetachedRowFooterAndHelp(t *testing.T) {
+	t.Parallel()
+	m, _ := detachedRealModel(t)
+	line := m.footerLine()
+	for _, want := range []string{i18n.T("[s]witch"), i18n.T("[enter] tip")} {
+		if !strings.Contains(line, want) {
+			t.Errorf("footer %q lacks %q", line, want)
+		}
+	}
+	for _, no := range []string{i18n.T("[b]ranch"), i18n.T("[d]elete"), i18n.T("[m]ark")} {
+		if strings.Contains(line, no) {
+			t.Errorf("footer %q offers %q on a row with no branch", line, no)
+		}
+	}
+}
+
+// Serial: installs a process-global session manager.
+func TestSessionSubRowUnderDetachedRowKeepsItsKeys(t *testing.T) {
+	m, wt := detachedRealModel(t)
+	mm := m
+	mm.currentWorktree = wt
+	s := startTestSession(t, mm, `sleep 5`)
+	m = m.selectSessionRow(s.Info().ID)
+	if _, ok := m.selectedDetachedWorktree(); ok {
+		t.Fatal("a session sub-row resolved as the detached row")
+	}
+	nm, _ := m.Update(key("d"))
+	if got := nm.(Model).statusMsg; got == i18n.T("no branch on this row: the worktree is on a detached HEAD") {
+		t.Fatal("the detached row's refusal fired on a session sub-row")
+	}
+	nm, _ = m.Update(keyType(tea.KeyEnter))
+	if got := nm.(Model); got.console == nil && got.focus == panelCommits {
+		t.Fatal("enter on the sub-row ran the detached row's action, not the session's")
+	}
 }

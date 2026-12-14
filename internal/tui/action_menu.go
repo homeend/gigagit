@@ -236,6 +236,7 @@ func availableActions(m Model) []actionRow {
 	}
 	out = append(out, m.comparisonLinkRows()...)
 	out = append(out, m.sessionMenuRows()...)
+	out = append(out, m.detachedRowActions()...)
 	out = append(out, m.branchSessionRows()...)
 	out = append(out, m.previewSymmetricSideRows()...)
 	out = append(out, window...)
@@ -531,6 +532,8 @@ func actionMenuLabel(id string) (string, bool) {
 	switch id {
 	case "switch":
 		return i18n.T("Switch to branch"), true
+	case "detached-goto-worktree":
+		return i18n.T("Go to worktree"), true
 	case "branch":
 		return i18n.T("New branch…"), true
 	case "worktree":

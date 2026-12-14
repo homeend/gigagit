@@ -52,6 +52,16 @@ func contextBindings() []footerBinding {
 			_, ok := m.selectedBranch()
 			return m.focus == panelBranches && ok
 		}, scopeRow},
+		// A detached worktree's row: its two keys (enter's menu row runs
+		// directly: detachedRowActions).
+		{"detached-goto-worktree", "s", i18n.T("[s]witch"), func(m Model) bool {
+			w, ok := m.selectedDetachedWorktree()
+			return m.focus == panelBranches && ok && m.opsIdle() && !samePathTUI(w.Path, m.currentWorktree)
+		}, scopeRow},
+		{"", "enter", i18n.T("[enter] tip"), func(m Model) bool {
+			w, ok := m.selectedDetachedWorktree()
+			return m.focus == panelBranches && ok && w.Head != ""
+		}, scopeRow},
 		{"go-to-worktree", "ctrl+s", i18n.T("[ctrl+s] go to worktree"), func(m Model) bool {
 			return m.focus == panelBranches && m.canGoToBranchWorktree()
 		}, scopeRow},
