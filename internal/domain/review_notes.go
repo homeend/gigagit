@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -413,13 +414,16 @@ func (s *Service) ReviewsForBranch(ctx context.Context, name string) ([]Review, 
 // them under the new name — and so do a range review's notes (their
 // PreviewBranch). Otherwise only review notes are touched: a line note's
 // Address.Branch is left alone. Best-effort: the op already happened.
-func (s *Service) reviewsFollowBranchOp(ctx context.Context, op engine.Operation) {
-	var drop, from, to string
+func (s *Service) reviewsFollowBranchOp(ctx context.Context, op engine.Operation, res engine.Result) {
+	var drop []string
+	var from, to string
 	switch o := op.(type) {
 	case engine.DeleteBranch:
-		drop = o.Name
+		drop = []string{o.Name}
+	case engine.DeleteBranches:
+		drop = res.DeletedBranches
 	case engine.DeleteRemoteBranch:
-		drop = o.Remote + "/" + o.Branch
+		drop = []string{o.Remote + "/" + o.Branch}
 	case engine.RenameBranch:
 		from, to = o.Old, o.New
 	default:
@@ -447,7 +451,7 @@ func (s *Service) reviewsFollowBranchOp(ctx context.Context, op engine.Operation
 			continue
 		}
 		switch {
-		case drop != "" && n.Address.Branch == drop:
+		case slices.Contains(drop, n.Address.Branch):
 			changed = st.Remove(n.ID) == nil || changed
 		case from != "" && n.Address.Branch == from:
 			n.Address.Branch = to

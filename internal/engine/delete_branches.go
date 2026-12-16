@@ -50,10 +50,10 @@ func (op DeleteBranches) Run(ctx context.Context, deps OpDeps) (Result, error) {
 		return Result{Changed: false}.WithSummary("cancelled"), nil
 	}
 
-	var deleted int
-	var refused, kept []string
+	var deleted, refused, kept []string
 	result := func() Result {
-		res := deletedSummary(deleted)
+		res := deletedSummary(len(deleted))
+		res.DeletedBranches = deleted
 		if len(kept) > 0 {
 			res = res.AppendSummary("; kept %s (not fully merged)", strings.Join(kept, ", "))
 		}
@@ -74,7 +74,7 @@ func (op DeleteBranches) Run(ctx context.Context, deps OpDeps) (Result, error) {
 			deps.emit(ctx, Progress{Step: "deleting branch", Detail: name})
 			err := deps.Repo.DeleteBranch(ctx, name, force)
 			if err == nil {
-				deleted++
+				deleted = append(deleted, name)
 				continue
 			}
 			if ctx.Err() != nil {
