@@ -2547,6 +2547,8 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if m.modal.sel < len(m.modal.req.Options)-1 {
 					m.modal.sel++
 				}
+			case "pgup", "pgdown":
+				m.scrollModal(msg.String() == "pgdown")
 			case "enter":
 				return m.resolveModal(m.modal.req.Options[m.modal.sel])
 			case "y", "Y":
@@ -5597,11 +5599,12 @@ func (m Model) View() string {
 
 var _ tea.Model = Model{}
 
-// abortOption returns "abort" if offered, else the last option (safe default).
+// abortOption returns "abort" if offered, else "keep", else the last option
+// (safe default).
 func abortOption(opts []string) string {
-	for _, o := range opts {
-		if o == "abort" {
-			return o
+	for _, safe := range []string{"abort", "keep"} {
+		if slices.Contains(opts, safe) {
+			return safe
 		}
 	}
 	if len(opts) > 0 {

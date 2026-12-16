@@ -1884,6 +1884,37 @@ func recycleOverviewRow(line string, w int) string {
 }
 
 func (m Model) renderModal() string {
+	prompt, tail := m.modalLines()
+	if rows := m.modalPromptRows(len(tail)); len(prompt) > rows {
+		at := min(max(m.modal.scroll, 0), len(prompt)-rows)
+		prompt = prompt[at : at+rows]
+	}
+	return st().modalStyle.Render(strings.Join(append(prompt, tail...), "\n")) + "\n"
+}
+
+// modalPromptRows is how many prompt lines fit on the screen above tail rows
+// of options and footer.
+func (m Model) modalPromptRows(tail int) int {
+	_, h := m.overlayDims()
+	return max(h-st().modalStyle.GetVerticalFrameSize()-tail, 1)
+}
+
+// scrollModal pages a prompt taller than the screen; a prompt that fits has
+// nowhere to go. The stored offset stays in range, so the next press the
+// other way moves at once.
+func (m Model) scrollModal(down bool) {
+	prompt, tail := m.modalLines()
+	rows := m.modalPromptRows(len(tail))
+	step := max(rows-1, 1) // one line carries over
+	if !down {
+		step = -step
+	}
+	m.modal.scroll = min(max(m.modal.scroll+step, 0), max(len(prompt)-rows, 0))
+}
+
+// modalLines lays the modal out: the prompt's lines, which scroll when the
+// screen is too short for them, and the options and footer, which never do.
+func (m Model) modalLines() (prompt, tail []string) {
 	// Bound content to the terminal so long dynamic text (a long branch name, an
 	// export path) wraps instead of overflowing the box and being clipped by
 	// overlayCenter. maxW leaves room for the modal's double border (2) and
@@ -1895,7 +1926,6 @@ func (m Model) renderModal() string {
 		maxW = 20
 	}
 
-	var b strings.Builder
 	// Prompt: keep any explicit line breaks (e.g. the hook-approval script),
 	// word-wrapping each physical line. wrapWords hard-chunks a single token
 	// wider than maxW, so an unbreakable long branch name still fits.
@@ -1908,17 +1938,17 @@ func (m Model) renderModal() string {
 			if line == "" {
 				fileRows = true
 			} else if fileRows {
-				b.WriteString(recycleOverviewRow(line, maxW))
-				b.WriteString("\n")
+				prompt = append(prompt, recycleOverviewRow(line, maxW))
 				continue
 			}
 		}
-		if wrapped := wrapWords(line, maxW); len(wrapped) > 0 {
-			b.WriteString(strings.Join(wrapped, "\n"))
+		wrapped := wrapWords(line, maxW)
+		if len(wrapped) == 0 {
+			wrapped = []string{""}
 		}
-		b.WriteString("\n")
+		prompt = append(prompt, wrapped...)
 	}
-	b.WriteString("\n")
+	tail = append(tail, "")
 
 	// Options: word-wrap each to leave room for the 2-column selection marker;
 	// continuation lines indent under the text, and the selected option's
@@ -1941,17 +1971,21 @@ func (m Model) renderModal() string {
 			if i == m.modal.sel {
 				row = st().selectedRow.Render(row)
 			}
-			b.WriteString(row)
-			b.WriteString("\n")
+			tail = append(tail, row)
 		}
 	}
 
-	footer := i18n.T("[↑/↓] choose  [enter] confirm  [esc] abort")
-	b.WriteString("\n")
-	if lipgloss.Width(footer) > maxW {
-		b.WriteString(strings.Join(wrapWords(footer, maxW), "\n"))
-	} else {
-		b.WriteString(footer)
+	footer := func(hint string) {
+		if lipgloss.Width(hint) > maxW {
+			tail = append(tail, wrapWords(hint, maxW)...)
+		} else {
+			tail = append(tail, hint)
+		}
 	}
-	return st().modalStyle.Render(b.String()) + "\n"
+	tail = append(tail, "")
+	footer(i18n.T("[↑/↓] choose  [enter] confirm  [esc] abort"))
+	if len(prompt) > m.modalPromptRows(len(tail)) {
+		footer(i18n.T("[pgup/pgdn] scroll"))
+	}
+	return prompt, tail
 }
