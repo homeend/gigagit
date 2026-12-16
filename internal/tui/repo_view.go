@@ -61,7 +61,7 @@ type repoView struct {
 	filterMemo          *commitFilterMemo
 	commitCompareSet    map[string]bool
 	previewCompareSet   map[string]bool
-	mark                *markState
+	branchMarks         []string
 
 	branchFilters [branchfilter.MaxSlots]branchfilter.Compiled
 	bfSlotsLoaded bool
@@ -571,7 +571,7 @@ func (m Model) saveRepo() Model {
 	r.previews = m.previews
 	r.graphLayer, r.segLayer = m.graphLayer, m.segLayer
 	r.commitScopeBranches, r.commitFilter, r.feedScopeApplied, r.filterMemo = m.commitScopeBranches, m.commitFilter, m.feedScopeApplied, m.filterMemo
-	r.commitCompareSet, r.previewCompareSet, r.mark = m.commitCompareSet, m.previewCompareSet, m.mark
+	r.commitCompareSet, r.previewCompareSet, r.branchMarks = m.commitCompareSet, m.previewCompareSet, m.branchMarks
 	r.branchFilters, r.branchFilterSlot, r.bfSlotsLoaded, r.bfCfgApplied, r.bfMemo = m.branchFilters, m.branchFilterSlot, m.bfSlotsLoaded, m.bfCfgApplied, m.bfMemo
 	r.bfSlotUnsaved = m.bfSlotUnsaved
 	r.notices, r.driftNotices, r.noticesUnread, r.noticeSessionDismissed = m.notices, m.driftNotices, m.noticesUnread, m.noticeSessionDismissed
@@ -609,7 +609,8 @@ func (m Model) loadRepo(r *repoView) Model {
 	if m.filterMemo == nil {
 		m.filterMemo = &commitFilterMemo{}
 	}
-	m.commitCompareSet, m.previewCompareSet, m.mark = r.commitCompareSet, r.previewCompareSet, r.mark
+	m.commitCompareSet, m.previewCompareSet, m.branchMarks = r.commitCompareSet, r.previewCompareSet, r.branchMarks
+	m = m.pruneBranchMarks() // the list may have been refreshed while the member slept
 	m.branchFilters, m.bfSlotsLoaded, m.bfCfgApplied = r.branchFilters, r.bfSlotsLoaded, r.bfCfgApplied
 	m.bfSlotUnsaved = r.bfSlotUnsaved
 	m.branchFilterSlot = r.branchFilterSlot

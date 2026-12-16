@@ -1,0 +1,126 @@
+package tui
+
+import (
+	"slices"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/homeend/gigagit/internal/i18n"
+	"github.com/homeend/gigagit/internal/model"
+)
+
+// The Branches tab's ◆ marks, the Commits gestures on branches: space marks a
+// pair and opens the pair menu the moment the second mark lands, m collects
+// any number for the . menu. Both work on branchMarks — bare branch names of
+// the LIVE repository in marking order, since the pair menu has a direction
+// (first marked = source). The slice is replaced, never edited in place: the
+// Model is copied by value. A row shows ◆, not the ◉ of Commits: on a branch
+// row ◉ already says "shown in the commit view".
+
+// markableBranch is the branch under the Branches cursor; false on every row
+// that is not a branch of the live repository (a heading, a session, a
+// review, an overview, a detached worktree, another member's row).
+func (m Model) markableBranch() (string, bool) {
+	if m.focus != panelBranches {
+		return "", false
+	}
+	b, ok := m.selectedBranch()
+	return b.Name, ok
+}
+
+func (m Model) branchMarked(name string) bool { return slices.Contains(m.branchMarks, name) }
+
+func (m Model) toggleBranchMark(name string) Model {
+	if m.branchMarked(name) {
+		var rest []string
+		for _, n := range m.branchMarks {
+			if n != name {
+				rest = append(rest, n)
+			}
+		}
+		m.branchMarks = rest
+		return m
+	}
+	m.branchMarks = append(slices.Clone(m.branchMarks), name)
+	return m
+}
+
+// pruneBranchMarks drops the marks of branches that are gone, so a later
+// branch of the same name does not come back marked. Run wherever a fresh
+// branch list lands.
+func (m Model) pruneBranchMarks() Model {
+	if len(m.branchMarks) == 0 {
+		return m
+	}
+	var live []string
+	for _, n := range m.branchMarks {
+		if slices.ContainsFunc(m.branches, func(b model.Branch) bool { return b.Name == n }) {
+			live = append(live, n)
+		}
+	}
+	m.branchMarks = live
+	return m
+}
+
+// handleBranchSpaceKey is space on the Branches tab: handleCommitSpaceKey's
+// rules over the branch marks.
+func (m Model) handleBranchSpaceKey() (tea.Model, tea.Cmd) {
+	if !m.opsIdle() {
+		return m, nil
+	}
+	name, ok := m.markableBranch()
+	if !ok {
+		return m, nil
+	}
+	if !m.branchMarked(name) && len(m.branchMarks) >= 2 {
+		m.statusMsg = i18n.T("2 branches already marked — space a marked one to unmark, esc to unmark all")
+		return m, nil
+	}
+	m = m.toggleBranchMark(name)
+	if len(m.branchMarks) == 2 && m.branchMarked(name) {
+		return m.openBranchPair(m.branchMarks[0], name)
+	}
+	return m, nil
+}
+
+// openBranchPair opens the pair menu on (marked, selected). It first probes
+// whether one branch can fast-forward to the other, so the menu can offer that
+// row only when it applies, in the right direction: two ref reads + at most
+// two ancestry checks, cheap even on a huge repo.
+func (m Model) openBranchPair(marked, selected string) (tea.Model, tea.Cmd) {
+	if m.svc != nil {
+		m.pairProbe = &pairProbeReq{marked: marked, selected: selected}
+		return m, m.loadPairOpsCmd(marked, selected)
+	}
+	w, _ := m.overlayDims()
+	return m.pushLayer(newPairOpPopup(w, marked, selected, branchPairOps())), nil
+}
+
+// branchMarkHint is the status line's word on the marks, "" with none.
+func (m Model) branchMarkHint() string {
+	switch n := len(m.branchMarks); n {
+	case 0:
+		return ""
+	case 1:
+		return i18n.T("◆ marked: %s", m.branchMarks[0])
+	default:
+		return i18n.T("◆ %d branches marked", n)
+	}
+}
+
+// branchMarkRows adds the display rows of marked branches to out.
+func (m Model) branchMarkRows(out map[int]bool) {
+	if len(m.branchMarks) == 0 {
+		return
+	}
+	ents := m.branchEntries()
+	for n, u := range m.displayIndices(panelBranches) {
+		if u >= len(ents) {
+			continue
+		}
+		if e := ents[u]; !e.sub() && !e.heading && e.br >= 0 && e.br < len(m.branches) &&
+			e.member == m.liveMember() && m.branchMarked(m.branches[e.br].Name) {
+			out[n] = true
+		}
+	}
+}

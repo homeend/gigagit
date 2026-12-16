@@ -89,7 +89,7 @@ func (m Model) switchForCursorRow(key string) (Model, bool) {
 	if !ok || heading || member == m.liveMember() {
 		return m, heading && ok
 	}
-	if key == "m" && m.mark != nil {
+	if key == "m" && len(m.branchMarks) > 0 {
 		// Pairing the live member's mark with another member's row would be
 		// a compare across repositories: refused in place (spec §5).
 		m.statusMsg = i18n.T("compare works within one repository")

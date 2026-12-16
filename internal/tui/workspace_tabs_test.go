@@ -112,7 +112,7 @@ func TestCompareAcrossMembersRefused(t *testing.T) {
 	m.width, m.height = 160, 50
 	m, b := openTwo(t, m)
 	m = m.activateTab(panelBranches)
-	m.mark = &markState{} // something marked in A
+	m.branchMarks = []string{"main"} // marked in A
 	row, _ := rowOfMember(m, panelBranches, 1)
 	m.sel[panelBranches] = row
 	nm, _ := m.Update(keyMsg("m"))

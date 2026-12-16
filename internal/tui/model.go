@@ -166,7 +166,7 @@ type Model struct {
 	pendingSources      []sourceKey    // sources to refresh after this op; nil = all (set at the startOp call site)
 	identity            model.Identity // last-read git user identity (refreshed after SetIdentity); the identityView popup loads its own fresh copy
 
-	mark              *markState      // the m-key mark; nil = none (see mark.go)
+	branchMarks       []string        // marked branches of the live repository, in marking order (branch_marks.go)
 	blameRecentLast   string          // last text submitted to the blame view's d-key age dialog; seeds the next one (the on/off state lives on the blameView and dies with it)
 	pairProbe         *pairProbeReq   // in-flight branch-pair fast-forward probe; nil = none
 	fileMarks         map[string]bool // multi-selected Status file paths (keyed by path)
@@ -1516,10 +1516,10 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.running || m.topLayer() != nil {
 			return m, nil
 		}
-		if m.mark == nil || m.mark.panel != panelBranches || m.mark.display != msg.marked || !m.markAlive() {
+		if !m.branchMarked(msg.marked) || !m.branchMarked(msg.selected) {
 			return m, nil
 		}
-		ops := pairOpsFor(panelBranches)
+		ops := branchPairOps()
 		if msg.ff.OK {
 			// After merge + rebase (the other tip-movers), before the editors.
 			ops = append(ops[:2], append([]pairOp{ffPairOp(msg.ff.Behind, msg.ff.Ahead)}, ops[2:]...)...)
@@ -2066,6 +2066,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m = m.withStatus(msg.status)
 			m.conflict = msg.conflict
 			m.branches = msg.branches
+			m = m.pruneBranchMarks()
 			m.bfMemo.invalidate() // branch-filter verdicts key on the list; a fresh list re-evaluates
 			m.identWValid = false // tracked upstreams feed the ident width; rescan below
 			// Float remote branches that have a local counterpart to the top of
@@ -2322,6 +2323,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case srcBranches:
 			key := m.panelSelKey(panelBranches)
 			m.branches = msg.value.([]model.Branch)
+			m = m.pruneBranchMarks()
 			m.bfMemo.invalidate()
 			// The read may have run through a worktree that has since left the
 			// screen (a swap during a background read): the list is the
@@ -2832,6 +2834,9 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			if m.focus == panelPreviews {
 				return m.handlePreviewSpaceKey()
+			}
+			if m.focus == panelBranches {
+				return m.handleBranchSpaceKey()
 			}
 			return m.handleStageKey()
 		}
@@ -3686,8 +3691,8 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.fileMarks = nil
 				return m, nil
 			}
-			if m.mark != nil {
-				m.mark = nil
+			if m.focus == panelBranches && len(m.branchMarks) > 0 {
+				m.branchMarks = nil
 				return m, nil
 			}
 			// A committed @-highlight clears first (it never reorders/filters, so it
@@ -5450,7 +5455,7 @@ func (m Model) reRoot(path string) (tea.Model, tea.Cmd) {
 	// Drop selections from the old repo so the highlight doesn't land on a
 	// surprising row in the newly-loaded panels.
 	m.sel = map[panel]int{}
-	m.mark = nil                          // a mark from the old repo must not re-attach by name in the new one
+	m.branchMarks = nil                   // a mark from the old repo must not re-attach by name in the new one
 	m.fileMarks = nil                     // likewise drop Status file-marks from the old repo
 	m.previewCompareSet = nil             // same: preview row ids belong to the old repo's store
 	m.commitCompareSet = nil              // ◉ marks are repo-scoped: stale keys from the old repo would eat the two space slots and skew Unmark-all counts

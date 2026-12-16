@@ -456,10 +456,7 @@ func (m Model) renderInterface() string {
 		// outside gg, or all handled and the process left open-ended).
 		notice = pausedNotice(opDisplayName(m.conflict.Op), describeConflict(m.conflict))
 	}
-	var markHint string
-	if m.mark != nil && m.markAlive() {
-		markHint = i18n.T("◆ marked: %s", m.mark.display)
-	}
+	markHint := m.branchMarkHint()
 	// Assemble the segments. In error mode the message LEADS so truncation can
 	// never hide it behind the persistent conflict/mark hints; otherwise the
 	// hints lead and the transient message trails.

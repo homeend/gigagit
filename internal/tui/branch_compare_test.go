@@ -30,9 +30,9 @@ func compareBranches() []model.Branch {
 // names in ↔ form.
 func TestPairOpsIncludeCompare(t *testing.T) {
 	t.Parallel()
-	ops := pairOpsFor(panelBranches)
+	ops := branchPairOps()
 	if len(ops) != 6 {
-		t.Fatalf("pairOpsFor(panelBranches) has %d ops, want 6", len(ops))
+		t.Fatalf("branchPairOps() has %d ops, want 6", len(ops))
 	}
 	got := ops[3].label("feat/x", "main")
 	if got != "Compare feat/x ↔ main" {
@@ -55,8 +55,8 @@ func TestCompareRowOpensBranchCompare(t *testing.T) {
 		{Name: marked, Hash: markedHash},
 		{Name: selected, Hash: selectedHash},
 	}
-	m.mark = &markState{panel: panelBranches, key: marked, display: marked}
-	m = m.pushLayer(newPairOpPopup(m.width, marked, selected, pairOpsFor(panelBranches)))
+	m.branchMarks = []string{marked, selected}
+	m = m.pushLayer(newPairOpPopup(m.width, marked, selected, branchPairOps()))
 
 	// Move to the 4th row (Compare) and run it.
 	for range 3 {
@@ -87,7 +87,7 @@ func TestCompareRowOpensBranchCompare(t *testing.T) {
 	if layerOf[*pairOpPopup](m) != nil {
 		t.Fatal("pair-op popup should close")
 	}
-	if m.mark != nil {
+	if len(m.branchMarks) != 0 {
 		t.Fatal("the mark should clear")
 	}
 }

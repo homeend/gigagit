@@ -541,7 +541,7 @@ func actionMenuLabel(id string) (string, bool) {
 	case "delete-branch":
 		return i18n.T("Delete branch…"), true
 	case "mark":
-		return i18n.T("Mark branch for compare"), true
+		return i18n.T("Mark branch"), true
 	case "unmark":
 		return i18n.T("Unmark branch"), true
 	case "preview-mark":
@@ -549,7 +549,7 @@ func actionMenuLabel(id string) (string, bool) {
 	case "preview-unmark":
 		return i18n.T("Unmark preview"), true
 	case "pair":
-		return i18n.T("Compare with marked branch"), true
+		return i18n.T("Merge, rebase, compare with the marked branch…"), true
 	case "go-to-worktree":
 		return i18n.T("Go to its worktree"), true
 	case "switch-worktree":

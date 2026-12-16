@@ -61,7 +61,7 @@ func (p *pairOpPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 			p.hscroll += m.hscrollStep()
 		}
 	case "esc":
-		m = m.popLayer() // the mark survives: the user may pick another row
+		m = m.popLayer() // the marks survive, as on Commits
 	case "up", "k":
 		if p.sel > 0 {
 			p.sel--
@@ -81,7 +81,7 @@ func (p *pairOpPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 			return op.open(m, marked, selected)
 		}
 		m = m.popLayer()
-		m.mark = nil
+		m.branchMarks = nil
 		if op.open != nil {
 			return op.open(m, marked, selected)
 		}

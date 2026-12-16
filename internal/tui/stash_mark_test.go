@@ -34,14 +34,3 @@ func TestStatusMMultiMarks(t *testing.T) {
 		t.Fatalf("a.go should toggle off, b.go stay, got %v", m.fileMarks)
 	}
 }
-
-func TestBranchesMUnchanged(t *testing.T) {
-	t.Parallel()
-	m := Model{width: 100, height: 30, focus: panelBranches, sel: map[panel]int{}}
-	m.branches = []model.Branch{{Name: "main"}, {Name: "feat"}}
-	m.sel[panelBranches] = 0
-	mm, _ := m.handleMarkKey()
-	if mm.(Model).mark == nil {
-		t.Fatal("Branches m must still set the single mark")
-	}
-}
