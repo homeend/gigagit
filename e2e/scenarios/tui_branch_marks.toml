@@ -1,0 +1,64 @@
+name = "tui: space pairs two branches, m marks several for one delete"
+
+# The Branches tab marks like Commits. space marks (◆), a second space opens
+# the pair menu on both — the first marked is the source — and esc there
+# leaves both marked; esc on the tab unmarks all. m collects: with three
+# marked the . menu holds nothing but their actions, and d asks ONE question
+# naming all, then one about the branch git calls unmerged. The branch checked
+# out (main) was marked too: it is skipped and named. Keeping wip/c leaves it.
+[input]
+steps = [
+  { write = "a.txt", content = "a\n" }, { commit = "add a" },
+  { branch = "old/a" }, { branch = "old/b" }, { branch = "wip/c" },
+  { switch = "wip/c" }, { write = "c.txt", content = "c\n" }, { commit = "half done" },
+  { switch = "main" }, { write = "b.txt", content = "b\n" }, { commit = "add b" },
+]
+
+[tui]
+size = "160x40"
+
+[[tui.step]]
+name = "start"
+wait = true
+screen_contains = ["* main", "old/a", "old/b", "wip/c", "[space] mark"]
+
+[[tui.step]]
+name = "pair-menu"
+keys = ["down", "space", "up", "space"]
+screen_contains = ["Merge wip/c into main", "Rebase wip/c onto main"]
+
+[[tui.step]]
+name = "both-still-marked"
+keys = ["esc"]
+screen_contains = ["◆ * main", "◆   wip/c", "◆ 2 branches marked"]
+
+[[tui.step]]
+name = "unmarked"
+keys = ["esc"]
+screen_excludes = ["◆"]
+
+[[tui.step]]
+name = "marked-menu"
+keys = ["m", "down", "m", "down", "m", "down", "m", "."]
+screen_contains = ["Delete 4 marked branches…", "Unmark all branches"]
+screen_excludes = ["New branch…", "Merge, rebase"]
+
+[[tui.step]]
+name = "confirm"
+keys = ["esc", "d"]
+screen_contains = ["Delete 3 branches?", "Skipped, checked out in a worktree:", "> abort"]
+
+[[tui.step]]
+name = "unmerged"
+keys = ["down", "enter"]
+screen_contains = ["1 branch is not fully merged", "> keep"]
+
+[[tui.step]]
+name = "done"
+keys = ["enter"]
+screen_contains = ["deleted 2 branches; kept wip/c (not fully merged); skipped main (checked out)", "wip/c"]
+screen_excludes = ["old/a", "old/b", "◆"]
+
+[expect]
+branch = "main"
+branches = ["main", "wip/c"]

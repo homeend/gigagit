@@ -6,6 +6,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Branches: mark like Commits
+
+### Changed
+- **`space` is the pair key on the Branches tab, `m` marks any number of
+  branches** (TUI), the way both work on Commits. `space` marks a branch, a
+  second `space` opens the pair menu (merge, rebase, fast-forward, interactive
+  rebase, compare, previews) with the branch marked first as the source; `m`
+  no longer opens it. `shift+↑/↓` marks a run, `esc` on the tab unmarks all.
+  With exactly one mark on another row, `.` also offers Unmark all branches.
+
+### Added
+- **Delete several branches at once:** with 2 or more marked, `d` or `.` →
+  "Delete N marked branches…". One question names them all (also those a
+  filter hides); git's safe delete takes the merged ones, then ONE question
+  covers those not fully merged (keep / force-delete, `esc` keeps). A branch
+  checked out in a worktree is skipped, one that cannot be deleted does not
+  stop the rest, and the result names every branch that stayed. Each deleted
+  branch's tip is in its branch versions, and its AI reviews go with it, as
+  for a single delete. The `.` menu then holds only the marks' actions: with
+  exactly two, the pair menu too. Engine op `DeleteBranches` (decisions
+  `delete-branches`, `branches-unmerged`). e2e scenario `tui_branch_marks`.
+- **A question taller than the screen scrolls** (`pgup`/`pgdn`); its options
+  and key hints stay in view.
+
+### Fixed
+- The pair menu on a workspace's second repository was given an internal row
+  key instead of the branch name.
+- The full-text strip drawn over a long selected row hid the row's `◆` / `◉`
+  mark.
+
 ## A Branches row for a worktree on a detached HEAD
 
 ### Fixed

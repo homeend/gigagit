@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/homeend/gigagit/internal/model"
 )
@@ -268,5 +269,23 @@ func TestMarkKeysRefusedAcrossMembers(t *testing.T) {
 		if m.liveRepo() == b || m.sel[panelBranches] != row || m.statusMsg != "marks stay within one repository" {
 			t.Fatalf("%s: live is B=%v row %d (want %d) status=%q", k, m.liveRepo() == b, m.sel[panelBranches], row, m.statusMsg)
 		}
+	}
+}
+
+// The reveal drawn over a cut selected row starts where the row's mark is:
+// it must repeat the mark, or marking a long row shows nothing.
+func TestRevealKeepsTheMark(t *testing.T) {
+	t.Parallel()
+	m := markModel()
+	m.width, m.height = 100, 30
+	m.branches = append(slices.Clone(m.branches), model.Branch{Name: "feat/" + strings.Repeat("long-", 14) + "end"})
+	m.sel[panelBranches] = 3
+	lines, _, _, ok := m.tooltip()
+	if !ok || !strings.HasPrefix(ansi.Strip(lines[0]), "  ") {
+		t.Fatalf("fixture: the row must be cut and revealed: %q", lines)
+	}
+	m = pressSpace(t, m)
+	if lines, _, _, _ = m.tooltip(); !strings.HasPrefix(ansi.Strip(lines[0]), "◆ ") {
+		t.Fatalf("the reveal hides the mark: %q", ansi.Strip(lines[0]))
 	}
 }
