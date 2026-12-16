@@ -168,6 +168,7 @@ type Model struct {
 
 	branchMarks       []string        // marked branches of the live repository, in marking order (branch_marks.go)
 	blameRecentLast   string          // last text submitted to the blame view's d-key age dialog; seeds the next one (the on/off state lives on the blameView and dies with it)
+	pendingMarksClear bool            // the running op deletes the marked branches: it consumes the marks
 	pairProbe         *pairProbeReq   // in-flight branch-pair fast-forward probe; nil = none
 	fileMarks         map[string]bool // multi-selected Status file paths (keyed by path)
 	commitCompareSet  map[string]bool // commits toggled into the ◉ compare selection (keyed by hash)
@@ -2839,6 +2840,14 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m.handleStageKey()
 			}
 		}
+		// Several marked branches are what d and . act on, whichever row of
+		// the tab the cursor is on (branch_marks.go).
+		if key := msg.String(); (key == "d" || key == ".") && m.topLayer() == nil && !m.filterTyping && m.branchMarksActive() {
+			if key == "d" {
+				return m.deleteMarkedBranches()
+			}
+			return m.openActionMenu(), nil
+		}
 		// A grouped tab (a workspace): an action key on another member's row
 		// shows that member first, then acts there (workspace_tabs.go).
 		if m.groupedPanel(m.focus) && m.topLayer() == nil && !m.filterTyping &&
@@ -4033,6 +4042,10 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.running = false
 		m.opName = ""
 		m.opMsgs = nil
+		if m.pendingMarksClear && msg.res.Changed {
+			m.branchMarks = nil // the delete consumed them; a cancelled one keeps them
+		}
+		m.pendingMarksClear = false
 		// A console closed while this op ran queued the view's return home
 		// (pendingReturnView). The Update tail takes it once nothing further
 		// runs in the op's worktree: a chained op (a dirty switch's shelve,

@@ -47,7 +47,10 @@ func contextBindings() []footerBinding {
 		{"switch", "s", i18n.T("[s]witch"), func(m Model) bool { return m.focus == panelBranches && m.canSwitchBranch() }, scopeRow},
 		{"branch", "b", i18n.T("[b]ranch"), func(m Model) bool { return m.focus == panelBranches && m.canOpenBranchPopup() }, scopeRow},
 		{"worktree", "w", i18n.T("[w]orktree"), func(m Model) bool { return m.focus == panelBranches && m.canOpenWorktreePopup() }, scopeRow},
-		{"delete-branch", "d", i18n.T("[d]elete"), func(m Model) bool { return m.focus == panelBranches && m.canDeleteBranch() }, scopeRow},
+		{"delete-branch", "d", i18n.T("[d]elete"), func(m Model) bool {
+			return m.focus == panelBranches && m.canDeleteBranch() && !m.branchMarksActive()
+		}, scopeRow},
+		{"delete-marked", "d", i18n.T("[d]elete marked"), Model.branchMarksActive, scopeWindow},
 		{"", "enter", i18n.T("[enter] tip"), func(m Model) bool {
 			_, ok := m.selectedBranch()
 			return m.focus == panelBranches && ok

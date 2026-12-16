@@ -5,6 +5,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/homeend/gigagit/internal/engine"
 	"github.com/homeend/gigagit/internal/i18n"
 	"github.com/homeend/gigagit/internal/model"
 )
@@ -136,6 +137,48 @@ func (m Model) openBranchPair(marked, selected string) (tea.Model, tea.Cmd) {
 	}
 	w, _ := m.overlayDims()
 	return m.pushLayer(newPairOpPopup(w, marked, selected, branchPairOps())), nil
+}
+
+// branchMarksActive: several branches are marked on the focused tab, so d and
+// the . menu act on them and not on the cursor's row.
+func (m Model) branchMarksActive() bool {
+	return m.focus == panelBranches && m.opsIdle() && len(m.branchMarks) >= 2
+}
+
+// deleteMarkedBranches asks about, then deletes, every marked branch. The op
+// names them all in its question, the ones a filter hides included.
+func (m Model) deleteMarkedBranches() (tea.Model, tea.Cmd) {
+	nm, cmd := m.startOp(engine.DeleteBranches{Names: slices.Clone(m.branchMarks)})
+	nm.pendingMarksClear = true
+	return nm, cmd
+}
+
+// branchMarksMenu is the whole . menu while several branches are marked.
+func (m Model) branchMarksMenu() ([]actionRow, bool) {
+	if !m.branchMarksActive() {
+		return nil, false
+	}
+	rows := []actionRow{{
+		id:    "branches-delete-marked",
+		label: i18n.T("Delete %d marked branches…", len(m.branchMarks)),
+		run:   func(m Model) (tea.Model, tea.Cmd) { return m.deleteMarkedBranches() },
+	}}
+	if len(m.branchMarks) == 2 {
+		a, b := m.branchMarks[0], m.branchMarks[1]
+		rows = append(rows, actionRow{
+			id:    "branches-pair-marked",
+			label: i18n.T("Merge, rebase, compare %s and %s…", a, b),
+			run:   func(m Model) (tea.Model, tea.Cmd) { return m.openBranchPair(a, b) },
+		})
+	}
+	return append(rows, m.unmarkBranchesRow()), true
+}
+
+func (m Model) unmarkBranchesRow() actionRow {
+	return actionRow{id: "branches-unmark-all", label: i18n.T("Unmark all branches"), run: func(m Model) (tea.Model, tea.Cmd) {
+		m.branchMarks = nil
+		return m, nil
+	}}
 }
 
 // branchMarkHint is the status line's word on the marks, "" with none.
