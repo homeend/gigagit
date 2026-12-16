@@ -106,22 +106,6 @@ func TestBranchActionOnOtherMemberSwitchesFirst(t *testing.T) {
 	}
 }
 
-// Pairing (m) a mark in A with a row in B is refused in place.
-func TestCompareAcrossMembersRefused(t *testing.T) {
-	m := loadedModel(t)
-	m.width, m.height = 160, 50
-	m, b := openTwo(t, m)
-	m = m.activateTab(panelBranches)
-	m.branchMarks = []string{"main"} // marked in A
-	row, _ := rowOfMember(m, panelBranches, 1)
-	m.sel[panelBranches] = row
-	nm, _ := m.Update(keyMsg("m"))
-	m = nm.(Model)
-	if m.liveRepo() == b || m.statusMsg != "compare works within one repository" {
-		t.Fatalf("live is B=%v status=%q", m.liveRepo() == b, m.statusMsg)
-	}
-}
-
 // alt+1 with the cursor in B's group acts on B (switched to first), not A.
 func TestAltDigitActsOnCursorGroup(t *testing.T) {
 	m := loadedModel(t)

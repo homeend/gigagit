@@ -81,18 +81,17 @@ func memberSwitchKey(key string) bool {
 // cursor on another member's row, the panels switch to that member (a
 // look, landing on the worktree the row names) and the key then acts
 // there. stop = the key is consumed here: a heading row, a refused switch
-// (said on the status line), or `m` (pair) with a mark in the live member
-// (a compare never crosses repositories).
+// (said on the status line), or a mark key with marks in the live member
+// (marks never cross repositories).
 func (m Model) switchForCursorRow(key string) (Model, bool) {
 	p := m.focus
 	member, heading, path, ok := m.cursorRowMember(p)
 	if !ok || heading || member == m.liveMember() {
 		return m, heading && ok
 	}
-	if key == "m" && len(m.branchMarks) > 0 {
-		// Pairing the live member's mark with another member's row would be
-		// a compare across repositories: refused in place (spec §5).
-		m.statusMsg = i18n.T("compare works within one repository")
+	if p == panelBranches && branchMarkKey(key) && len(m.branchMarks) > 0 {
+		// A pair, or a delete, never crosses repositories: refused in place.
+		m.statusMsg = i18n.T("marks stay within one repository")
 		return m, true
 	}
 	r := m.ws.members[member]  // a member still missing is refused by switchRepo; one remounted is revived there

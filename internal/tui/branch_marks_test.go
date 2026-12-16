@@ -180,3 +180,93 @@ func TestBranchMarkStatusLine(t *testing.T) {
 		t.Fatalf("three marks:\n%s", out)
 	}
 }
+
+func TestBranchShiftMarksRun(t *testing.T) {
+	t.Parallel()
+	m := markModel()
+	m = pressType(t, m, tea.KeyShiftDown)
+	wantMarks(t, m, "main", "feat/a")
+	m = pressType(t, m, tea.KeyShiftDown)
+	m = pressType(t, m, tea.KeyShiftDown) // the last branch: nowhere to go
+	wantMarks(t, m, "main", "feat/a", "feat/b")
+	if m.sel[panelBranches] != 2 {
+		t.Fatalf("cursor at %d, want 2", m.sel[panelBranches])
+	}
+	m = pressType(t, m, tea.KeyShiftUp) // marking a marked row keeps it marked
+	wantMarks(t, m, "main", "feat/a", "feat/b")
+	if m.sel[panelBranches] != 1 {
+		t.Fatalf("cursor at %d, want 1", m.sel[panelBranches])
+	}
+	m.running = true
+	m.branchMarks = nil
+	m = pressType(t, m, tea.KeyShiftDown)
+	wantMarks(t, m)
+}
+
+// Session rows under a branch are not branches: the mark keys do nothing on
+// one, and a run passes over them. SERIAL: the process's session manager.
+func TestBranchMarkNotOnSubRows(t *testing.T) {
+	m := loadedModel(t)
+	startTestSession(t, m, `sleep 5`)
+	m.branches = append(slices.Clone(m.branches), model.Branch{Name: "zz"})
+	m.focus, m.activeLeftTab = panelBranches, panelBranches
+	sub := -1
+	for di, u := range m.displayIndices(panelBranches) {
+		if m.branchEntries()[u].sub() {
+			sub = di
+		}
+	}
+	if sub != 1 {
+		t.Fatalf("fixture: session row at %d, want 1 (under the first branch)", sub)
+	}
+	m.sel[panelBranches] = sub
+	m = pressRune(t, pressSpace(t, m), "m")
+	wantMarks(t, m)
+	m.sel[panelBranches] = 0
+	m = pressType(t, m, tea.KeyShiftDown)
+	if len(m.branchMarks) != 2 || m.sel[panelBranches] != 2 {
+		t.Fatalf("marks %v, cursor %d: want both branches and row 2", m.branchMarks, m.sel[panelBranches])
+	}
+}
+
+// Space on another member's row with nothing marked goes to that member and
+// marks there, by the bare branch name; the pair menu gets bare names too.
+func TestSpaceOnOtherMemberSwitches(t *testing.T) {
+	m := loadedModel(t)
+	m.width, m.height = 160, 50
+	m, b := openTwo(t, m)
+	runGit(t, b.mainPath, "branch", "zz")
+	b.branches = append(slices.Clone(b.branches), model.Branch{Name: "zz"})
+	m = m.activateTab(panelBranches)
+	row, _ := rowOfMember(m, panelBranches, 1)
+	m.sel[panelBranches] = row
+	m = pressSpace(t, m)
+	if m.liveRepo() != b || len(m.branchMarks) != 1 || strings.Contains(m.branchMarks[0], "\x00") {
+		t.Fatalf("live is B=%v marks=%q status=%q", m.liveRepo() == b, m.branchMarks, m.statusMsg)
+	}
+	first := m.branchMarks[0]
+	m.sel[panelBranches] = m.sel[panelBranches] + 1
+	m = pressPair(t, m)
+	wantPair(t, m, first, "zz")
+}
+
+func TestMarkKeysRefusedAcrossMembers(t *testing.T) {
+	for _, k := range []tea.KeyMsg{{Type: tea.KeySpace}, keyMsg("m"), {Type: tea.KeyShiftDown}} {
+		m := loadedModel(t)
+		m.width, m.height = 160, 50
+		m, b := openTwo(t, m)
+		m = m.activateTab(panelBranches)
+		m.branchMarks = []string{"main"}
+		row, _ := rowOfMember(m, panelBranches, 1)
+		if k.Type == tea.KeyShiftDown {
+			row, _ = rowOfMember(m, panelBranches, 0) // a run that would leave the live member
+		}
+		m.sel[panelBranches] = row
+		u, _ := m.Update(k)
+		m = u.(Model)
+		wantMarks(t, m, "main")
+		if m.liveRepo() == b || m.sel[panelBranches] != row || m.statusMsg != "marks stay within one repository" {
+			t.Fatalf("%s: live is B=%v row %d (want %d) status=%q", k, m.liveRepo() == b, m.sel[panelBranches], row, m.statusMsg)
+		}
+	}
+}

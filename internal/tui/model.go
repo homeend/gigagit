@@ -2835,14 +2835,14 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.focus == panelPreviews {
 				return m.handlePreviewSpaceKey()
 			}
-			if m.focus == panelBranches {
-				return m.handleBranchSpaceKey()
+			if m.focus != panelBranches { // Branches: below, past the member switch and the detached row
+				return m.handleStageKey()
 			}
-			return m.handleStageKey()
 		}
 		// A grouped tab (a workspace): an action key on another member's row
 		// shows that member first, then acts there (workspace_tabs.go).
-		if m.groupedPanel(m.focus) && m.topLayer() == nil && !m.filterTyping && memberSwitchKey(msg.String()) {
+		if m.groupedPanel(m.focus) && m.topLayer() == nil && !m.filterTyping &&
+			(memberSwitchKey(msg.String()) || m.focus == panelBranches && branchMarkKey(msg.String())) {
 			nm, stop := m.switchForCursorRow(msg.String())
 			if stop {
 				return nm, nil
@@ -3645,7 +3645,11 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case "shift+down", "shift+up":
 			// Grow the ◉ compare selection as a contiguous run: add the current
-			// row and the landed row to the set, then move the cursor.
+			// row and the landed row to the set, then move the cursor. On
+			// Branches the same over the ◆ marks.
+			if m.focus == panelBranches {
+				return m.growBranchMarks(msg.String() == "shift+down"), nil
+			}
 			if m.focus != panelCommits || !m.opsIdle() {
 				break
 			}
@@ -3666,6 +3670,8 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.commitCompareSet[m.commits[bi].Hash] = true
 			}
 			return m, nil
+		case " ":
+			return m.handleBranchSpaceKey() // every other panel's space went to handleStageKey above
 		case "m":
 			if m.canMark() {
 				return m.handleMarkKey()

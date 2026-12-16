@@ -83,6 +83,48 @@ func (m Model) handleBranchSpaceKey() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// branchMarkKey reports the keys that mark on the Branches tab.
+func branchMarkKey(key string) bool {
+	switch key {
+	case " ", "m", "shift+up", "shift+down":
+		return true
+	}
+	return false
+}
+
+// growBranchMarks is shift+↑/↓: it marks the cursor's branch and the next
+// one in that direction, and moves there. Sub-rows are passed over; a run
+// stops at the end of the live repository's branches.
+func (m Model) growBranchMarks(down bool) Model {
+	if !m.opsIdle() {
+		return m
+	}
+	step := -1
+	if down {
+		step = 1
+	}
+	if name, ok := m.markableBranch(); ok && !m.branchMarked(name) {
+		m = m.toggleBranchMark(name)
+	}
+	ents, idx := m.branchEntries(), m.displayIndices(panelBranches)
+	for n := m.sel[panelBranches] + step; n >= 0 && n < len(idx) && idx[n] < len(ents); n += step {
+		e := ents[idx[n]]
+		if e.member != m.liveMember() {
+			m.statusMsg = i18n.T("marks stay within one repository")
+			return m
+		}
+		if e.sub() || e.heading || e.br < 0 || e.br >= len(m.branches) {
+			continue
+		}
+		m.sel[panelBranches] = n
+		if name := m.branches[e.br].Name; !m.branchMarked(name) {
+			m = m.toggleBranchMark(name)
+		}
+		return m
+	}
+	return m
+}
+
 // openBranchPair opens the pair menu on (marked, selected). It first probes
 // whether one branch can fast-forward to the other, so the menu can offer that
 // row only when it applies, in the right direction: two ref reads + at most
