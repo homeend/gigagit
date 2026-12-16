@@ -4083,6 +4083,9 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.err != nil {
 			m.statusMsg = friendlyOpError(msg.err)
+			if len(msg.res.DeletedBranches) > 0 { // cut off midway: what it did still happened
+				m.statusMsg += " — " + renderSummary(msg.res)
+			}
 			// The repo gate refused the op outright: a headless AI task holds
 			// the repository for its run. friendlyOpError already names it on
 			// the status line; a dispatched op additionally gets the notice —

@@ -22,7 +22,8 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   filter hides); git's safe delete takes the merged ones, then ONE question
   covers those not fully merged (keep / force-delete, `esc` keeps). A branch
   checked out in a worktree is skipped, one that cannot be deleted does not
-  stop the rest, and the result names every branch that stayed. Each deleted
+  stop the rest, and the result names every branch that stayed, with git's reason when it
+  failed (a stale lock is not called "not fully merged"). Each deleted
   branch's tip is in its branch versions, and its AI reviews go with it, as
   for a single delete. The `.` menu then holds only the marks' actions: with
   exactly two, the pair menu too. Engine op `DeleteBranches` (decisions

@@ -8533,8 +8533,10 @@ HTML into that tree, so neither frontend has HTML code. Gotchas:
   the main key switch, AFTER `switchForCursorRow` and `detachedRowKey`. `d`
   and `.` with 2+ marks are taken BEFORE both.
 - `engine.DeleteBranches`: decisions `delete-branches` (abort, delete) and
-  `branches-unmerged` (keep, force-delete). Any refusal of `branch -d` counts
-  as unmerged, as in `DeleteBranch`; a refused `-D` is "not deleted".
+  `branches-unmerged` (keep, force-delete). A refused `branch -d` counts as
+  unmerged only when the graph says so (`unmerged`: upstream, else HEAD —
+  never git's translated message); any other failure is "not deleted" with
+  git's line, and is the op's error when nothing was deleted (lock notice).
   `Result.DeletedBranches` is set on an error too, so `reviewsFollowBranchOp`
   drops exactly the deleted branches' reviews.
 - `abortOption` (esc) is "abort", else "keep", else the last option.

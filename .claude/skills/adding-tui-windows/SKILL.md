@@ -143,15 +143,15 @@ a re-open inside a live view, carries the parked popup across); when a popup
 opens the view, the caller wraps the opener in `m.handOffToFilesView` so esc/`l`
 return to it. Never `clearLayers()` inside an opener.
 
-## Pair-op popup (two-row operations)
+## Pair-op popup (two-branch operations)
 
-For operations taking TWO rows of one panel: the `m` key marks a row by stable
-identity (`panelList.Key`, not index — survives reload/sort/filter; state in
-`Model.mark *markState`), a second `m` on another row pushes `pairOpPopup`
-listing the panel's registered `pairOp`s (`pairOpsFor(panel)` in `mark.go`).
-Labels spell out the argument direction ("Merge A into B"). To give a panel
-pair-operations, register entries in `pairOpsFor` — the mark mechanism, popup,
-and dispatch are already generic.
+For operations taking TWO branches: `space` on the Branches tab marks
+(`Model.branchMarks`, bare names in marking order, `branch_marks.go`), and the
+second mark pushes `pairOpPopup` (`openBranchPair`) listing `branchPairOps()`
+(`mark.go`). Labels spell out the argument direction ("Merge A into B"; the
+branch marked first is A). Add a pair operation by adding a row there. `m`
+marks any number without opening anything; an action on ALL marked branches
+goes into `branchMarksMenu`.
 
 ## Tests
 

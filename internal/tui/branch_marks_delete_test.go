@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -203,5 +204,18 @@ func TestFooterDeleteMarked(t *testing.T) {
 	m.branchMarks = []string{"feat/x", "zz"}
 	if f := m.footerLine(); !strings.Contains(f, "[d]elete marked") {
 		t.Fatalf("two marks: %q", f)
+	}
+}
+
+// A delete that was cut off says what it already did beside the error.
+func TestDeleteMarkedErrorStillReports(t *testing.T) {
+	t.Parallel()
+	m, _ := deleteMarksModel(t)
+	m.running, m.pendingMarksClear = true, true
+	res := engine.Result{Changed: true, DeletedBranches: []string{"a"}}.WithSummary("deleted 1 branch")
+	u, _ := m.Update(opFinishedMsg{res: res, err: errors.New("boom")})
+	m = u.(Model)
+	if !strings.Contains(m.statusMsg, "boom") || !strings.Contains(m.statusMsg, "deleted 1 branch") {
+		t.Fatalf("status %q", m.statusMsg)
 	}
 }

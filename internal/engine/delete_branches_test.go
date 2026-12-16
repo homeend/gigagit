@@ -184,7 +184,7 @@ func TestDeleteBranchesMissingReported(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantBranches(t, dir, []string{"a"}, nil)
-	if res.Summary != "deleted 1 branch; not deleted: ghost" || len(ask.reqs) != 1 {
+	if res.Summary != "deleted 1 branch; no such branch: ghost" || len(ask.reqs) != 1 {
 		t.Fatalf("summary %q, asked %v", res.Summary, ask.ids())
 	}
 }
@@ -198,13 +198,56 @@ func TestDeleteBranchesOneFailureGoesOn(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ".git", "refs", "heads", "b.lock"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res, err := DeleteBranches{Names: []string{"a", "b", "c"}}.Run(context.Background(), OpDeps{Repo: repo, Decider: deleteAll("force-delete")})
+	ask := deleteAll("force-delete")
+	res, err := DeleteBranches{Names: []string{"a", "b", "c"}}.Run(context.Background(), OpDeps{Repo: repo, Decider: ask})
 	if err != nil {
 		t.Fatal(err)
 	}
 	wantBranches(t, dir, []string{"a", "c"}, []string{"b"})
-	if !res.Changed || !strings.Contains(res.Summary, "; not deleted: b") {
+	// b is merged: a lock is not "not fully merged", so nothing is asked.
+	if !slices.Equal(ask.ids(), []string{"delete-branches"}) {
+		t.Fatalf("asked %v", ask.ids())
+	}
+	if !res.Changed || !strings.HasPrefix(res.Summary, "deleted 2 branches; not deleted: b (") || !strings.Contains(res.Summary, "b.lock") || strings.Contains(res.Summary, "\n") {
 		t.Fatalf("result %+v", res)
+	}
+}
+
+// Nothing deleted because git cannot write: the op fails with git's own
+// error, so a frontend can tell a stale lock and offer to remove it.
+func TestDeleteBranchesAllFail(t *testing.T) {
+	t.Parallel()
+	dir, repo := newRepo(t)
+	gitIn(t, dir, "branch", "a")
+	unmergedBranch(t, dir, "x")
+	for _, b := range []string{"a", "x"} {
+		if err := os.WriteFile(filepath.Join(dir, ".git", "refs", "heads", b+".lock"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ask := deleteAll("force-delete")
+	res, err := DeleteBranches{Names: []string{"a", "x"}}.Run(context.Background(), OpDeps{Repo: repo, Decider: ask})
+	if err == nil || !strings.Contains(err.Error(), "a.lock") || res.Changed {
+		t.Fatalf("result %+v, err %v", res, err)
+	}
+	if len(ask.reqs) != 2 || !promptHas(ask.reqs[1], "x") || promptHas(ask.reqs[1], "a") {
+		t.Fatalf("only x is unmerged; asked %+v", ask.reqs)
+	}
+}
+
+// Merged into HEAD but not into its upstream: git refuses that one, and it
+// must be asked about, not reported as a failure.
+func TestDeleteBranchesUnmergedToUpstream(t *testing.T) {
+	t.Parallel()
+	dir, repo := newRepo(t)
+	gitIn(t, dir, "branch", "base")
+	unmergedBranch(t, dir, "x")
+	gitIn(t, dir, "merge", "-q", "x")
+	gitIn(t, dir, "branch", "--set-upstream-to=base", "x")
+	ask := deleteAll("keep")
+	res, err := DeleteBranches{Names: []string{"x"}}.Run(context.Background(), OpDeps{Repo: repo, Decider: ask})
+	if err != nil || len(ask.reqs) != 2 || res.Summary != "no branch deleted; kept x (not fully merged)" {
+		t.Fatalf("result %+v, err %v, asked %v", res, err, ask.ids())
 	}
 }
 
