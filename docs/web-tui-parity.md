@@ -5,7 +5,7 @@ still cannot. Snapshot refreshed **2026-10-23** against `main` `305c3570`
 (workspaces and both probe rounds merged). The previous snapshot (2026-08-15)
 is superseded: almost every gap it listed is closed — see *Closed since the
 2026-08-15 snapshot* below. Updated **2026-10-24** against `main` `5834f3bc`
-after the F1, F2 and F3 merges, against `572ab7a0` after E, against `0d9e900b` after G, against `827a5e35` after F4, against `b8d87e03` after D, and against `f611c530` after H (multi-branch commit view, all files).
+after the F1, F2 and F3 merges, against `572ab7a0` after E, against `0d9e900b` after G, against `827a5e35` after F4, against `b8d87e03` after D, and against `f611c530` after H (multi-branch commit view, all files). Branch marks added **2026-12-17** against `da0234a6`.
 
 **How this was derived** (repeat it to refresh the list rather than trusting the
 prose). The `engine.X{}` operations each frontend constructs are the ground
@@ -306,6 +306,15 @@ for history), and `}` / `{` wrap as in the web's diff) ·
   click) or the worktree's branch (`alt+w`, `alt+q`'s page stop); a landing
   unfolds the branches section and scrolls the row into view; the mark
   survives repaints and the console's close.
+
+- **Branch marks** (merged da0234a6): the Branches list selects as the
+  Commits list does, with the TUI's keys — `space` marks and a second one
+  opens the merge / rebase / fast-forward menu, `m` and `shift+↑/↓` mark
+  several, `d` and the row menu then act on the marked branches only (one
+  delete operation, one question for the unmerged ones), `esc` unmarks all.
+  Web extras: ctrl/cmd+click and shift+click. The delete names the checkout
+  its rows came from and is refused (409) when the page has moved to another
+  repository.
 
 - **Multi-branch commit view and all files (H)** (merged f611c530): branch
   menu add / remove from commit view and show all branches (commit menu
