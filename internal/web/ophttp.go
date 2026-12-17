@@ -55,11 +55,14 @@ type opStartRequest struct {
 	Paths []string `json:"paths"`
 	// Plan is the interactive-rebase plan, in git todo order (oldest first).
 	Plan []planEntry `json:"plan"`
+	// Branches is delete-branches' target list, in marking order.
+	Branches []string `json:"branches"`
 }
 
 // handleOpStart begins an operation and returns 202 {op_id}. Ops wired so
 // far: switch, commit, fetch, pull, push, merge, rebase, interactive-rebase,
 // commit-edit, create-branch, rename-branch, create-worktree, delete-branch,
+// delete-branches (op_delete_branches.go),
 // delete-tag, create-tag, annotate-tag, push-tag, delete-remote-tag,
 // fast-forward, checkout, reset, checkout-remote, delete-remote-branch,
 // reset-remote, prune, remove-worktree, stash, stash-apply, stash-pop,

@@ -48,8 +48,9 @@ func TestModalEscapeOptionJS(t *testing.T) {
 		{[]string{"repair", "cancel"}, "cancel"},
 		{[]string{"abort merge", "cancel"}, "cancel"}, // "abort merge" is an ACTION, not the escape
 		{[]string{"discard", "keep"}, "keep"},
-		{[]string{"run", "skip"}, "skip"}, // the post-create hook approval
-		{[]string{"ours", "theirs"}, ""},  // no safe reading of esc — stays modal
+		{[]string{"keep", "force-delete"}, "keep"}, // delete-branches: esc never destroys
+		{[]string{"run", "skip"}, "skip"},          // the post-create hook approval
+		{[]string{"ours", "theirs"}, ""},           // no safe reading of esc — stays modal
 		{[]string{}, ""},
 	}
 	script := pure + "\nconst cases = JSON.parse(process.argv[1]);\nconsole.log(JSON.stringify(cases.map((c) => escapeOption(c) ?? \"\")));\n"
