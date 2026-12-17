@@ -132,6 +132,7 @@ function focusFromPointer(el) {
   if (!el.closest) return;
   const field = !!el.closest("input,textarea");
   if (el.closest("#branches-pane")) {
+    pressedFrom = sideIdx >= 0 ? sideRow() : null;
     const row = el.closest("li, .side-header");
     if (row) {
       if (!row.classList.contains("landed")) dropLanding();
@@ -178,6 +179,27 @@ function sideRows() {
 }
 
 const rowKey = (el) => el.id || JSON.stringify({ ...el.dataset }) + el.className.replace(/\bkbcur\b/, "").trim() + (Object.keys(el.dataset).length ? "" : el.textContent);
+
+// sideRowBeforePress is the cursor's row as the last press found it: the press
+// itself moves the cursor, and a shift+click runs from where it was. null
+// before the sidebar was ever used.
+let pressedFrom = null;
+const sideRowBeforePress = () => pressedFrom;
+
+// moveSideRow puts the cursor on row and shows it.
+function moveSideRow(row) {
+  if (row !== sideRow()) dropLanding();
+  setSideRow(row);
+  paintSideCursor();
+  row.scrollIntoView({ block: "nearest" });
+}
+
+// The Branches section's own keys (sidebar.js): asked before every other
+// sidebar key, true when taken.
+let branchRowKey = () => false;
+function onBranchRowKey(fn) {
+  branchRowKey = fn;
+}
 
 function setSideRow(row) {
   sideKeyOf = rowKey(row);
@@ -233,12 +255,16 @@ function sideSectionOf(row) {
 // sideKey is a key on the focused sidebar; true when it took it.
 function sideKey(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  const row = sideRow();
+  if (sideSectionOf(row) === "branches" && branchRowKey(e, row)) {
+    e.preventDefault();
+    return true;
+  }
   if (e.shiftKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
     e.preventDefault();
     return true;
   }
   const rows = sideRows();
-  const row = sideRow();
   // The TUI's / on a focused list: the caret goes to the row's section's
   // search box (sidesearch.js); a section without one keeps / dead.
   if (e.key === "/" && focusSideSearch(sideSectionOf(row))) {
@@ -250,12 +276,7 @@ function sideKey(e) {
   const to = sideTarget(e.key, cur, rows.length, page);
   if (to >= 0) {
     e.preventDefault();
-    if (rows[to]) {
-      if (rows[to] !== row) dropLanding();
-      setSideRow(rows[to]);
-      paintSideCursor();
-      rows[to].scrollIntoView({ block: "nearest" });
-    }
+    if (rows[to]) moveSideRow(rows[to]);
     return true;
   }
   if (e.key === "Enter") {
@@ -294,4 +315,4 @@ new MutationObserver(() => {
   if (state.sideFocus) paintSideCursor();
 }).observe($("branches-pane"), { childList: true, subtree: true });
 
-export { branchesShow, cycleFocus, focusEpoch, focusFromPointer, focusOrder, focusPane, focusTarget, keepButtonsUnfocused, nextStop, pageButtonKey, setFocus, sideKey, stepFocus };
+export { branchesShow, cycleFocus, focusEpoch, focusFromPointer, focusOrder, focusPane, focusTarget, keepButtonsUnfocused, moveSideRow, nextStop, onBranchRowKey, pageButtonKey, setFocus, sideKey, sideRowBeforePress, stepFocus };

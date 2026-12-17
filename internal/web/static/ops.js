@@ -118,7 +118,9 @@ function driftArmFor(body) {
 }
 
 
-async function startOp(body, label) {
+// after, when given, sees the run's done event too: unlike followOp's onDone it
+// replaces nothing.
+async function startOp(body, label, after) {
   if (opBusy()) return; // one live op; the server would 409 anyway
   const driftArm = driftArmFor(body);
   let resp;
@@ -129,6 +131,7 @@ async function startOp(body, label) {
     return;
   }
   followOp(resp.op_id, label, body.op, null, driftArm);
+  if (after) state.op.after = after;
 }
 
 
@@ -391,6 +394,7 @@ function softSwitch(path, line = "") {
   const wt = allWorktreeRows().find((w) => w.path === path);
   if (wt) $("repo-branch").textContent = wt.branch || "(detached)";
   if (!crossing) state.branches = flipHead(state.branches || [], wt && !wt.detached ? wt.branch : "");
+  if (crossing) state.bmarks = []; // branch marks belong to the repository left behind
   renderBranches();
   renderWorktrees();
   state.attention.clear();
@@ -649,6 +653,7 @@ function handleOpEvent(ev) {
       op.onDone(ev, kind);
       return;
     }
+    if (op && op.after) op.after(ev);
     if (ev.ok && (kind === "commit" || kind === "stash")) $("commit-msg").value = "";
     if (ev.ok) opLine(ev.summary || "done");
     // commit-graph's !ok-but-changed is a genuine partial failure (the graph
