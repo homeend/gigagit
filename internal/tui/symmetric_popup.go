@@ -71,7 +71,7 @@ func (p *symmetricBasePopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 		if _, ok := m.topLayer().(*pairOpPopup); ok {
 			m = m.popLayer()
 		}
-		m.mark = nil
+		m.branchMarks = nil
 		m.statusMsg = i18n.T("saving symmetric merge preview…")
 		return m, m.symmetricAddCmd(p.a, p.b, base)
 	case tea.KeySpace:

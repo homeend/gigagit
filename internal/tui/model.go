@@ -166,8 +166,9 @@ type Model struct {
 	pendingSources      []sourceKey    // sources to refresh after this op; nil = all (set at the startOp call site)
 	identity            model.Identity // last-read git user identity (refreshed after SetIdentity); the identityView popup loads its own fresh copy
 
-	mark              *markState      // the m-key mark; nil = none (see mark.go)
+	branchMarks       []string        // marked branches of the live repository, in marking order (branch_marks.go)
 	blameRecentLast   string          // last text submitted to the blame view's d-key age dialog; seeds the next one (the on/off state lives on the blameView and dies with it)
+	pendingMarksClear bool            // the running op deletes the marked branches: it consumes the marks
 	pairProbe         *pairProbeReq   // in-flight branch-pair fast-forward probe; nil = none
 	fileMarks         map[string]bool // multi-selected Status file paths (keyed by path)
 	commitCompareSet  map[string]bool // commits toggled into the ◉ compare selection (keyed by hash)
@@ -1516,10 +1517,10 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.running || m.topLayer() != nil {
 			return m, nil
 		}
-		if m.mark == nil || m.mark.panel != panelBranches || m.mark.display != msg.marked || !m.markAlive() {
+		if !m.branchMarked(msg.marked) || !m.branchMarked(msg.selected) {
 			return m, nil
 		}
-		ops := pairOpsFor(panelBranches)
+		ops := branchPairOps()
 		if msg.ff.OK {
 			// After merge + rebase (the other tip-movers), before the editors.
 			ops = append(ops[:2], append([]pairOp{ffPairOp(msg.ff.Behind, msg.ff.Ahead)}, ops[2:]...)...)
@@ -2066,6 +2067,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m = m.withStatus(msg.status)
 			m.conflict = msg.conflict
 			m.branches = msg.branches
+			m = m.pruneBranchMarks()
 			m.bfMemo.invalidate() // branch-filter verdicts key on the list; a fresh list re-evaluates
 			m.identWValid = false // tracked upstreams feed the ident width; rescan below
 			// Float remote branches that have a local counterpart to the top of
@@ -2322,6 +2324,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case srcBranches:
 			key := m.panelSelKey(panelBranches)
 			m.branches = msg.value.([]model.Branch)
+			m = m.pruneBranchMarks()
 			m.bfMemo.invalidate()
 			// The read may have run through a worktree that has since left the
 			// screen (a swap during a background read): the list is the
@@ -2547,6 +2550,8 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if m.modal.sel < len(m.modal.req.Options)-1 {
 					m.modal.sel++
 				}
+			case "pgup", "pgdown":
+				m.scrollModal(msg.String() == "pgdown")
 			case "enter":
 				return m.resolveModal(m.modal.req.Options[m.modal.sel])
 			case "y", "Y":
@@ -2831,11 +2836,22 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.focus == panelPreviews {
 				return m.handlePreviewSpaceKey()
 			}
-			return m.handleStageKey()
+			if m.focus != panelBranches { // Branches: below, past the member switch and the detached row
+				return m.handleStageKey()
+			}
+		}
+		// Several marked branches are what d and . act on, whichever row of
+		// the tab the cursor is on (branch_marks.go).
+		if key := msg.String(); (key == "d" || key == ".") && m.topLayer() == nil && !m.filterTyping && m.branchMarksActive() {
+			if key == "d" {
+				return m.deleteMarkedBranches()
+			}
+			return m.openActionMenu(), nil
 		}
 		// A grouped tab (a workspace): an action key on another member's row
 		// shows that member first, then acts there (workspace_tabs.go).
-		if m.groupedPanel(m.focus) && m.topLayer() == nil && !m.filterTyping && memberSwitchKey(msg.String()) {
+		if m.groupedPanel(m.focus) && m.topLayer() == nil && !m.filterTyping &&
+			(memberSwitchKey(msg.String()) || m.focus == panelBranches && branchMarkKey(msg.String())) {
 			nm, stop := m.switchForCursorRow(msg.String())
 			if stop {
 				return nm, nil
@@ -3638,7 +3654,11 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case "shift+down", "shift+up":
 			// Grow the ◉ compare selection as a contiguous run: add the current
-			// row and the landed row to the set, then move the cursor.
+			// row and the landed row to the set, then move the cursor. On
+			// Branches the same over the ◆ marks.
+			if m.focus == panelBranches {
+				return m.growBranchMarks(msg.String() == "shift+down"), nil
+			}
 			if m.focus != panelCommits || !m.opsIdle() {
 				break
 			}
@@ -3659,6 +3679,8 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.commitCompareSet[m.commits[bi].Hash] = true
 			}
 			return m, nil
+		case " ":
+			return m.handleBranchSpaceKey() // every other panel's space went to handleStageKey above
 		case "m":
 			if m.canMark() {
 				return m.handleMarkKey()
@@ -3684,8 +3706,8 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.fileMarks = nil
 				return m, nil
 			}
-			if m.mark != nil {
-				m.mark = nil
+			if m.focus == panelBranches && len(m.branchMarks) > 0 {
+				m.branchMarks = nil
 				return m, nil
 			}
 			// A committed @-highlight clears first (it never reorders/filters, so it
@@ -4020,6 +4042,10 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.running = false
 		m.opName = ""
 		m.opMsgs = nil
+		if m.pendingMarksClear && msg.res.Changed {
+			m.branchMarks = nil // the delete consumed them; a cancelled one keeps them
+		}
+		m.pendingMarksClear = false
 		// A console closed while this op ran queued the view's return home
 		// (pendingReturnView). The Update tail takes it once nothing further
 		// runs in the op's worktree: a chained op (a dirty switch's shelve,
@@ -4057,6 +4083,9 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if msg.err != nil {
 			m.statusMsg = friendlyOpError(msg.err)
+			if len(msg.res.DeletedBranches) > 0 { // cut off midway: what it did still happened
+				m.statusMsg += " — " + renderSummary(msg.res)
+			}
 			// The repo gate refused the op outright: a headless AI task holds
 			// the repository for its run. friendlyOpError already names it on
 			// the status line; a dispatched op additionally gets the notice —
@@ -5448,7 +5477,7 @@ func (m Model) reRoot(path string) (tea.Model, tea.Cmd) {
 	// Drop selections from the old repo so the highlight doesn't land on a
 	// surprising row in the newly-loaded panels.
 	m.sel = map[panel]int{}
-	m.mark = nil                          // a mark from the old repo must not re-attach by name in the new one
+	m.branchMarks = nil                   // a mark from the old repo must not re-attach by name in the new one
 	m.fileMarks = nil                     // likewise drop Status file-marks from the old repo
 	m.previewCompareSet = nil             // same: preview row ids belong to the old repo's store
 	m.commitCompareSet = nil              // ◉ marks are repo-scoped: stale keys from the old repo would eat the two space slots and skew Unmark-all counts
@@ -5597,11 +5626,12 @@ func (m Model) View() string {
 
 var _ tea.Model = Model{}
 
-// abortOption returns "abort" if offered, else the last option (safe default).
+// abortOption returns "abort" if offered, else "keep", else the last option
+// (safe default).
 func abortOption(opts []string) string {
-	for _, o := range opts {
-		if o == "abort" {
-			return o
+	for _, safe := range []string{"abort", "keep"} {
+		if slices.Contains(opts, safe) {
+			return safe
 		}
 	}
 	if len(opts) > 0 {

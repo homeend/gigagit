@@ -232,29 +232,6 @@ func TestCompareSetMarkerRenders(t *testing.T) {
 	}
 }
 
-// TestCompareSetMarkerBeatsMark proves a commit that is BOTH m-marked and in the
-// compare set renders ◉ (set), never ◆ (mark) — they must stay distinguishable.
-func TestCompareSetMarkerBeatsMark(t *testing.T) {
-	t.Parallel()
-	m := loadedModelLinearCommits(t, 3)
-	m.focus = panelCommits
-	m.width, m.height = 120, 40
-	m.sel[panelCommits] = 2 // cursor elsewhere so "> " isn't on the test row
-	m.mark = &markState{panel: panelCommits, key: m.commits[0].Hash, display: m.commits[0].Hash}
-	m.commitCompareSet = map[string]bool{m.commits[0].Hash: true}
-
-	rows, idx := m.panelView(panelCommits)
-	decos := m.commitDecorators(rows, idx, -1)
-	out := m.renderPanel(panelCommits, "Commits", rows, decos, 120, 12)
-
-	if !strings.Contains(out, "◉") {
-		t.Fatalf("set marker ◉ missing:\n%s", out)
-	}
-	if strings.Contains(out, "◆") {
-		t.Fatalf("mark glyph ◆ rendered for a set member — ◉ must take precedence:\n%s", out)
-	}
-}
-
 func TestShiftDownGrowsCompareSelection(t *testing.T) {
 	t.Parallel()
 	m := loadedModelLinearCommits(t, 3)

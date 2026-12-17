@@ -262,6 +262,7 @@ func TestActionMenuLabelCoverage(t *testing.T) {
 		"kill-remove-session": true, // sessionMenuRows' session-kill-remove (the . menu row)
 		"open-session":        true, // sessionMenuRows' session-open (the . menu row)
 		"open-overview":       true, // branchOverviewRows' open-overview (the . menu row)
+		"delete-marked":       true, // branchMarksMenu (the whole . menu then)
 		"preview-review-hint": true, // previewReviewRow (the . menu row)
 	}
 	for _, b := range contextBindings() {

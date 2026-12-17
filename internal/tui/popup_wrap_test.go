@@ -64,7 +64,7 @@ func TestPairOpPopupNoWrap(t *testing.T) {
 	t.Parallel()
 	m := Model{width: 80, height: 30}
 	render := func(marked string) string {
-		m = m.pushLayer(&pairOpPopup{marked: marked, selected: "main", ops: pairOpsFor(panelBranches)})
+		m = m.pushLayer(&pairOpPopup{marked: marked, selected: "main", ops: branchPairOps()})
 		return layerOf[*pairOpPopup](m).box(m)
 	}
 	assertSameHeight(t, "pair-op body", render("feat/x"), render("feat/"+strings.Repeat("z", 300)))

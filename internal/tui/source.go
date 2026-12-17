@@ -421,7 +421,7 @@ func opAffectedSources(op engine.Operation) []sourceKey {
 		// mode changes status (possibly to conflicted). One op covers both,
 		// so refresh the union.
 		return []sourceKey{srcStatus, srcFeed, srcBranches, srcReflog}
-	case engine.DeleteBranch:
+	case engine.DeleteBranch, engine.DeleteBranches:
 		// Branch-only ref change: refresh the Branches panel and the feed (its
 		// %D ref decorations and tip markers move). NOT tags — leaving these
 		// unmapped fell through to "all sources", and the tags reload

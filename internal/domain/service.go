@@ -584,14 +584,14 @@ func (s *Service) execute(ctx context.Context, op engine.Operation,
 	}
 	observ.EmitSpan(span)
 	observ.NoteFailure(label, opErr)
-	if opErr == nil && out.Changed {
+	if out.Changed && (opErr == nil || len(out.DeletedBranches) > 0) {
 		// Outside the reservation: resolving the note store and its writes
 		// take their own Read reservation, which would wait forever behind
 		// this op's exclusive one.
 		if !res.Released() {
 			res.Release()
 		}
-		s.reviewsFollowBranchOp(ctx, op)
+		s.reviewsFollowBranchOp(context.WithoutCancel(ctx), op, out)
 	}
 	return out, opErr
 }

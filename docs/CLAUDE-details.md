@@ -8517,3 +8517,27 @@ HTML into that tree, so neither frontend has HTML code. Gotchas:
   plain text: an HTML file under review can make the page fetch nothing.
 - Both versions empty → "rendered view: this file shows no text" (TUI:
   `openMdDiff`; web: after the answer), never a blank layer.
+
+## Branch marks (2026-12-16)
+
+`Model.branchMarks []string` (`tui/branch_marks.go`) replaced the single
+`m.mark`: bare branch names of the LIVE repository in marking order. Gotchas:
+- Order matters: the pair menu has a direction (first marked = source).
+- Names, never row keys: a non-first workspace member's keys carry a
+  `<member>\x00` prefix, which must not reach an op.
+- Replaced, never edited in place (value-receiver Model). Parked per
+  repository in `repoView`; `pruneBranchMarks` runs wherever a branch list
+  lands and in `loadRepo`.
+- The glyph is `◆`: `◉` on a branch row is the commit-scope gutter marker.
+- `space` on Branches passes the top `tea.KeySpace` block and is handled in
+  the main key switch, AFTER `switchForCursorRow` and `detachedRowKey`. `d`
+  and `.` with 2+ marks are taken BEFORE both.
+- `engine.DeleteBranches`: decisions `delete-branches` (abort, delete) and
+  `branches-unmerged` (keep, force-delete). A refused `branch -d` counts as
+  unmerged only when the graph says so (`unmerged`: upstream, else HEAD —
+  never git's translated message); any other failure is "not deleted" with
+  git's line, and is the op's error when nothing was deleted (lock notice).
+  `Result.DeletedBranches` is set on an error too, so `reviewsFollowBranchOp`
+  drops exactly the deleted branches' reviews.
+- `abortOption` (esc) is "abort", else "keep", else the last option.
+- `renderModal` scrolls only prompt lines (`modalLines` / `modalPromptRows`).

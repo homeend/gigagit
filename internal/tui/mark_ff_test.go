@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/homeend/gigagit/internal/domain"
 	"github.com/homeend/gigagit/internal/engine"
 )
@@ -15,7 +17,7 @@ import (
 func TestPairOpsMsgAddsFastForwardRow(t *testing.T) {
 	t.Parallel()
 	m := markModel()
-	m.mark = &markState{panel: panelBranches, key: "feat/a", display: "feat/a"}
+	m.branchMarks = []string{"feat/a", "main"}
 	m.pairProbe = &pairProbeReq{marked: "feat/a", selected: "main"}
 	updated, _ := m.Update(pairOpsMsg{
 		marked: "feat/a", selected: "main",
@@ -47,7 +49,7 @@ func TestPairOpsMsgAddsFastForwardRow(t *testing.T) {
 func TestPairOpsMsgWithoutFastForward(t *testing.T) {
 	t.Parallel()
 	m := markModel()
-	m.mark = &markState{panel: panelBranches, key: "feat/a", display: "feat/a"}
+	m.branchMarks = []string{"feat/a", "main"}
 	m.pairProbe = &pairProbeReq{marked: "feat/a", selected: "main"}
 	updated, _ := m.Update(pairOpsMsg{marked: "feat/a", selected: "main"})
 	m = updated.(Model)
@@ -74,12 +76,12 @@ func TestPairOpsMsgStaleMarkIgnored(t *testing.T) {
 }
 
 // A newer pairing superseded the probe (the user moved the cursor and pressed
-// m again): the older msg no longer matches pairProbe and must not open a
+// space again): the older msg no longer matches pairProbe and must not open a
 // popup for a pair the user abandoned.
 func TestPairOpsMsgSupersededProbeIgnored(t *testing.T) {
 	t.Parallel()
 	m := markModel()
-	m.mark = &markState{panel: panelBranches, key: "main", display: "main"}
+	m.branchMarks = []string{"main", "feat/b"}
 	m.pairProbe = &pairProbeReq{marked: "main", selected: "feat/b"}
 	updated, _ := m.Update(pairOpsMsg{marked: "main", selected: "feat/a"})
 	m = updated.(Model)
@@ -96,7 +98,7 @@ func TestPairOpsMsgSupersededProbeIgnored(t *testing.T) {
 func TestPairOpsMsgWhileRunningIgnored(t *testing.T) {
 	t.Parallel()
 	m := markModel()
-	m.mark = &markState{panel: panelBranches, key: "main", display: "main"}
+	m.branchMarks = []string{"main", "feat/a"}
 	m.pairProbe = &pairProbeReq{marked: "main", selected: "feat/a"}
 	m.running = true
 	updated, _ := m.Update(pairOpsMsg{marked: "main", selected: "feat/a"})
@@ -133,7 +135,7 @@ func TestMarkPairProbesFastForward(t *testing.T) {
 			m.sel[panelBranches] = i
 		}
 	}
-	updated, cmd := m.Update(keyMsg("m")) // pair with main: probes first
+	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeySpace}) // pair with main: probes first
 	m = updated.(Model)
 	if layerOf[*pairOpPopup](m) != nil {
 		t.Fatal("the popup must wait for the fast-forward probe")

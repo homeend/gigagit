@@ -23,6 +23,9 @@ type Result struct {
 	// ReviewFiles carries a working review's fingerprints from Prepare to
 	// whoever stores the review (domain.SaveReview).
 	ReviewFiles []model.NoteFile
+	// DeletedBranches are the local branches a DeleteBranches really
+	// deleted, set on an error too: what was kept for them must follow.
+	DeletedBranches []string
 }
 
 // OpDeps is everything an operation needs: the repo to act on, an optional

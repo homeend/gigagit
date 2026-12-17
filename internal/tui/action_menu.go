@@ -207,6 +207,9 @@ func availableActions(m Model) []actionRow {
 	if rows, ok := m.workingReviewRowMenu(); ok {
 		return rows
 	}
+	if rows, ok := m.branchMarksMenu(); ok {
+		return rows
+	}
 	var row, window []actionRow
 	for _, b := range contextBindings() {
 		if b.id == "" || !b.when(m) {
@@ -237,6 +240,9 @@ func availableActions(m Model) []actionRow {
 	out = append(out, m.comparisonLinkRows()...)
 	out = append(out, m.sessionMenuRows()...)
 	out = append(out, m.detachedRowActions()...)
+	if name, ok := m.markableBranch(); len(m.branchMarks) == 1 && m.focus == panelBranches && !(ok && m.branchMarked(name)) {
+		out = append(out, m.unmarkBranchesRow()) // the one mark is on another row
+	}
 	out = append(out, m.branchSessionRows()...)
 	out = append(out, m.previewSymmetricSideRows()...)
 	out = append(out, window...)
@@ -541,7 +547,7 @@ func actionMenuLabel(id string) (string, bool) {
 	case "delete-branch":
 		return i18n.T("Delete branch…"), true
 	case "mark":
-		return i18n.T("Mark branch for compare"), true
+		return i18n.T("Mark branch"), true
 	case "unmark":
 		return i18n.T("Unmark branch"), true
 	case "preview-mark":
@@ -549,7 +555,7 @@ func actionMenuLabel(id string) (string, bool) {
 	case "preview-unmark":
 		return i18n.T("Unmark preview"), true
 	case "pair":
-		return i18n.T("Compare with marked branch"), true
+		return i18n.T("Merge, rebase, compare with the marked branch…"), true
 	case "go-to-worktree":
 		return i18n.T("Go to its worktree"), true
 	case "switch-worktree":

@@ -47,7 +47,10 @@ func contextBindings() []footerBinding {
 		{"switch", "s", i18n.T("[s]witch"), func(m Model) bool { return m.focus == panelBranches && m.canSwitchBranch() }, scopeRow},
 		{"branch", "b", i18n.T("[b]ranch"), func(m Model) bool { return m.focus == panelBranches && m.canOpenBranchPopup() }, scopeRow},
 		{"worktree", "w", i18n.T("[w]orktree"), func(m Model) bool { return m.focus == panelBranches && m.canOpenWorktreePopup() }, scopeRow},
-		{"delete-branch", "d", i18n.T("[d]elete"), func(m Model) bool { return m.focus == panelBranches && m.canDeleteBranch() }, scopeRow},
+		{"delete-branch", "d", i18n.T("[d]elete"), func(m Model) bool {
+			return m.focus == panelBranches && m.canDeleteBranch() && !m.branchMarksActive()
+		}, scopeRow},
+		{"delete-marked", "d", i18n.T("[d]elete marked"), Model.branchMarksActive, scopeWindow},
 		{"", "enter", i18n.T("[enter] tip"), func(m Model) bool {
 			_, ok := m.selectedBranch()
 			return m.focus == panelBranches && ok
@@ -69,14 +72,25 @@ func contextBindings() []footerBinding {
 			_, ok := m.selectedBranch()
 			return m.focus == panelBranches && m.opsIdle() && ok
 		}, scopeRow},
+		{"", "space", i18n.T("[space] mark"), func(m Model) bool {
+			name, ok := m.markableBranch()
+			return ok && m.canMark() && len(m.branchMarks) == 0 && !m.branchMarked(name)
+		}, scopeRow},
+		{"", "space", i18n.T("[space] unmark"), func(m Model) bool {
+			name, ok := m.markableBranch()
+			return ok && m.canMark() && m.branchMarked(name)
+		}, scopeRow},
+		{"pair", "space", i18n.T("[space] pair"), func(m Model) bool {
+			name, ok := m.markableBranch()
+			return ok && m.canMark() && len(m.branchMarks) == 1 && !m.branchMarked(name)
+		}, scopeRow},
 		{"mark", "m", i18n.T("[m]ark"), func(m Model) bool {
-			return m.focus == panelBranches && m.canMark() && !m.markOnFocusedPanel()
+			name, ok := m.markableBranch()
+			return ok && m.canMark() && !m.branchMarked(name)
 		}, scopeRow},
 		{"unmark", "m", i18n.T("[m] unmark"), func(m Model) bool {
-			return m.focus == panelBranches && m.canMark() && m.markOnFocusedPanel() && m.cursorOnMark()
-		}, scopeRow},
-		{"pair", "m", i18n.T("[m] pair"), func(m Model) bool {
-			return m.focus == panelBranches && m.canMark() && m.markOnFocusedPanel() && !m.cursorOnMark()
+			name, ok := m.markableBranch()
+			return ok && m.canMark() && m.branchMarked(name)
 		}, scopeRow},
 		{"switch-worktree", "enter", i18n.T("[enter] switch"), func(m Model) bool { return m.focus == panelWorktrees && m.canEnterWorktree() }, scopeRow},
 		{"delete-worktree", "d", i18n.T("[d]elete"), func(m Model) bool { return m.focus == panelWorktrees && m.canDeleteWorktree() }, scopeRow},

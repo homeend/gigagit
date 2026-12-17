@@ -475,7 +475,7 @@ func TestDetachedRowSwitchWhenAlreadyThere(t *testing.T) {
 func TestDetachedRowRefusesBranchKeys(t *testing.T) {
 	t.Parallel()
 	want := i18n.T("no branch on this row: the worktree is on a detached HEAD")
-	for _, k := range []tea.KeyMsg{key("b"), key("B"), key("w"), key("W"), key("d"), key("m"), {Type: tea.KeyCtrlG}} {
+	for _, k := range []tea.KeyMsg{key("b"), key("B"), key("w"), key("W"), key("d"), key("m"), {Type: tea.KeySpace}, {Type: tea.KeyCtrlG}} {
 		m, _ := detachedRealModel(t)
 		before := m
 		nm, cmd := m.Update(k)

@@ -9,7 +9,7 @@ import (
 
 func pairModel() Model {
 	m := Model{width: 100, height: 30}
-	m = m.pushLayer(&pairOpPopup{marked: "feat/x", selected: "main", ops: pairOpsFor(panelBranches)})
+	m = m.pushLayer(&pairOpPopup{marked: "feat/x", selected: "main", ops: branchPairOps()})
 	return m
 }
 
@@ -50,7 +50,7 @@ func TestPairOpPopupRendersOps(t *testing.T) {
 // what the merge/rebase will do — are visible without pressing ctrl+t.
 func TestPairOpPopupAutoMaximizesWhenCutOff(t *testing.T) {
 	t.Parallel()
-	ops := pairOpsFor(panelBranches)
+	ops := branchPairOps()
 	const marked = "fix/modal-wrap-content"
 	const selected = "feat/external-tools-stage3-review"
 
@@ -69,7 +69,7 @@ func TestPairOpPopupAutoMaximizesWhenCutOff(t *testing.T) {
 // "Merge fix/… into feat/…" row.
 func TestPairOpPopupShowsFullNamesWhenMaximized(t *testing.T) {
 	t.Parallel()
-	ops := pairOpsFor(panelBranches)
+	ops := branchPairOps()
 	const marked = "fix/modal-wrap-content"
 	const selected = "feat/external-tools-stage3-review"
 

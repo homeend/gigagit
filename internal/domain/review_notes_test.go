@@ -258,6 +258,39 @@ func TestDeleteBranchDeletesItsReviews(t *testing.T) {
 	}
 }
 
+// Deleting several branches takes the reviews of the DELETED ones only: a
+// branch kept as unmerged keeps its review, and so does a delete that ended
+// in an error after its first branches went.
+func TestDeleteBranchesDeletesTheirReviews(t *testing.T) {
+	t.Parallel()
+	for name, dec := range map[string]engine.MapDecider{
+		"keep":  {"delete-branches": "delete", "branches-unmerged": "keep"},
+		"error": {"delete-branches": "delete"}, // the second question has no answer
+	} {
+		dir, svc, _ := reviewRepo(t) // feature is not merged into main
+		ctx := context.Background()
+		runGitIn(t, dir, "checkout", "main")
+		runGitIn(t, dir, "branch", "merged")
+		for _, b := range []string{"feature", "merged"} {
+			tg, err := svc.BranchReviewTarget(ctx, b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, _, err := svc.SaveReview(ctx, SaveReview{Target: tg, Text: "x"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err := svc.Execute(ctx, engine.DeleteBranches{Names: []string{"feature", "merged"}}, nil, dec)
+		if (err != nil) != (name == "error") {
+			t.Fatalf("%s: err = %v", name, err)
+		}
+		all, _ := svc.Reviews(ctx)
+		if len(all) != 1 || all[0].Branch != "feature" {
+			t.Fatalf("%s: reviews after the delete = %+v", name, all)
+		}
+	}
+}
+
 // The TUI fills Address.Branch on working-tree line notes too: deleting the
 // branch must take its REVIEWS only.
 func TestDeleteBranchKeepsLineNotes(t *testing.T) {

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -152,7 +153,7 @@ func TestMarkKeyNoOpWhileRunning(t *testing.T) {
 	m := footerModel()
 	m.running = true
 	u, _ := m.Update(keyMsg("m"))
-	if u.(Model).mark != nil {
+	if len(u.(Model).branchMarks) != 0 {
 		t.Fatal("m while an op runs must not mark")
 	}
 }
@@ -241,19 +242,23 @@ func TestFooterStatusFocusEmptyHasNoContextSegment(t *testing.T) {
 func TestFooterMarkStates(t *testing.T) {
 	t.Parallel()
 	m := footerModel()
+	want := func(when string, in ...string) {
+		t.Helper()
+		f := m.footerLine()
+		for _, h := range []string{"[space] mark", "[space] unmark", "[space] pair", "[m]ark", "[m] unmark"} {
+			if got := strings.Contains(f, h); got != slices.Contains(in, h) {
+				t.Errorf("%s: %q shown = %v in %q", when, h, got, f)
+			}
+		}
+	}
 	m.sel[panelBranches] = 1 // feat/x
-	if f := m.footerLine(); !strings.Contains(f, "[m]ark") || strings.Contains(f, "[m] pair") {
-		t.Errorf("no mark yet: want [m]ark only, got %q", f)
-	}
-	u, _ := m.Update(keyMsg("m")) // mark feat/x
-	m = u.(Model)
-	if f := m.footerLine(); !strings.Contains(f, "[m] unmark") {
-		t.Errorf("cursor on the marked row: want [m] unmark, got %q", f)
-	}
-	m.sel[panelBranches] = 0 // cursor to main; mark still on feat/x
-	if f := m.footerLine(); !strings.Contains(f, "[m] pair") {
-		t.Errorf("cursor on another row with a live mark: want [m] pair, got %q", f)
-	}
+	want("no mark", "[space] mark", "[m]ark")
+	m.branchMarks = []string{"feat/x"}
+	want("cursor on the mark", "[space] unmark", "[m] unmark")
+	m.sel[panelBranches] = 0 // main
+	want("one mark elsewhere", "[space] pair", "[m]ark")
+	m.branchMarks = []string{"feat/x", "other"} // space would refuse
+	want("two marks elsewhere", "[m]ark")
 }
 
 func TestFooterRunningCollapses(t *testing.T) {

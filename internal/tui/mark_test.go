@@ -30,12 +30,15 @@ func pressRune(t *testing.T, m Model, r string) Model {
 	return updated.(Model)
 }
 
-// pressPair presses m to pair with the marked branch and drives the
+// pressPair presses space to pair with the marked branch and drives the
 // fast-forward probe that now precedes the popup.
 func pressPair(t *testing.T, m Model) Model {
 	t.Helper()
-	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("m")})
+	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeySpace})
 	m = updated.(Model)
+	if m.svc == nil { // nothing to probe through: the menu opens at once
+		return m
+	}
 	if cmd == nil {
 		t.Fatal("pairing must return the probe cmd")
 	}
@@ -49,31 +52,16 @@ func pressType(t *testing.T, m Model, kt tea.KeyType) Model {
 	return updated.(Model)
 }
 
-func TestMarkToggle(t *testing.T) {
-	t.Parallel()
-	m := markModel()
-	m = pressRune(t, m, "m")
-	if m.mark == nil || m.mark.key != "main" || m.mark.panel != panelBranches {
-		t.Fatalf("mark = %+v, want main on branches", m.mark)
-	}
-	m = pressRune(t, m, "m") // same row again: unmark
-	if m.mark != nil {
-		t.Fatal("second m on the marked row must unmark")
-	}
-}
-
 func TestMarkOnCommitsUsesSelectionSet(t *testing.T) {
 	t.Parallel()
 	m := markModel()
-	m = pressRune(t, m, "m") // mark main on branches (single-mark machinery)
+	m = pressRune(t, m, "m") // mark main on branches
 	m.focus = panelCommits
-	m = pressRune(t, m, "m") // commits: toggles the ◉ selection set, not the single mark
+	m = pressRune(t, m, "m") // commits: toggles the ◉ selection set, not the branch marks
 	if !m.commitCompareSet["1111111"] {
 		t.Fatalf("m on commits must add to the selection set, got %v", m.commitCompareSet)
 	}
-	if m.mark == nil || m.mark.panel != panelBranches || m.mark.key != "main" {
-		t.Fatalf("the branch single-mark must be untouched, got %+v", m.mark)
-	}
+	wantMarks(t, m, "main")
 	if layerOf[*pairOpPopup](m) != nil {
 		t.Fatal("commits m must not open the popup")
 	}
@@ -84,7 +72,7 @@ func TestMarkPairOpensPopupOnBranches(t *testing.T) {
 	m := markModel()
 	m = pressRune(t, m, "m") // mark main
 	m.sel[panelBranches] = 1 // feat/a
-	m = pressRune(t, m, "m")
+	m = pressPair(t, m)
 	pp := layerOf[*pairOpPopup](m)
 	if pp == nil {
 		t.Fatal("expected the pair-op popup")
@@ -117,34 +105,6 @@ func TestMarkTwoCommitsSelect(t *testing.T) {
 	}
 }
 
-func TestMarkSurvivesResortByIdentity(t *testing.T) {
-	t.Parallel()
-	m := markModel()
-	m.sel[panelBranches] = 1 // feat/a
-	m = pressRune(t, m, "m")
-	m.sortModes[panelBranches] = sortNameDesc // main, feat/b, feat/a
-	if got := m.markDisplayIndex(panelBranches); got != 2 {
-		t.Fatalf("markDisplayIndex = %d after resort, want 2 (identity, not index)", got)
-	}
-}
-
-func TestDeadMarkRemarksInsteadOfPairing(t *testing.T) {
-	t.Parallel()
-	m := markModel()
-	m.sel[panelBranches] = 2 // feat/b
-	m = pressRune(t, m, "m")
-	// feat/b disappears (e.g. deleted elsewhere + reload)
-	m.branches = []model.Branch{{Name: "main", IsHead: true}, {Name: "feat/a"}}
-	m.sel[panelBranches] = 0
-	m = pressRune(t, m, "m")
-	if layerOf[*pairOpPopup](m) != nil {
-		t.Fatal("a dead mark must not open the popup")
-	}
-	if m.mark == nil || m.mark.key != "main" {
-		t.Fatalf("mark = %+v, want re-marked main", m.mark)
-	}
-}
-
 func TestEscClearsMarkBeforeFilter(t *testing.T) {
 	t.Parallel()
 	m := markModel()
@@ -152,7 +112,7 @@ func TestEscClearsMarkBeforeFilter(t *testing.T) {
 	m.filterPanel = panelBranches
 	m.filterQuery = "fe"
 	m = pressType(t, m, tea.KeyEsc)
-	if m.mark != nil {
+	if len(m.branchMarks) != 0 {
 		t.Fatal("first esc must clear the mark")
 	}
 	if m.filterQuery != "fe" {
@@ -168,7 +128,7 @@ func TestEscClearsMarkBeforeFilter(t *testing.T) {
 // rebased ONTO the SELECTED branch (mark XXX, select YYY → "Rebase XXX onto YYY").
 func TestRebasePairOpDirection(t *testing.T) {
 	t.Parallel()
-	ops := pairOpsFor(panelBranches)
+	ops := branchPairOps()
 	var rebase *pairOp
 	for i := range ops {
 		if strings.HasPrefix(ops[i].label("main", "feat"), "Rebase ") {
@@ -194,7 +154,7 @@ func TestRebasePairOpDirection(t *testing.T) {
 // an op, and reads marked-first like the others.
 func TestInteractiveRebasePairOp(t *testing.T) {
 	t.Parallel()
-	ops := pairOpsFor(panelBranches)
+	ops := branchPairOps()
 	var ir *pairOp
 	for i := range ops {
 		if strings.HasPrefix(ops[i].label("main", "feat"), "Interactive rebase ") {
@@ -262,7 +222,7 @@ func TestPairPopupEnterRunsSmartRebase(t *testing.T) {
 	m = pressRune(t, m, "j") // move to the Rebase entry
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m = updated.(Model)
-	if m.mark != nil || layerOf[*pairOpPopup](m) != nil {
+	if len(m.branchMarks) != 0 || layerOf[*pairOpPopup](m) != nil {
 		t.Fatal("enter must clear both the popup and the mark")
 	}
 	m = driveOp(t, m, cmd)
@@ -270,21 +230,6 @@ func TestPairPopupEnterRunsSmartRebase(t *testing.T) {
 	// end on feat (rung 3 switches to it).
 	if _, err := os.Stat(filepath.Join(dir, "main.txt")); err != nil {
 		t.Fatal("rebase did not run: main.txt missing (feat not replayed onto main)")
-	}
-}
-
-func TestPairPopupEscKeepsMark(t *testing.T) {
-	t.Parallel()
-	m := markModel()
-	m = pressRune(t, m, "m")
-	m.sel[panelBranches] = 1
-	m = pressRune(t, m, "m")
-	m = pressType(t, m, tea.KeyEsc)
-	if layerOf[*pairOpPopup](m) != nil {
-		t.Fatal("esc must close the popup")
-	}
-	if m.mark == nil {
-		t.Fatal("esc must keep the mark (user may pick another row)")
 	}
 }
 
@@ -307,13 +252,9 @@ func TestReRootClearsMark(t *testing.T) {
 	t.Parallel()
 	m := markModel()
 	m = pressRune(t, m, "m")
-	if m.mark == nil {
-		t.Fatal("setup: mark expected")
-	}
+	wantMarks(t, m, "main")
 	updated, _ := m.reRoot(t.TempDir())
-	if got := updated.(Model).mark; got != nil {
-		t.Fatalf("mark = %+v after reRoot, want nil", got)
-	}
+	wantMarks(t, updated.(Model))
 }
 
 // Integration: enter on Merge dispatches SmartMerge and the merge really runs.
@@ -361,7 +302,7 @@ func TestPairPopupEnterRunsSmartMerge(t *testing.T) {
 	}
 	updated, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
 	m = updated.(Model)
-	if m.mark != nil || layerOf[*pairOpPopup](m) != nil {
+	if len(m.branchMarks) != 0 || layerOf[*pairOpPopup](m) != nil {
 		t.Fatal("enter must clear both the popup and the mark")
 	}
 	m = driveOp(t, m, cmd)

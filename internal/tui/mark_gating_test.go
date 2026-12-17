@@ -38,8 +38,8 @@ func TestMarkInertOnNonPairPanels(t *testing.T) {
 		m := base
 		m.focus = tc.p
 		m = pressRune(t, m, "m")
-		if m.mark != nil {
-			t.Errorf("%s: m must be inert, got mark %+v", tc.name, m.mark)
+		if len(m.branchMarks) != 0 {
+			t.Errorf("%s: m must be inert, got marks %v", tc.name, m.branchMarks)
 		}
 	}
 }

@@ -102,7 +102,7 @@ func (m Model) detachedRowKey(key string) (tea.Model, tea.Cmd, bool) {
 	case "s", "ctrl+s":
 		nm, cmd := m.detachedGoToWorktree(w)
 		return nm, cmd, true
-	case "b", "B", "w", "W", "d", "m", "ctrl+g":
+	case "b", "B", "w", "W", "d", "m", " ", "ctrl+g":
 		m.statusMsg = i18n.T("no branch on this row: the worktree is on a detached HEAD")
 		return m, nil, true
 	}

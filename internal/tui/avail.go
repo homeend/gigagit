@@ -357,20 +357,6 @@ func (m Model) canMark() bool {
 	return ok
 }
 
-// markOnFocusedPanel reports a live mark belonging to the focused panel.
-func (m Model) markOnFocusedPanel() bool {
-	return m.mark != nil && m.mark.panel == m.focus && m.markAlive()
-}
-
-// cursorOnMark reports whether the focused panel's selection is the marked row.
-func (m Model) cursorOnMark() bool {
-	if m.mark == nil {
-		return false
-	}
-	k, ok := m.selectedKey(m.focus) // list-key space; matches a WIP mark too
-	return ok && k == m.mark.key
-}
-
 // canCommit reports whether there is a staged index to commit and no op is running.
 func (m Model) canCommit() bool {
 	return m.opsIdle() && m.status.Counts().Staged > 0

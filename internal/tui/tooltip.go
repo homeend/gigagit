@@ -109,7 +109,13 @@ func (m Model) tooltip() (lines []string, x, y int, ok bool) {
 			reveal = t
 		}
 	}
-	line, x := revealLine(reveal, origin.x+2, innerW, g.w)
+	lead := ""
+	if m.compareSetDisplayIndices(p)[sel] {
+		lead = "◉ " // renderPanel's prefixes: the strip covers the row's own
+	} else if m.markedDisplayIndices(p)[sel] {
+		lead = "◆ "
+	}
+	line, x := revealLine(lead, reveal, origin.x+2, innerW, g.w)
 	return []string{line}, x, rowY, true
 }
 
@@ -126,6 +132,9 @@ const revealPad = 2
 // column. Shared by the panel reveal and the files-tree reveal (never a floating
 // strip, which covered the panel's top bar when the top row was selected).
 //
+// lead, when not empty, is the row's mark (revealPad columns): it takes the
+// place of the leading margin, so a marked row still reads as marked.
+//
 // Geometry:
 //   - Width is the text plus a revealPad margin on each side, but never narrower
 //     than the window's inner width — so a short trimmed reveal still covers the
@@ -139,7 +148,7 @@ const revealPad = 2
 //     viewport the strip fills the full width and the text is clipped with … (no
 //     margin — nothing shows underneath); when only the margins don't fit they
 //     are dropped. Single line, never wrapped.
-func revealLine(content string, contentEdge, innerW, screenW int) (line string, x int) {
+func revealLine(lead, content string, contentEdge, innerW, screenW int) (line string, x int) {
 	t := lipgloss.Width(content)
 	visEnd := contentEdge + innerW // column just past where the truncated original text ends
 
@@ -148,7 +157,10 @@ func revealLine(content string, contentEdge, innerW, screenW int) (line string, 
 		revealW = innerW // floor: cover the selected-row highlight for a short reveal
 	}
 
-	body := strings.Repeat(" ", revealPad) + content // leading margin; padRight adds the trailing one
+	if lead == "" {
+		lead = strings.Repeat(" ", revealPad)
+	}
+	body := lead + content // leading margin; padRight adds the trailing one
 	if revealW >= screenW {
 		revealW = screenW
 		if t >= screenW {
@@ -203,7 +215,7 @@ func (m Model) filesTreeReveal() (lines []string, x, y int, ok bool) {
 	// search) and the rows — the sticky heading line first.
 	geom := filesGeometry(vis, p.sel, m.filesRowsCap(g.bodyH))
 	rowY := 1 + 1 + m.filesChromeLines() + geom.cursorLine()
-	line, x := revealLine(content, 2, innerW, g.w) // left column content edge = 2
+	line, x := revealLine("", content, 2, innerW, g.w) // left column content edge = 2
 	return []string{line}, x, rowY, true
 }
 

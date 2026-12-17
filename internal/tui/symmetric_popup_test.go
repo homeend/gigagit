@@ -93,7 +93,7 @@ func TestSymmetricSaveOpensTheComparisonWithLoading(t *testing.T) {
 func TestSymmetricBaseEscReturnsToThePairMenu(t *testing.T) {
 	t.Parallel()
 	m := symModel(t)
-	ops := pairOpsFor(panelBranches)
+	ops := branchPairOps()
 	p := newPairOpPopup(m.width, "feat/x", "feat/y", ops)
 	p.sel = len(ops) - 1 // the symmetric row is last
 	if !strings.Contains(ops[p.sel].label("feat/x", "feat/y"), "Symmetric") {
@@ -117,7 +117,7 @@ func TestSymmetricSaveKeepsTheLayerUnderThePairMenu(t *testing.T) {
 	m := symModel(t)
 	under := &saveComparePopup{label: newTextField("")}
 	m = m.pushLayer(under)
-	ops := pairOpsFor(panelBranches)
+	ops := branchPairOps()
 	p := newPairOpPopup(m.width, "feat/x", "feat/y", ops)
 	p.sel = len(ops) - 1
 	m = m.pushLayer(p)
