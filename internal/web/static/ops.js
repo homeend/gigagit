@@ -798,6 +798,12 @@ function modalStep(sel, n, key, shift) {
   if (on) return (sel + 1) % n;
   return null;
 }
+
+// modalScroll is how far a key scrolls a question longer than its box; 0 =
+// not a scrolling key.
+function modalScroll(key, page) {
+  return key === "PageDown" ? page : key === "PageUp" ? -page : 0;
+}
 // --- end modal escape rule ---
 
 
@@ -816,6 +822,7 @@ function showModal(ev) {
   $("modal").dataset.opts = JSON.stringify(ev.options || []);
   modalSel = 0; // the first option is the safe one (the TUI's default cursor)
   markModalSel();
+  const prompt = $("modal-prompt");
   pushLayer("modal", $("modal"), {
     onKey: (e) => {
       const opts = JSON.parse($("modal").dataset.opts || "[]");
@@ -827,11 +834,12 @@ function showModal(ev) {
       else if (e.key === "Escape") {
         const esc = escapeOption(opts);
         if (esc !== null) answerModal(esc);
-      }
+      } else prompt.scrollTop += modalScroll(e.key, Math.max(20, prompt.clientHeight - 20));
       e.preventDefault();
       return true; // the modal owns the keyboard — even over a focused form field
     },
   });
+  prompt.scrollTop = 0; // a shown box only: a hidden one does not scroll
 }
 
 

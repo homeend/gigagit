@@ -120,3 +120,14 @@ console.log(JSON.stringify([
 		}
 	}
 }
+
+// A question longer than its box (a list of branches to delete) scrolls from
+// the keyboard, which the modal owns.
+func TestModalScrollJS(t *testing.T) {
+	t.Parallel()
+	got := runPureJS(t, "ops.js", modalPureStart, modalPureEnd,
+		`console.log([modalScroll("PageDown", 100), modalScroll("PageUp", 100), modalScroll("Enter", 100)].join(" "));`)
+	if got != "100 -100 0" {
+		t.Fatalf("got %q", got)
+	}
+}
