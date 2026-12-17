@@ -8549,9 +8549,13 @@ gg web (2026-12-17): the rules are pure in `static/branchmarks.js` over
   the sidebar cursor would lose its row on every mark.
 - A press moves the sidebar cursor before its click arrives; shift+click runs
   from `sideRowBeforePress()`.
-- Every assignment of `state.branches` from `/api/branches` prunes the marks;
-  `softSwitch` clears them when crossing to another workspace member.
+- `takeBranches` is the one place a branch list lands: it prunes the marks, and
+  drops them all when the list is another repository's (`state.branchesOf`, its
+  main checkout). `softSwitch` clears them when crossing, but the old rows stay
+  markable until the new list lands.
 - `startOp(body, label, after)`: `after(ev)` runs beside the generic done
   handling (followOp's `onDone` replaces it).
 - `op_delete_branches.go` checks only the names' shape: the engine tests each
-  against a fresh local branch list and reports the ones that are none.
+  against a fresh local branch list and reports the ones that are none. `path`
+  must be `state.branchesOf`: a delete sent from rows of a repository the
+  server has already left is refused (409).

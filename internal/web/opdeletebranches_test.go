@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,6 +28,13 @@ func branchesRepo(t *testing.T) string {
 func localBranches(t *testing.T, dir string) string {
 	t.Helper()
 	return strings.Join(strings.Fields(gitRun(t, dir, "for-each-ref", "--format=%(refname)", "refs/heads")), " ")
+}
+
+// deleteBody names branches of the repository whose main checkout is dir.
+func deleteBody(t *testing.T, dir, names string) string {
+	t.Helper()
+	path, _ := json.Marshal(strings.TrimSpace(gitRun(t, dir, "rev-parse", "--show-toplevel")))
+	return `{"op":"delete-branches","path":` + string(path) + `,"branches":` + names + `}`
 }
 
 // answerOp answers the parked questions in order, checking each one's id, and
@@ -56,7 +64,6 @@ func answerOp(t *testing.T, srv *Server, ts *httptest.Server, body string, answe
 
 func TestOpHTTPDeleteBranches(t *testing.T) {
 	t.Parallel()
-	const all = `{"op":"delete-branches","branches":["a","x","y"]}`
 	cases := []struct {
 		name    string
 		answers [][2]string
@@ -76,7 +83,7 @@ func TestOpHTTPDeleteBranches(t *testing.T) {
 			t.Parallel()
 			dir := branchesRepo(t)
 			srv := New(domain.Open(dir))
-			done := answerOp(t, srv, serve(t, srv), all, c.answers...)
+			done := answerOp(t, srv, serve(t, srv), deleteBody(t, dir, `["a","x","y"]`), c.answers...)
 			if done["ok"] != true || done["changed"] != c.changed || done["summary"] != c.summary {
 				t.Errorf("done = %v", done)
 			}
@@ -95,7 +102,7 @@ func TestOpHTTPDeleteBranchesOnlyLocalBranches(t *testing.T) {
 	gitRun(t, dir, "tag", "v1")
 	gitRun(t, dir, "update-ref", "refs/remotes/origin/main", "main")
 	srv := New(domain.Open(dir))
-	done := answerOp(t, srv, serve(t, srv), `{"op":"delete-branches","branches":["a","v1","origin/main"]}`,
+	done := answerOp(t, srv, serve(t, srv), deleteBody(t, dir, `["a","v1","origin/main"]`),
 		[2]string{"delete-branches", "delete"})
 	if sum, _ := done["summary"].(string); !strings.Contains(sum, "no such branch: v1, origin/main") {
 		t.Errorf("summary = %q", sum)
@@ -114,9 +121,9 @@ func TestOpHTTPDeleteBranchesBadNames(t *testing.T) {
 	before := localBranches(t, dir)
 	for _, body := range []string{
 		`{"op":"delete-branches"}`,
-		`{"op":"delete-branches","branches":[]}`,
-		`{"op":"delete-branches","branches":[""]}`,
-		`{"op":"delete-branches","branches":["a","--force"]}`,
+		deleteBody(t, dir, `[]`),
+		deleteBody(t, dir, `[""]`),
+		deleteBody(t, dir, `["a","--force"]`),
 	} {
 		var out struct {
 			Error string `json:"error"`
@@ -126,6 +133,23 @@ func TestOpHTTPDeleteBranchesBadNames(t *testing.T) {
 		}
 	}
 	if got := localBranches(t, dir); got != before {
+		t.Errorf("branches changed: %q", got)
+	}
+}
+
+// The page names the repository its rows belong to: rows of one repository
+// still on screen while the server already serves another never delete there.
+func TestOpHTTPDeleteBranchesOtherRepository(t *testing.T) {
+	t.Parallel()
+	shown, served := branchesRepo(t), branchesRepo(t)
+	ts := serve(t, New(domain.Open(served)))
+	before := localBranches(t, served)
+	for _, body := range []string{deleteBody(t, shown, `["a"]`), `{"op":"delete-branches","branches":["a"]}`} {
+		if code := postJSON(t, ts, "/api/op", body, "application/json", "", nil); code != http.StatusConflict {
+			t.Errorf("%s: code %d, want 409", body, code)
+		}
+	}
+	if got := localBranches(t, served); got != before {
 		t.Errorf("branches changed: %q", got)
 	}
 }

@@ -21,6 +21,7 @@ const names = ["a", "b", "c", "d"];
 console.log([
   j(toggleBMark(m, "c")), j(toggleBMark(m, "b")), j(m),
   j(pruneBMarks(m, [{ name: "a" }, { name: "z" }])),
+  j(marksOnList(m, "/r", "/r", [{ name: "a" }])), j(marksOnList(m, "/r", "/other", [{ name: "a" }, { name: "b" }])), j(marksOnList(m, "/r", "", [{ name: "a" }])),
   j(branchRun(names, "b", "d")), j(branchRun(names, "d", "b")), j(branchRun(names, "gone", "c")), j(branchRun(names, null, "c")),
   j(addBMarks(m, ["a", "c"])),
   j(spaceBMark([], "a")), j(spaceBMark(["b"], "a")), j(spaceBMark(m, "a")), j(spaceBMark(m, "c")), j(spaceBMark(["a", "b", "c"], "c")),
@@ -30,6 +31,7 @@ console.log([
 	want := strings.Join([]string{
 		`["b","a","c"]`, `["a"]`, `["b","a"]`,
 		`["a"]`,
+		`["a"]`, `[]`, `[]`,
 		`["b","c","d"]`, `["d","c","b"]`, `["c"]`, `["c"]`,
 		`["b","a","c"]`,
 		`{"marks":["a"],"pair":null,"refused":false}`,
@@ -68,8 +70,8 @@ func TestBranchMarksWiring(t *testing.T) {
 		return string(b)
 	}
 	side, pane, ops := read("sidebar.js"), read("panefocus.js"), read("ops.js")
-	if a, p := strings.Count(side, "state.branches = b.branches || [];"), strings.Count(side, "state.bmarks = pruneBMarks(state.bmarks, state.branches);"); a == 0 || a != p {
-		t.Errorf("%d fresh branch lists, %d prune the marks", a, p)
+	if a, p := strings.Count(side, "state.branches = "), strings.Count(side, "takeBranches(b, w);"); a != 1 || p != 2 {
+		t.Errorf("%d places set the branch list (want only takeBranches), %d lanes use it", a, p)
 	}
 	// before one, after another, in the same file
 	order := func(file, src, first, then, why string) {
@@ -79,7 +81,9 @@ func TestBranchMarksWiring(t *testing.T) {
 		}
 	}
 	order("ops.js", ops, "if (crossing) state.bmarks = [];", "renderBranches();", "marks belong to the repository left behind")
-	order("panefocus.js", pane, "pressedFrom = sideIdx >= 0 ? sideRow() : null;", "setSideRow(row);", "shift+click runs from the cursor as the press found it")
+	press := pane[strings.Index(pane, "function focusFromPointer"):]
+	press = press[:strings.Index(press, "\n}\n")]
+	order("panefocus.js", press, `pressedFrom = sideIdx >= 0 && sideSectionOf(sideRow()) === "branches" ? sideRow() : null;`, "setSideRow(row);", "shift+click runs from the cursor as the press found it")
 	order("panefocus.js", pane, "branchRowKey(e, row)", "SIDE_DEAD.has(e.key)", "space and m reach the marks")
 	order("panefocus.js", pane, "branchRowKey(e, row)", `e.key === "Escape"`, "esc unmarks before it leaves the sidebar")
 	menu := side[strings.Index(side, `$("branches-list").addEventListener("contextmenu"`):]

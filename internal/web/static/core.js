@@ -54,6 +54,7 @@ const state = {
   markOff: null, // the cursor row a ctrl+click took out of the selection: drawn unselected
   branches: [],
   bmarks: [], // the ◆ marked branches' names, in marking order (branchmarks.js)
+  branchesOf: "", // the main checkout of the repository state.branches was read from
   worktrees: [],
   tags: [],
   tagsTruncated: false,

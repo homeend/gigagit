@@ -132,7 +132,7 @@ function focusFromPointer(el) {
   if (!el.closest) return;
   const field = !!el.closest("input,textarea");
   if (el.closest("#branches-pane")) {
-    pressedFrom = sideIdx >= 0 ? sideRow() : null;
+    pressedFrom = sideIdx >= 0 && sideSectionOf(sideRow()) === "branches" ? sideRow() : null;
     const row = el.closest("li, .side-header");
     if (row) {
       if (!row.classList.contains("landed")) dropLanding();
@@ -180,9 +180,9 @@ function sideRows() {
 
 const rowKey = (el) => el.id || JSON.stringify({ ...el.dataset }) + el.className.replace(/\bkbcur\b/, "").trim() + (Object.keys(el.dataset).length ? "" : el.textContent);
 
-// sideRowBeforePress is the cursor's row as the last press found it: the press
+// sideRowBeforePress is the cursor's Branches row as the last press found it: the press
 // itself moves the cursor, and a shift+click runs from where it was. null
-// before the sidebar was ever used.
+// in another section, or before the sidebar was ever used.
 let pressedFrom = null;
 const sideRowBeforePress = () => pressedFrom;
 

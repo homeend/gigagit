@@ -15,6 +15,13 @@ function pruneBMarks(marks, branches) {
   return marks.filter((n) => branches.some((b) => b.name === n));
 }
 
+// marksOnList is what is left of the marks when a fresh branch list lands: none
+// when it is another repository's (or unknown), where a same-named branch is
+// not the marked one.
+function marksOnList(marks, wasOf, isOf, branches) {
+  return isOf && wasOf === isOf ? pruneBMarks(marks, branches) : [];
+}
+
 // branchRun lists names from one branch to the other, both included, in the
 // direction of the gesture; a start that is not on screen leaves to alone.
 function branchRun(names, from, to) {
@@ -51,4 +58,4 @@ function markedMenu(marks) {
 }
 // --- end branch marks ---
 
-export { addBMarks, bmarkHint, branchRun, markedMenu, pruneBMarks, spaceBMark, toggleBMark };
+export { addBMarks, bmarkHint, branchRun, markedMenu, marksOnList, pruneBMarks, spaceBMark, toggleBMark };

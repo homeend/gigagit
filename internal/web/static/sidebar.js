@@ -26,7 +26,7 @@ import { nextSortMode, setSortMode, sortChipHTML, sortMode, sortedBy } from "./s
 import { applyFilterHeader, filterChipHTML, openFilterMenu } from "./branchfilter.js";
 import { claimHint, markPrefix, pausedMark } from "./wtmarks.js";
 import { focusSideSearch, noMatchRow, onSideSearch, sideMatch, sideQuery } from "./sidesearch.js";
-import { addBMarks, bmarkHint, branchRun, markedMenu, pruneBMarks, spaceBMark, toggleBMark } from "./branchmarks.js";
+import { addBMarks, bmarkHint, branchRun, markedMenu, marksOnList, spaceBMark, toggleBMark } from "./branchmarks.js";
 import { moveSideRow, onBranchRowKey, sideRowBeforePress } from "./panefocus.js";
 import { openRemoteHeads } from "./remoteheads.js";
 import { openWorktreeDialog } from "./wtnew.js";
@@ -241,6 +241,15 @@ function takeSessions(list) {
   renderBranches(); // a branch checked out in a worktree lists its sessions too
 }
 
+// takeBranches installs a branch list read together with its worktrees, whose
+// first is the repository's main checkout.
+function takeBranches(b, w) {
+  const of = ((w.worktrees || [])[0] || {}).path || "";
+  state.branches = b.branches || [];
+  state.bmarks = marksOnList(state.bmarks, state.branchesOf, of, state.branches);
+  state.branchesOf = of;
+}
+
 async function fetchBranches() {
   // What the server-searched lists were asked with: an answer to a search
   // that has since been retyped is dropped (its own fetch is on the way).
@@ -259,8 +268,7 @@ async function fetchBranches() {
   ]);
   state.sessions = ag.sessions || [];
   state.tasks = tk.tasks || [];
-  state.branches = b.branches || [];
-  state.bmarks = pruneBMarks(state.bmarks, state.branches);
+  takeBranches(b, w);
   // The full array is kept, hidden rows and all: renderBranches drops them at
   // paint time, and the menus (and the drag-and-drop targets) look a branch up
   // by name out of state.branches.
@@ -308,8 +316,7 @@ async function fetchWorktreeSide(current = () => true) {
     getJSON("/api/reflog?" + reflogQuery(reflogWindow)).catch(() => ({ entries: [], truncated: false })),
   ]);
   if (!current()) return;
-  state.branches = b.branches || [];
-  state.bmarks = pruneBMarks(state.bmarks, state.branches);
+  takeBranches(b, w);
   applyFilterHeader("branches", b.filter);
   state.worktrees = w.worktrees || [];
   if (askedReflog === sideQuery("reflog")) {
@@ -1065,7 +1072,7 @@ function setBranchMarks(marks) {
   const had = state.bmarks.length;
   state.bmarks = marks;
   renderBranches();
-  if (marks.length || had) opLine(bmarkHint(marks));
+  if ((marks.length || had) && !state.op) opLine(bmarkHint(marks));
 }
 
 const liveRow = (li) => !li.dataset.member || li.dataset.member === liveMemberPath();
@@ -1107,8 +1114,8 @@ function growBranchMarks(row, down) {
 
 function deleteMarkedBranches() {
   const names = [...state.bmarks];
-  startOp({ op: "delete-branches", branches: names }, "deleting " + names.length + " branches", (ev) => {
-    if (ev.changed) setBranchMarks([]);
+  startOp({ op: "delete-branches", path: state.branchesOf, branches: names }, "deleting " + names.length + " branches", (ev) => {
+    if (ev.changed) setBranchMarks(state.bmarks.filter((n) => !names.includes(n)));
   });
 }
 
@@ -1118,6 +1125,7 @@ function openMarkedPair([a, b], x, y) {
   showBranchPairMenu(a, b, x, y, {
     wanted: () => state.bmarks.length === 2 && state.bmarks[0] === a && state.bmarks[1] === b,
     ran: () => {
+      if (state.op) return; // the row is refused, or only reads
       state.bmarks = []; // quietly: the status line is the row's own
       renderBranches();
     },
@@ -1194,7 +1202,7 @@ function markClick(li, e) {
   const from = sideRowBeforePress();
   onLiveBranch(li, (name) => {
     const names = [...branchesList.querySelectorAll("li[data-n]")].filter(liveRow).map((x) => x.dataset.n);
-    const start = from && from.closest && from.dataset.n && liveRow(from) ? from.dataset.n : null;
+    const start = from && from.dataset.n && liveRow(from) ? from.dataset.n : null;
     setBranchMarks(addBMarks(state.bmarks, branchRun(names, start, name)));
   });
 }
@@ -1390,7 +1398,6 @@ async function showBranchPairMenu(src, dst, x, y, marks) {
     for (const it of items) {
       const act = it.act;
       it.act = () => {
-        if (opBusy()) return;
         marks.ran();
         act();
       };
