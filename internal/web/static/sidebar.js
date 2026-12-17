@@ -4,7 +4,7 @@ import { branchLinkRows } from "./links.js";
 import { $, SECTIONS, activityAttn, activityLabel, charWidth, elideNameMiddle, elidePath, esc, getJSON, lsGet, lsSet, postJSON, runes, state } from "./core.js";
 import { saveUI } from "./uistate.js";
 import { closePrompt, copyText, openPrompt, showCtxMenu } from "./layers.js";
-import { doForcePush, doPull, doPullBranch, doPush, doPushBranch, doReroot, opLine, openCreateBranchPrompt, switchLanded, showLocalConfirm, startOp, startSwitch, switchingWorktree } from "./ops.js";
+import { doForcePush, doPull, doPullBranch, doPush, doPushBranch, doReroot, opBusy, opLine, openCreateBranchPrompt, switchLanded, showLocalConfirm, startOp, startSwitch, switchingWorktree } from "./ops.js";
 import { openVersions } from "./versions.js";
 import { featureDisabled } from "./preflight.js";
 import { openRebaseEditor } from "./rebase.js";
@@ -26,6 +26,8 @@ import { nextSortMode, setSortMode, sortChipHTML, sortMode, sortedBy } from "./s
 import { applyFilterHeader, filterChipHTML, openFilterMenu } from "./branchfilter.js";
 import { claimHint, markPrefix, pausedMark } from "./wtmarks.js";
 import { focusSideSearch, noMatchRow, onSideSearch, sideMatch, sideQuery } from "./sidesearch.js";
+import { addBMarks, bmarkHint, branchRun, markedMenu, marksOnList, spaceBMark, toggleBMark } from "./branchmarks.js";
+import { moveSideRow, onBranchRowKey, sideRowBeforePress } from "./panefocus.js";
 import { openRemoteHeads } from "./remoteheads.js";
 import { openWorktreeDialog } from "./wtnew.js";
 import { detachedLabel, detachedWorktrees, heldBranch, pathKey, worktreeLabel } from "./walk.js";
@@ -239,6 +241,15 @@ function takeSessions(list) {
   renderBranches(); // a branch checked out in a worktree lists its sessions too
 }
 
+// takeBranches installs a branch list read together with its worktrees, whose
+// first is the repository's main checkout.
+function takeBranches(b, w) {
+  const of = ((w.worktrees || [])[0] || {}).path || "";
+  state.branches = b.branches || [];
+  state.bmarks = marksOnList(state.bmarks, state.branchesOf, of, state.branches);
+  state.branchesOf = of;
+}
+
 async function fetchBranches() {
   // What the server-searched lists were asked with: an answer to a search
   // that has since been retyped is dropped (its own fetch is on the way).
@@ -257,7 +268,7 @@ async function fetchBranches() {
   ]);
   state.sessions = ag.sessions || [];
   state.tasks = tk.tasks || [];
-  state.branches = b.branches || [];
+  takeBranches(b, w);
   // The full array is kept, hidden rows and all: renderBranches drops them at
   // paint time, and the menus (and the drag-and-drop targets) look a branch up
   // by name out of state.branches.
@@ -305,7 +316,7 @@ async function fetchWorktreeSide(current = () => true) {
     getJSON("/api/reflog?" + reflogQuery(reflogWindow)).catch(() => ({ entries: [], truncated: false })),
   ]);
   if (!current()) return;
-  state.branches = b.branches || [];
+  takeBranches(b, w);
   applyFilterHeader("branches", b.filter);
   state.worktrees = w.worktrees || [];
   if (askedReflog === sideQuery("reflog")) {
@@ -587,7 +598,7 @@ function renderBranches() {
       const held = path ? worktrees.find((w) => heldBranch(w) === b.name) : null;
       const paused = pausedMark(held);
       const pausedHTML = paused ? `<span class="bpaused${held.conflicted ? " conflict" : ""}">${esc(paused)}</span>` : "";
-      const budget = cols - 2 - Array.from(b.name).length - (paused ? paused.length + 1 : 0) - (ab ? ab.length + 1 : 0) - 1 - (b.exempt ? 1 : 0) - (inScope(state, b.name) ? 2 : 0);
+      const budget = cols - 2 - Array.from(b.name).length - (paused ? paused.length + 1 : 0) - (ab ? ab.length + 1 : 0) - 1 - (b.exempt ? 1 : 0) - (inScope(state, b.name) ? 2 : 0) - (live && state.bmarks.includes(b.name) ? 2 : 0);
       const wt = path && budget >= 4 ? elidePath(path, budget) : "";
       // ∗ marks a row the active rule WOULD hide but may not: the checked-out
       // branch and any branch checked out in a worktree are never hidden, or
@@ -598,7 +609,7 @@ function renderBranches() {
       return (
         `<li class="${b.is_head && live ? "head" : ""}${b.exempt ? " exempt" : ""}${live ? landedClass(state.landing, "branch", b.name) : ""}" draggable="true"${member ? ` data-member="${esc(member)}"` : ""} data-n="${esc(b.name)}"` +
         (path ? ` title="${esc(path + (paused ? "\n" + paused : ""))}"` : "") + `>` +
-        `${member ? `<span class="mk">${headMark(b.is_head, live)}</span>` : mark(b.is_head)}${live || !member ? scopeMark(b.name) : ""}${esc(b.name)}${exemptMark}${pausedHTML}` +
+        `${member ? `<span class="mk">${headMark(b.is_head, live)}</span>` : mark(b.is_head)}${live && state.bmarks.includes(b.name) ? `<span class="bmark" title="marked">◆</span>` : ""}${live || !member ? scopeMark(b.name) : ""}${esc(b.name)}${exemptMark}${pausedHTML}` +
         (wt ? `<span class="wpath">${esc(wt)}</span>` : "") +
         `${ab ? `<span class="ab">${ab}</span>` : ""}</li>` +
         // The branch's AI reviews of its current tip, as sub-rows: no
@@ -1020,6 +1031,13 @@ function showBranchMenu(b, x, y) {
     // out in (this page then shows that worktree).
     if (wt !== state.worktree) items.push({ label: "go to its worktree", act: () => doReroot(wt) });
   }
+  // The marks (ctrl+click, m): with two or more marked this menu is not shown.
+  items.push({ sep: true });
+  items.push({
+    label: state.bmarks.includes(b.name) ? "unmark this branch" : "mark this branch (ctrl+click)",
+    act: () => setBranchMarks(toggleBMark(state.bmarks, b.name)),
+  });
+  if (state.bmarks.some((n) => n !== b.name)) items.push({ label: "unmark all branches", act: () => setBranchMarks([]) });
   // Last group: the two rows that act on the branch itself. Rename sits with
   // delete rather than with the ops above — both change what the branch IS,
   // not where its commits are.
@@ -1048,8 +1066,150 @@ function showBranchMenu(b, x, y) {
 }
 
 
+// --- ◆ marked branches (branchmarks.js: the rules) ---
+
+function setBranchMarks(marks) {
+  const had = state.bmarks.length;
+  state.bmarks = marks;
+  renderBranches();
+  if ((marks.length || had) && !state.op) opLine(bmarkHint(marks));
+}
+
+const liveRow = (li) => !li.dataset.member || li.dataset.member === liveMemberPath();
+
+// branchLi is the on-screen row of a branch of the repository on screen.
+const branchLi = (name) => [...branchesList.querySelectorAll("li[data-n]")].find((li) => liveRow(li) && li.dataset.n === name);
+
+// onLiveBranch runs a marking gesture on li's branch. Marks stay within one
+// repository: a row of another workspace member is refused while any branch is
+// marked; with none, gg goes to that member first.
+function onLiveBranch(li, run) {
+  const { n, member } = li.dataset;
+  if (liveRow(li)) return run(n);
+  if (state.bmarks.length) return opLine("marks stay within one repository");
+  actOnRow(member, branchWorktree(member, n), () => {
+    if (state.branches.some((b) => b.name === n)) run(n);
+  });
+}
+
+// growBranchMarks is shift+↑/↓: the cursor's branch and the next one that way
+// are marked, and the cursor goes there. Rows that are no branch are passed
+// over; a run stops at the edge of its repository.
+function growBranchMarks(row, down) {
+  const rows = [...branchesList.querySelectorAll("li")];
+  let marks = row.dataset.n ? addBMarks(state.bmarks, [row.dataset.n]) : state.bmarks;
+  let to = null;
+  for (let i = rows.indexOf(row) + (down ? 1 : -1); rows[i] && !to; i += down ? 1 : -1) {
+    const { n, wt, member } = rows[i].dataset;
+    if ((n || wt) && member && !liveRow(rows[i])) {
+      setBranchMarks(marks);
+      return opLine("marks stay within one repository");
+    }
+    if (n) to = n;
+  }
+  if (to) marks = addBMarks(marks, [to]);
+  setBranchMarks(marks);
+  if (to) moveSideRow(branchLi(to));
+}
+
+function deleteMarkedBranches() {
+  const names = [...state.bmarks];
+  startOp({ op: "delete-branches", path: state.branchesOf, branches: names }, "deleting " + names.length + " branches", (ev) => {
+    if (ev.changed) setBranchMarks(state.bmarks.filter((n) => !names.includes(n)));
+  });
+}
+
+// openMarkedPair opens the pair menu on two marked branches. Closing it keeps
+// the marks, running a row clears them.
+function openMarkedPair([a, b], x, y) {
+  showBranchPairMenu(a, b, x, y, {
+    wanted: () => state.bmarks.length === 2 && state.bmarks[0] === a && state.bmarks[1] === b,
+    ran: () => {
+      if (state.op) return; // the row is refused, or only reads
+      state.bmarks = []; // quietly: the status line is the row's own
+      renderBranches();
+    },
+  });
+}
+
+function showMarkedMenu(x, y) {
+  const act = {
+    delete: deleteMarkedBranches,
+    pair: () => openMarkedPair(state.bmarks, x, y),
+    unmark: () => setBranchMarks([]),
+  };
+  showCtxMenu(markedMenu(state.bmarks).map((r) => ({ label: r.label, danger: r.danger, act: act[r.id] })), x, y);
+}
+
+// menuAt is where a key opens a row's menu.
+function menuAt(row) {
+  const r = row.getBoundingClientRect();
+  return [r.left + 24, r.bottom];
+}
+
+onBranchRowKey((e, row) => {
+  const n = state.bmarks.length;
+  const run = e.shiftKey && (e.key === "ArrowDown" || e.key === "ArrowUp");
+  if (e.shiftKey && !run) return false;
+  if (e.key === "Escape") {
+    if (n) setBranchMarks([]);
+    return n > 0;
+  }
+  if (n >= 2 && e.key === ".") {
+    showMarkedMenu(...menuAt(row));
+    return true;
+  }
+  if (n >= 2 && e.key === "d") {
+    deleteMarkedBranches();
+    return true;
+  }
+  if (!run && e.key !== " " && e.key !== "m") return false;
+  if (row.dataset.wt && !run) {
+    opLine("no branch on this row: the worktree is on a detached HEAD");
+    return true;
+  }
+  if (!row.matches("li") || (!row.dataset.n && !run)) return false;
+  if (opBusy()) return true;
+  if (run) {
+    if (row.dataset.n) onLiveBranch(row, (name) => growBranchMarks(branchLi(name) || row, e.key === "ArrowDown"));
+    else growBranchMarks(row, e.key === "ArrowDown");
+    return true;
+  }
+  if (e.key === "m") {
+    onLiveBranch(row, (name) => setBranchMarks(toggleBMark(state.bmarks, name)));
+    return true;
+  }
+  onLiveBranch(row, (name) => {
+    const r = spaceBMark(state.bmarks, name);
+    if (r.refused) return opLine("2 branches already marked — space a marked one to unmark, esc to unmark all");
+    setBranchMarks(r.marks);
+    if (r.pair) openMarkedPair(r.pair, ...menuAt(branchLi(name) || row));
+  });
+  return true;
+});
+
+// A shift+click marks rows, not text.
+$("branches-list").addEventListener("mousedown", (e) => {
+  if (e.shiftKey && e.button === 0) e.preventDefault();
+});
+
+// markClick is ctrl/cmd+click (mark or unmark) and shift+click (mark the run
+// from the cursor), the commit list's gestures; on a row that is no branch it
+// does nothing.
+function markClick(li, e) {
+  if (!li || !li.dataset.n || opBusy()) return;
+  if (!e.shiftKey) return onLiveBranch(li, (name) => setBranchMarks(toggleBMark(state.bmarks, name)));
+  const from = sideRowBeforePress();
+  onLiveBranch(li, (name) => {
+    const names = [...branchesList.querySelectorAll("li[data-n]")].filter(liveRow).map((x) => x.dataset.n);
+    const start = from && from.dataset.n && liveRow(from) ? from.dataset.n : null;
+    setBranchMarks(addBMarks(state.bmarks, branchRun(names, start, name)));
+  });
+}
+
 $("branches-list").addEventListener("click", (e) => {
   const li = e.target.closest("li");
+  if (e.ctrlKey || e.metaKey || e.shiftKey) return markClick(li, e);
   clearLandingUnless(li);
   if (li && li.dataset.review) return openReview(li.dataset.review, { kind: "list" });
   if (li && li.dataset.overview) return openPermanentOverview(li.dataset.overview);
@@ -1072,6 +1232,10 @@ $("branches-list").addEventListener("click", (e) => {
 
 $("branches-list").addEventListener("contextmenu", (e) => {
   const li = e.target.closest("li");
+  if (state.bmarks.length >= 2) {
+    e.preventDefault();
+    return showMarkedMenu(e.clientX, e.clientY);
+  }
   if (li && li.dataset.review) {
     e.preventDefault();
     const rid = li.dataset.review;
@@ -1179,8 +1343,10 @@ function clearDropTargets() {
 // menu renders, /api/ff-pair says whether one tip is strictly behind the
 // other — only then does a fast-forward row appear, naming the direction the
 // probe fixed. A probe failure fails open: the menu still shows, without the
-// row (the standard ops carry their own guards).
-async function showBranchPairMenu(src, dst, x, y) {
+// row (the standard ops carry their own guards). marks, for a marked pair:
+// wanted() false = it was unmarked while the probe ran, so no menu; ran() runs
+// before the picked row.
+async function showBranchPairMenu(src, dst, x, y, marks) {
   const items = [
     {
       label: "merge " + src + " into " + dst,
@@ -1227,6 +1393,16 @@ async function showBranchPairMenu(src, dst, x, y) {
     label: "symmetric merge preview " + src + ", " + dst + "…",
     act: () => window.__ggSymmetricPreview && window.__ggSymmetricPreview(src, dst),
   });
+  if (marks) {
+    if (!marks.wanted()) return;
+    for (const it of items) {
+      const act = it.act;
+      it.act = () => {
+        marks.ran();
+        act();
+      };
+    }
+  }
   showCtxMenu(items, x, y);
 }
 
@@ -2359,6 +2535,16 @@ $("shelf-list").addEventListener("contextmenu", (e) => {
   e.preventDefault();
   const s = (state.shelf || []).find((x) => x.id === li.dataset.id);
   if (s) showShelfMenu(s, e.clientX, e.clientY);
+});
+
+registerHelp({
+  key: "branches: ctrl+click · shift+click",
+  html: "<b>mark branches</b> (◆) in the sidebar, one or the run from the cursor; with two or more marked, right-click deletes them together, or opens the merge / rebase / compare menu for exactly two",
+});
+
+registerHelp({
+  key: "branches: space · m · shift+↑↓ · d · esc",
+  html: "on the focused Branches list: <b>space</b> marks a branch and on a second one opens the pair menu (the first marked is the source), <b>m</b> marks any number, <b>shift+↑↓</b> a run, <b>d</b> deletes the marked branches (2+), <b>esc</b> unmarks all",
 });
 
 registerHelp({

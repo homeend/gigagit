@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## gg web: mark branches in the sidebar
+
+### Added
+- **The terminal's branch marks, in the browser.** ctrl/cmd+click marks a
+  branch in the sidebar (`◆`), shift+click the run from the cursor; on the
+  focused list `space` marks and pairs, `m` marks any number, `shift+↑/↓` a
+  run, `d` deletes the marked branches and `esc` unmarks all (a second `esc`
+  leaves the sidebar). With 2 or more marked, a right-click anywhere in the
+  list offers only: delete them, the pair menu (exactly two, the first marked
+  is the source), unmark all. The delete is the engine's `DeleteBranches`
+  (`delete-branches` on `/api/op`) with its two questions in the dialog.
+
+### Changed
+- A question longer than its dialog scrolls inside it (`pgup`/`pgdn`), so the
+  buttons stay on screen.
+
 ## Branches: mark like Commits
 
 ### Changed

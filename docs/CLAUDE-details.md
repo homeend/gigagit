@@ -8541,3 +8541,21 @@ HTML into that tree, so neither frontend has HTML code. Gotchas:
   drops exactly the deleted branches' reviews.
 - `abortOption` (esc) is "abort", else "keep", else the last option.
 - `renderModal` scrolls only prompt lines (`modalLines` / `modalPromptRows`).
+
+gg web (2026-12-17): the rules are pure in `static/branchmarks.js` over
+`state.bmarks`; `sidebar.js` owns painting, clicks, menus and the keys, which
+`panefocus.js` offers it first through `onBranchRowKey`.
+- The ◆ is a span, never a class on the `li`: `rowKey` includes the class and
+  the sidebar cursor would lose its row on every mark.
+- A press moves the sidebar cursor before its click arrives; shift+click runs
+  from `sideRowBeforePress()`.
+- `takeBranches` is the one place a branch list lands: it prunes the marks, and
+  drops them all when the list is another repository's (`state.branchesOf`, its
+  main checkout). `softSwitch` clears them when crossing, but the old rows stay
+  markable until the new list lands.
+- `startOp(body, label, after)`: `after(ev)` runs beside the generic done
+  handling (followOp's `onDone` replaces it).
+- `op_delete_branches.go` checks only the names' shape: the engine tests each
+  against a fresh local branch list and reports the ones that are none. `path`
+  must be `state.branchesOf`: a delete sent from rows of a repository the
+  server has already left is refused (409).
