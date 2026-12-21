@@ -24,7 +24,7 @@ local  branch main                                                         {{roo
 ╭──────────║                                                                                                ║          │
 │ [Staged 0║  ────────────────────────────────────────────────────────────────────────────────────────────  ║          │
 │   (none) ║                                                                                                ║          │
-│          ║  [enter] fill  [n] add  [e] edit  [d] delete  [ctrl+t] maximize  [esc] close                   ║          │
+│          ║  [enter] fill  [/] search  [n] add  [e] edit  [d] delete  [ctrl+t] maximize  [esc] close       ║          │
 │          ║                                                                                                ║          │
 │          ╚════════════════════════════════════════════════════════════════════════════════════════════════╝          │
 │                                                                                                                      │

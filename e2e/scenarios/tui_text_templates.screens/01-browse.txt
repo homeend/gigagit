@@ -25,7 +25,7 @@ local  branch main                                                         {{roo
 │ [Staged 0║  Variables: title · ticket                                                                     ║          │
 │   (none) ║  Automatic: <branch> · <date>                                                                  ║          │
 │          ║                                                                                                ║          │
-│          ║  [enter] fill  [n] add  [e] edit  [d] delete  [ctrl+t] maximize  [esc] close                   ║          │
+│          ║  [enter] fill  [/] search  [n] add  [e] edit  [d] delete  [ctrl+t] maximize  [esc] close       ║          │
 │          ║                                                                                                ║          │
 │          ╚════════════════════════════════════════════════════════════════════════════════════════════════╝          │
 │                                                                                                                      │

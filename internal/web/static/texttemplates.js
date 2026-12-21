@@ -1,7 +1,7 @@
 // texttemplates.js — text templates (the TUI's alt+x window): titled,
 // multi-line texts with the branch-prefix tokens, global or per repo.
 //   - browse: the title list (8 rows, scrolling), the selected text, the
-//     variables it asks for.
+//     variables it asks for. `/` narrows the list by title (the TUI's `/`).
 //   - fill: one single-line field per <user:…> label, then the server
 //     renders a PREVIEW (seq counters peeked).
 //   - rendered: the resolved text; Copy puts it on the clipboard, consumes
@@ -17,6 +17,10 @@ import { openTokensHelp } from "./tokenhelp.js";
 
 let data = null; // last GET /api/text-templates payload
 let sel = 0; // index into data.templates
+// The `/` filter: filterQ narrows the list by title; filterOpen = its field
+// has the keys (enter keeps the query and gives them back, Escape drops it).
+let filterQ = "";
+let filterOpen = false;
 // null = browse · {kind:"fill", t} · {kind:"rendering", t} (a render is in
 // flight: keys are swallowed, Escape gives up on it) · {kind:"rendered", t, text}
 // · {kind:"form", t|null, seed, warned, err, note} (seed = the form's content
@@ -26,7 +30,9 @@ let mode = null;
 
 const scopeTag = (s) => (s === "repo" ? "[this repo]" : "[global]");
 const rows = () => (data && data.templates) || [];
-const current = () => rows()[sel] || null;
+const shownIdx = () => ttVisible(rows(), filterQ);
+// current is the selected template, null when the filter hides it.
+const current = () => (shownIdx().includes(sel) ? rows()[sel] : null);
 const inField = (e) => !!(e.target.closest && e.target.closest("input,textarea"));
 
 async function openTextTemplates() {
@@ -38,6 +44,8 @@ async function openTextTemplates() {
   }
   sel = Math.min(sel, Math.max(rows().length - 1, 0));
   mode = null;
+  filterQ = "";
+  filterOpen = false;
   render();
   pushLayer("texttemplates", $("texttemplates"), { onKey });
   scopeError();
@@ -48,6 +56,35 @@ function close() {
   mode = null;
   closeLayer("texttemplates");
 }
+
+// --- text template filter (pure; guarded against Go) ---
+// ttVisible is the indexes into list whose title contains q, case folded, in
+// list order; every index for an empty q.
+function ttVisible(list, q) {
+  const needle = q.toLowerCase();
+  const out = [];
+  list.forEach((t, i) => {
+    if (!needle || t.title.toLowerCase().includes(needle)) out.push(i);
+  });
+  return out;
+}
+
+// ttSnap keeps the cursor on a shown row: it stays when vis holds it, else
+// lands on the first match; with nothing shown it stays put.
+function ttSnap(vis, sel) {
+  if (!vis.length || vis.includes(sel)) return sel;
+  return vis[0];
+}
+
+// ttStep moves the cursor d rows among the shown ones (clamped); a hidden
+// cursor lands on the first match.
+function ttStep(vis, sel, d) {
+  if (!vis.length) return sel;
+  const at = vis.indexOf(sel);
+  if (at < 0) return vis[0];
+  return vis[Math.max(0, Math.min(at + d, vis.length - 1))];
+}
+// --- end text template filter ---
 
 // ttFormContent is what counts as a form's unsaved text, as one comparable
 // value: the title and the text. The scope switch alone is nothing to lose.
@@ -141,8 +178,23 @@ function onKey(e) {
   }
   if (e.key === "Escape") {
     if (mode) back();
+    else if (filterOpen || filterQ) setFilter("", false); // first Escape drops the filter
     else close();
     e.preventDefault();
+    return true;
+  }
+  if (!mode && e.target.id === "tt-filter") {
+    // The filter's field: arrows and pages move among the matches, enter
+    // keeps the query and gives the keys back to the list.
+    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 12, PageUp: -12 }[e.key];
+    if (step) {
+      e.preventDefault();
+      move(step);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      // An IME commit's Enter belongs to the composition, not the filter.
+      if (!e.isComposing && e.key !== "Process") setFilter(filterQ, false);
+    }
     return true;
   }
   if (inField(e)) {
@@ -177,6 +229,9 @@ function onKey(e) {
     case "Enter":
       startFill();
       break;
+    case "/":
+      if (rows().length) setFilter(filterQ, true); // nothing to search in an empty list
+      break;
     case "n":
       mode = { kind: "form", t: null };
       render();
@@ -201,9 +256,17 @@ function onKey(e) {
 }
 
 function move(d) {
-  const n = rows().length;
-  if (!n) return;
-  sel = Math.max(0, Math.min(sel + d, n - 1));
+  const next = ttStep(shownIdx(), sel, d);
+  if (next === sel) return;
+  sel = next;
+  render();
+}
+
+// setFilter sets the `/` query and whether its field has the keys.
+function setFilter(q, open) {
+  filterQ = q;
+  filterOpen = open;
+  sel = ttSnap(shownIdx(), sel);
   render();
 }
 
@@ -238,6 +301,9 @@ async function reload(selectId, selectScope, from) {
     return;
   }
   data = next;
+  // A new list drops the filter: the row it lands on is shown.
+  filterQ = "";
+  filterOpen = false;
   if (landing(from) === "elsewhere") {
     sel = ttSelectIndex(rows(), was ? was.id : "", was ? was.scope : "", sel);
     return;
@@ -354,26 +420,43 @@ function removeTemplate(t) {
 }
 
 function browseHTML() {
-  const list = rows()
-    .map(
-      (t, i) => `
+  const list =
+    shownIdx()
+      .map((i) => {
+        const t = rows()[i];
+        return `
     <div class="ttrow${i === sel ? " sel" : ""}" data-i="${i}">
       <span class="tttitle">${esc(t.title)}</span>
       <span class="snote">${esc(scopeTag(t.scope))}</span>
-    </div>`,
-    )
-    .join("");
+    </div>`;
+      })
+      .join("") || `<div class="ttrow ttnone"><span class="snote">(no match)</span></div>`;
+  const filter =
+    filterOpen || filterQ
+      ? `<div class="srow ttfilter"><span class="slbl">/</span><input type="text" id="tt-filter" spellcheck="false" placeholder="search titles"></div>`
+      : "";
   const t = current();
-  if (!t) {
+  if (!rows().length) {
     return `
     <div class="srow"><span class="snote">(none yet)</span></div>
     <div class="srow"><button data-act="new">new template…</button></div>
     <div class="serr"></div>
     <div class="sfoot">a text template is a reusable multi-line text with &lt;user:LABEL&gt;, &lt;date&gt;, &lt;branch&gt;, &lt;seq:NAME&gt; … tokens · n adds · esc closes</div>`;
   }
+  const escHint = filterQ ? "esc clears the search" : "esc closes";
+  if (!t) {
+    // The filter hides every row: nothing to fill, edit or delete.
+    return `
+    ${filter}
+    <div class="ttlist">${list}</div>
+    <div class="srow"><button data-act="new">new template…</button></div>
+    <div class="serr"></div>
+    <div class="sfoot">/ searches the titles · n add · ${escHint}</div>`;
+  }
   const vars = t.user_labels.length ? `<div class="ttvars">Variables: ${esc(t.user_labels.join(" · "))}</div>` : "";
   const auto = t.automatic.length ? `<div class="ttvars">Automatic: ${esc(t.automatic.join(" · "))}</div>` : "";
   return `
+    ${filter}
     <div class="ttlist">${list}</div>
     <pre class="ttbody" id="tt-text"></pre>
     ${vars}${auto}
@@ -382,7 +465,7 @@ function browseHTML() {
       <button data-act="edit">edit…</button><button class="danger" data-act="delete">delete</button>
     </div>
     <div class="serr"></div>
-    <div class="sfoot">↑/↓ select · enter fills the variables and shows the rendered text · n add · e edit · d delete · esc closes</div>`;
+    <div class="sfoot">↑/↓ select · enter fills the variables and shows the rendered text · / search · n add · e edit · d delete · ${escHint}</div>`;
 }
 
 function fillHTML() {
@@ -429,6 +512,8 @@ function confirmHTML() {
 
 function render() {
   if (!data) return;
+  const old = $("tt-filter");
+  const caret = old && document.activeElement === old ? old.selectionStart : null;
   if (mode && mode.kind === "rendering") return; // keep the screen while waiting
   const box = $("texttemplates-box");
   let body;
@@ -457,17 +542,29 @@ function render() {
     $("tt-body").value = mode.t ? mode.t.body : "";
     mode.seed = formContent();
   }
-  const first = box.querySelector("input");
-  if (first) {
-    first.focus();
-    first.select();
+  const ff = box.querySelector("#tt-filter");
+  if (ff) {
+    // The filter keeps its query and caret across redraws; it takes the
+    // focus only while it has the keys (a kept query leaves them to the list).
+    ff.value = filterQ;
+    if (filterOpen) {
+      ff.focus();
+      const at = Math.min(caret == null ? filterQ.length : caret, filterQ.length);
+      ff.setSelectionRange(at, at);
+    }
+  } else {
+    const first = box.querySelector("input");
+    if (first) {
+      first.focus();
+      first.select();
+    }
   }
   const row = box.querySelector(".ttrow.sel");
   if (row) row.scrollIntoView({ block: "nearest" });
 }
 
 $("texttemplates-box").addEventListener("click", (e) => {
-  const rowEl = e.target.closest(".ttrow");
+  const rowEl = e.target.closest(".ttrow[data-i]");
   if (rowEl) {
     sel = Number(rowEl.dataset.i);
     render();
@@ -525,7 +622,13 @@ $("texttemplates-box").addEventListener("click", (e) => {
 
 // Typing after the notice makes it stale: the changed text is asked about
 // again. A pending error stays.
-$("texttemplates-box").addEventListener("input", () => {
+$("texttemplates-box").addEventListener("input", (e) => {
+  if (e.target.id === "tt-filter") {
+    // Mid-composition (an IME) the field must not be redrawn: that would
+    // drop the composition. compositionend applies the result.
+    if (!e.isComposing) setFilter(e.target.value, true);
+    return;
+  }
   if (mode && mode.kind === "form" && mode.note) {
     mode.note = false;
     mode.warned = undefined;
@@ -533,8 +636,18 @@ $("texttemplates-box").addEventListener("input", () => {
   }
 });
 
+$("texttemplates-box").addEventListener("compositionend", (e) => {
+  if (e.target.id === "tt-filter") setFilter(e.target.value, true);
+});
+
+// A click into a kept query's field gives it the keys again, so letters
+// typed there stay query text after an arrow redraws the list.
+$("texttemplates-box").addEventListener("focusin", (e) => {
+  if (e.target.id === "tt-filter") filterOpen = true;
+});
+
 $("texttemplates-box").addEventListener("dblclick", (e) => {
-  if (e.target.closest(".ttrow")) startFill();
+  if (e.target.closest(".ttrow[data-i]")) startFill();
 });
 
 $("texttemplates").addEventListener("click", (e) => {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -20,7 +21,8 @@ import (
 const textTemplateListRows = 8
 
 // textTemplatesView is the text templates window (alt+x): a scrolling title
-// list over the selected template's text and its variables. enter asks for
+// list over the selected template's text and its variables; `/` narrows the
+// list by title. enter asks for
 // the <user:…> values and shows the rendered text, which y copies. n/e/d add,
 // edit and delete; the text itself is written in $EDITOR.
 type textTemplatesView struct {
@@ -30,6 +32,11 @@ type textTemplatesView struct {
 	sel        int
 	bodyScroll int // first shown display line of the body pane
 	mode       ttMode
+
+	// query narrows the list to titles containing it (case-insensitive);
+	// typing: the `/` prompt is open and takes every printable key.
+	query  string
+	typing bool
 
 	// fill / rendered
 	fill templateFill
@@ -106,7 +113,10 @@ func (v *textTemplatesView) onData(msg textTemplatesDataMsg) {
 		return // nothing could be read: keep what is shown
 	}
 	// With an error AND rows, one scope's file is damaged: show the other.
+	// A new list (a save, a delete) drops the filter so the row it lands on
+	// is shown.
 	v.items = msg.items
+	v.query, v.typing = "", false
 	for i, t := range v.items {
 		if msg.selectID != "" && t.ID == msg.selectID && t.Scope == msg.selectScope {
 			v.sel = i
@@ -116,11 +126,37 @@ func (v *textTemplatesView) onData(msg textTemplatesDataMsg) {
 	v.bodyScroll = 0
 }
 
+// selected is the template under the cursor; none when the list is empty or
+// the filter hides every row.
 func (v *textTemplatesView) selected() (model.TextTemplate, bool) {
-	if v.sel < 0 || v.sel >= len(v.items) {
+	if v.sel < 0 || v.sel >= len(v.items) || !v.shown(v.sel) {
 		return model.TextTemplate{}, false
 	}
 	return v.items[v.sel], true
+}
+
+// shown reports whether items[i] passes the filter.
+func (v *textTemplatesView) shown(i int) bool {
+	return v.query == "" || strings.Contains(strings.ToLower(v.items[i].Title), strings.ToLower(v.query))
+}
+
+// visible is the indexes into items the filter leaves, in list order.
+func (v *textTemplatesView) visible() []int {
+	out := make([]int, 0, len(v.items))
+	for i := range v.items {
+		if v.shown(i) {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// refilter keeps the cursor on a shown row after the query changed: it stays
+// when its row still shows, else lands on the first match.
+func (v *textTemplatesView) refilter() {
+	if vis := v.visible(); len(vis) > 0 && !v.shown(v.sel) {
+		v.sel, v.bodyScroll = vis[0], 0
+	}
 }
 
 func (v *textTemplatesView) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
@@ -152,10 +188,42 @@ func (v *textTemplatesView) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 	return v.updateBrowse(m, msg)
 }
 
-func (v *textTemplatesView) updateBrowse(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
-	v.tipHold = false
+// updateSearch is the open `/` prompt: printable keys are query text,
+// arrows and pages move among the matches, enter keeps the filter and gives
+// the keys back, esc drops it.
+func (v *textTemplatesView) updateSearch(msg tea.KeyMsg) {
+	if filterMotion(msg, v.moveSel, popupFilterPage) {
+		return
+	}
 	switch msg.Type {
 	case tea.KeyEsc:
+		v.typing, v.query = false, ""
+	case tea.KeyEnter:
+		v.typing = false
+	case tea.KeyBackspace, tea.KeyCtrlH, tea.KeyDelete:
+		if r := []rune(v.query); len(r) > 0 {
+			v.query = string(r[:len(r)-1])
+		}
+	case tea.KeySpace:
+		v.query += " "
+	case tea.KeyRunes:
+		v.query += string(msg.Runes)
+	}
+	v.refilter()
+}
+
+func (v *textTemplatesView) updateBrowse(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
+	v.tipHold = false
+	if v.typing {
+		v.updateSearch(msg)
+		return m, nil
+	}
+	switch msg.Type {
+	case tea.KeyEsc:
+		if v.query != "" { // first esc drops the filter, the next closes
+			v.query = ""
+			return m, nil
+		}
 		return m.popLayer(), nil
 	case tea.KeyUp:
 		v.moveSel(-1)
@@ -181,6 +249,8 @@ func (v *textTemplatesView) updateBrowse(m Model, msg tea.KeyMsg) (Model, tea.Cm
 		return m, nil
 	}
 	switch msg.String() {
+	case "/":
+		v.typing = len(v.items) > 0 // nothing to search in an empty list
 	case "j":
 		v.moveSel(1)
 	case "k":
@@ -199,9 +269,33 @@ func (v *textTemplatesView) updateBrowse(m Model, msg tea.KeyMsg) (Model, tea.Cm
 	return m, nil
 }
 
-// moveSel moves the list cursor; a new selection shows its text from the top.
+// tailCut keeps the last characters of s that fit w columns, led by "…"
+// when it had to cut.
+func tailCut(s string, w int) string {
+	if lipgloss.Width(s) <= w {
+		return s
+	}
+	r := []rune(s)
+	for i := range r {
+		if lipgloss.Width(string(r[i:]))+1 <= w {
+			return "…" + string(r[i:])
+		}
+	}
+	return ""
+}
+
+// moveSel moves the list cursor among the shown rows; a new selection shows
+// its text from the top. A cursor the filter hides lands on the first match.
 func (v *textTemplatesView) moveSel(d int) {
-	next := max(0, min(v.sel+d, len(v.items)-1))
+	vis := v.visible()
+	if len(vis) == 0 {
+		return
+	}
+	at := slices.Index(vis, v.sel)
+	if at < 0 {
+		at, d = 0, 0
+	}
+	next := vis[max(0, min(at+d, len(vis)-1))]
 	if next != v.sel {
 		v.sel, v.bodyScroll = next, 0
 	}
@@ -218,10 +312,15 @@ type ttGeometry struct {
 
 // browseHints are the browse mode's key hints.
 func (v *textTemplatesView) browseHints() string {
-	if len(v.items) == 0 {
+	switch {
+	case len(v.items) == 0:
 		return i18n.T("[n] add  [esc] close")
+	case v.typing:
+		return i18n.T("[enter] keep search  [↑/↓] move  [esc] cancel search")
+	case v.query != "":
+		return i18n.T("[enter] fill  [/] search  [n] add  [e] edit  [d] delete  [ctrl+t] maximize  [esc] clear search")
 	}
-	return i18n.T("[enter] fill  [n] add  [e] edit  [d] delete  [ctrl+t] maximize  [esc] close")
+	return i18n.T("[enter] fill  [/] search  [n] add  [e] edit  [d] delete  [ctrl+t] maximize  [esc] close")
 }
 
 // geometry sizes the browse layout: the list takes up to 8 rows, the text
@@ -241,7 +340,7 @@ func (v *textTemplatesView) geometry(m Model) ttGeometry {
 		}
 	}
 	g.hintLines = wrapParts(strings.Split(v.browseHints(), "  "), g.textW, "  ")
-	g.listH = min(len(v.items), textTemplateListRows)
+	g.listH = max(1, min(len(v.visible()), textTemplateListRows)) // 1: the "(no match)" row
 	// title + blank, the two rules, the variables, blank + hints, the frame.
 	chrome := 2 + 2 + len(g.varLines) + 1 + len(g.hintLines) + st().modalStyle.GetVerticalFrameSize() + 2
 	g.bodyH = termH - chrome - g.listH
@@ -522,7 +621,18 @@ func (v *textTemplatesView) renderedBox(m Model) string {
 
 func (v *textTemplatesView) browseBox(m Model) string {
 	g := v.geometry(m)
-	parts := []string{i18n.T("Text templates"), ""}
+	header := i18n.T("Text templates")
+	if v.typing || v.query != "" {
+		cursor := ""
+		if v.typing {
+			cursor = "█"
+		}
+		// A query wider than the line keeps its newest characters: the end
+		// is where the typing happens.
+		room := g.textW - lipgloss.Width(header) - 3 - lipgloss.Width(cursor)
+		header += "  /" + tailCut(v.query, room) + cursor
+	}
+	parts := []string{header, ""}
 	if v.loading {
 		parts = append(parts, i18n.T("  (loading…)"))
 		return popupBox(g.inner, strings.Join(parts, "\n"))
@@ -533,8 +643,11 @@ func (v *textTemplatesView) browseBox(m Model) string {
 		return popupBox(g.inner, strings.Join(parts, "\n"))
 	}
 	s := st()
-	rows := make([]winRow, len(v.items))
-	for i, t := range v.items {
+	vis := v.visible()
+	rows := make([]winRow, 0, len(vis))
+	anchor := 0
+	for _, i := range vis {
+		t := v.items[i]
 		cursor := "  "
 		var style lipgloss.Style
 		if i == v.sel {
@@ -546,14 +659,24 @@ func (v *textTemplatesView) browseBox(m Model) string {
 		}
 		// The tag is a right-hand column; the title takes the rest.
 		titleW := max(1, g.textW-lipgloss.Width(cursor)-lipgloss.Width(tag)-2)
-		rows[i] = winRow{text: cursor + padRight(truncate(t.Title, titleW), titleW) + "  " + tag, style: style}
+		if i == v.sel {
+			anchor = len(rows)
+		}
+		rows = append(rows, winRow{text: cursor + padRight(truncate(t.Title, titleW), titleW) + "  " + tag, style: style})
 		if i == v.sel && rowTruncated(t.Title, titleW) {
 			v.tipFull = t.Title
 		}
 	}
-	parts = append(parts, renderWindow(rows, winOpts{w: g.textW, h: g.listH, anchor: v.sel})...)
+	if len(rows) == 0 {
+		rows = append(rows, winRow{text: i18n.T("  (no match)"), style: s.dim})
+	}
+	parts = append(parts, renderWindow(rows, winOpts{w: g.textW, h: g.listH, anchor: anchor})...)
 	parts = append(parts, s.dim.Render(strings.Repeat("─", g.textW)))
-	body, rule := ttTextPane(v.items[v.sel].Body, g.textW, g.bodyH, &v.bodyScroll)
+	selBody := ""
+	if t, ok := v.selected(); ok {
+		selBody = t.Body
+	}
+	body, rule := ttTextPane(selBody, g.textW, g.bodyH, &v.bodyScroll)
 	parts = append(parts, body...)
 	parts = append(parts, rule)
 	parts = append(parts, g.varLines...)

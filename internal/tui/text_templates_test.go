@@ -1091,3 +1091,166 @@ func TestTextTemplatesFormCtrlDOpensTokenHelp(t *testing.T) {
 		}
 	}
 }
+
+func ttNamed(titles ...string) []model.TextTemplate {
+	out := make([]model.TextTemplate, len(titles))
+	for i, ti := range titles {
+		out[i] = model.TextTemplate{ID: fmt.Sprintf("t%02d", i), Title: ti, Body: "body of " + ti}
+	}
+	return out
+}
+
+// `/` narrows the list by title; letters typed in the prompt are query text,
+// never the window's keys (n would open the add form).
+func TestTextTemplatesSlashFiltersByTitle(t *testing.T) {
+	t.Parallel()
+	m := Model{width: 100, height: 40}
+	v := &textTemplatesView{items: ttNamed("Bug report", "Release notes", "release CHECKLIST")}
+	v.update(m, keyMsg("/"))
+	ttType(v, m, "ren")
+	if v.mode != ttBrowse || !v.typing || v.query != "ren" {
+		t.Fatalf("mode %v typing %v query %q", v.mode, v.typing, v.query)
+	}
+	v.update(m, keyMsg("backspace"))
+	ttType(v, m, "l")
+	box := plain(v.box(m))
+	for _, want := range []string{"/rel█", "Release notes", "release CHECKLIST", "body of Release notes"} {
+		if !strings.Contains(box, want) {
+			t.Errorf("box misses %q\n%s", want, box)
+		}
+	}
+	if strings.Contains(box, "Bug report") {
+		t.Errorf("a title without the query is still listed\n%s", box)
+	}
+	// The selection jumped to the first match and moves among matches only.
+	if v.sel != 1 {
+		t.Fatalf("sel %d, want the first match (1)", v.sel)
+	}
+	v.update(m, keyMsg("down"))
+	v.update(m, keyMsg("down"))
+	if v.sel != 2 {
+		t.Fatalf("down among matches: sel %d", v.sel)
+	}
+	v.update(m, keyMsg("up"))
+	v.update(m, keyMsg("up"))
+	if v.sel != 1 {
+		t.Fatalf("up stops at the first match: sel %d", v.sel)
+	}
+}
+
+// enter locks the filter and gives the keys back; esc then clears it, and a
+// second esc closes the window.
+func TestTextTemplatesSlashEnterLocksEscClears(t *testing.T) {
+	t.Parallel()
+	m := loadedModel(t)
+	v := &textTemplatesView{items: ttNamed("Bug report", "Release notes")}
+	m = m.pushLayer(v)
+	m, _ = v.update(m, keyMsg("/"))
+	ttType(v, m, "notes")
+	m, _ = v.update(m, keyMsg("enter"))
+	if v.typing || v.query != "notes" {
+		t.Fatalf("enter: typing %v query %q", v.typing, v.query)
+	}
+	if box := plain(v.box(Model{width: 100, height: 40})); !strings.Contains(box, "/notes") || strings.Contains(box, "█") {
+		t.Errorf("a locked filter shows its query without a cursor\n%s", box)
+	}
+	m, _ = v.update(m, keyMsg("e"))
+	if v.mode != ttForm || v.editID != "t01" {
+		t.Fatalf("e on the locked filter edits %q (mode %v), want t01", v.editID, v.mode)
+	}
+	m, _ = v.update(m, keyMsg("esc")) // leave the form
+	m, _ = v.update(m, keyMsg("esc"))
+	if v.query != "" || layerOf[*textTemplatesView](m) == nil {
+		t.Fatalf("first esc: query %q, window open %v", v.query, layerOf[*textTemplatesView](m) != nil)
+	}
+	if v.sel != 1 {
+		t.Fatalf("clearing the filter keeps the selected template: sel %d", v.sel)
+	}
+	m, _ = v.update(m, keyMsg("esc"))
+	if layerOf[*textTemplatesView](m) != nil {
+		t.Fatal("second esc did not close the window")
+	}
+}
+
+// esc while typing cancels the search; the window stays.
+func TestTextTemplatesSlashEscWhileTyping(t *testing.T) {
+	t.Parallel()
+	m := loadedModel(t)
+	v := &textTemplatesView{items: ttNamed("Bug report", "Release notes")}
+	m = m.pushLayer(v)
+	m, _ = v.update(m, keyMsg("/"))
+	ttType(v, m, "rel")
+	m, _ = v.update(m, keyMsg("esc"))
+	if v.typing || v.query != "" || layerOf[*textTemplatesView](m) == nil {
+		t.Fatalf("typing %v query %q open %v", v.typing, v.query, layerOf[*textTemplatesView](m) != nil)
+	}
+	// `/` again starts a fresh prompt.
+	v.update(m, keyMsg("/"))
+	if !v.typing || v.query != "" {
+		t.Fatalf("second /: typing %v query %q", v.typing, v.query)
+	}
+}
+
+// Nothing matches: the list says so, the text pane is empty and enter, e and
+// d do nothing.
+func TestTextTemplatesSlashNoMatch(t *testing.T) {
+	t.Parallel()
+	m := Model{width: 100, height: 40}
+	v := &textTemplatesView{items: ttNamed("Bug report", "Release notes")}
+	v.update(m, keyMsg("/"))
+	ttType(v, m, "zzz")
+	v.update(m, keyMsg("enter"))
+	box := plain(v.box(m))
+	if !strings.Contains(box, "(no match)") || strings.Contains(box, "body of") {
+		t.Errorf("no-match box\n%s", box)
+	}
+	for _, k := range []string{"enter", "e", "d"} {
+		_, cmd := v.update(m, keyMsg(k))
+		if v.mode != ttBrowse || cmd != nil || v.rendering {
+			t.Fatalf("%s acted on a hidden template: mode %v", k, v.mode)
+		}
+	}
+	// PgDn while typing moves among matches, never the text pane.
+	v.update(m, keyMsg("/"))
+	v.update(m, keyMsg("pgdown"))
+	if v.bodyScroll != 0 {
+		t.Fatalf("pgdown while typing scrolled the text pane: %d", v.bodyScroll)
+	}
+}
+
+// A reloaded list (after a save or delete) drops the filter, so the saved
+// template is visible and selected.
+func TestTextTemplatesReloadClearsFilter(t *testing.T) {
+	t.Parallel()
+	v := &textTemplatesView{items: ttNamed("Bug report", "Release notes"), query: "bug"}
+	v.onData(textTemplatesDataMsg{items: ttNamed("Bug report", "Release notes", "Zebra"), selectID: "t02"})
+	if v.query != "" || v.typing || v.sel != 2 {
+		t.Fatalf("query %q typing %v sel %d", v.query, v.typing, v.sel)
+	}
+}
+
+// `/` on an empty list opens nothing: n still adds, esc still closes.
+func TestTextTemplatesSlashOnEmptyListIgnored(t *testing.T) {
+	t.Parallel()
+	v := &textTemplatesView{}
+	v.update(Model{width: 100, height: 40}, keyMsg("/"))
+	if v.typing {
+		t.Fatal("/ opened a search over an empty list")
+	}
+}
+
+// A query wider than the header keeps its newest characters and the cursor.
+func TestTextTemplatesLongQueryKeepsItsTail(t *testing.T) {
+	t.Parallel()
+	m := Model{width: 60, height: 30}
+	v := &textTemplatesView{items: ttNamed("Bug report"), typing: true, query: strings.Repeat("a", 80) + "TAIL"}
+	box := plain(v.box(m))
+	if !strings.Contains(box, "TAIL█") {
+		t.Errorf("the query's end and cursor were cut\n%s", box)
+	}
+	for i, l := range strings.Split(box, "\n") {
+		if lipgloss.Width(l) > m.width {
+			t.Errorf("line %d is %d wide", i, lipgloss.Width(l))
+		}
+	}
+}
