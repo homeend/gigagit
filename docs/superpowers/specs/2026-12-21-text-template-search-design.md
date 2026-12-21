@@ -16,7 +16,7 @@ as `/` does in other gg lists.
 - With a locked filter: `enter`, `e`, `d` act on the selected visible row;
   `/` reopens the prompt with the query; the first `esc` clears the filter,
   the second closes the window.
-- No match: `(no matches)`; the text pane and variables lines are empty and
+- No match: `(no match)`; the text pane and variables lines are empty and
   enter/e/d do nothing.
 - After a save or delete the filter is cleared, so the saved template is
   visible and selected.

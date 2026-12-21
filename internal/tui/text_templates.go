@@ -250,7 +250,7 @@ func (v *textTemplatesView) updateBrowse(m Model, msg tea.KeyMsg) (Model, tea.Cm
 	}
 	switch msg.String() {
 	case "/":
-		v.typing = true
+		v.typing = len(v.items) > 0 // nothing to search in an empty list
 	case "j":
 		v.moveSel(1)
 	case "k":
@@ -267,6 +267,21 @@ func (v *textTemplatesView) updateBrowse(m Model, msg tea.KeyMsg) (Model, tea.Cm
 		}
 	}
 	return m, nil
+}
+
+// tailCut keeps the last characters of s that fit w columns, led by "…"
+// when it had to cut.
+func tailCut(s string, w int) string {
+	if lipgloss.Width(s) <= w {
+		return s
+	}
+	r := []rune(s)
+	for i := range r {
+		if lipgloss.Width(string(r[i:]))+1 <= w {
+			return "…" + string(r[i:])
+		}
+	}
+	return ""
 }
 
 // moveSel moves the list cursor among the shown rows; a new selection shows
@@ -607,10 +622,15 @@ func (v *textTemplatesView) renderedBox(m Model) string {
 func (v *textTemplatesView) browseBox(m Model) string {
 	g := v.geometry(m)
 	header := i18n.T("Text templates")
-	if v.typing {
-		header += "  /" + v.query + "█"
-	} else if v.query != "" {
-		header += "  /" + v.query
+	if v.typing || v.query != "" {
+		cursor := ""
+		if v.typing {
+			cursor = "█"
+		}
+		// A query wider than the line keeps its newest characters: the end
+		// is where the typing happens.
+		room := g.textW - lipgloss.Width(header) - 3 - lipgloss.Width(cursor)
+		header += "  /" + tailCut(v.query, room) + cursor
 	}
 	parts := []string{header, ""}
 	if v.loading {

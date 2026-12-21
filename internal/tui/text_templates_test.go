@@ -1228,3 +1228,29 @@ func TestTextTemplatesReloadClearsFilter(t *testing.T) {
 		t.Fatalf("query %q typing %v sel %d", v.query, v.typing, v.sel)
 	}
 }
+
+// `/` on an empty list opens nothing: n still adds, esc still closes.
+func TestTextTemplatesSlashOnEmptyListIgnored(t *testing.T) {
+	t.Parallel()
+	v := &textTemplatesView{}
+	v.update(Model{width: 100, height: 40}, keyMsg("/"))
+	if v.typing {
+		t.Fatal("/ opened a search over an empty list")
+	}
+}
+
+// A query wider than the header keeps its newest characters and the cursor.
+func TestTextTemplatesLongQueryKeepsItsTail(t *testing.T) {
+	t.Parallel()
+	m := Model{width: 60, height: 30}
+	v := &textTemplatesView{items: ttNamed("Bug report"), typing: true, query: strings.Repeat("a", 80) + "TAIL"}
+	box := plain(v.box(m))
+	if !strings.Contains(box, "TAIL█") {
+		t.Errorf("the query's end and cursor were cut\n%s", box)
+	}
+	for i, l := range strings.Split(box, "\n") {
+		if lipgloss.Width(l) > m.width {
+			t.Errorf("line %d is %d wide", i, lipgloss.Width(l))
+		}
+	}
+}

@@ -192,7 +192,8 @@ function onKey(e) {
       move(step);
     } else if (e.key === "Enter") {
       e.preventDefault();
-      setFilter(filterQ, false);
+      // An IME commit's Enter belongs to the composition, not the filter.
+      if (!e.isComposing && e.key !== "Process") setFilter(filterQ, false);
     }
     return true;
   }
@@ -229,7 +230,7 @@ function onKey(e) {
       startFill();
       break;
     case "/":
-      setFilter(filterQ, true);
+      if (rows().length) setFilter(filterQ, true); // nothing to search in an empty list
       break;
     case "n":
       mode = { kind: "form", t: null };
@@ -511,6 +512,8 @@ function confirmHTML() {
 
 function render() {
   if (!data) return;
+  const old = $("tt-filter");
+  const caret = old && document.activeElement === old ? old.selectionStart : null;
   if (mode && mode.kind === "rendering") return; // keep the screen while waiting
   const box = $("texttemplates-box");
   let body;
@@ -541,12 +544,13 @@ function render() {
   }
   const ff = box.querySelector("#tt-filter");
   if (ff) {
-    // The filter keeps its query across redraws; it takes the focus only
-    // while it has the keys (a kept query leaves them to the list).
+    // The filter keeps its query and caret across redraws; it takes the
+    // focus only while it has the keys (a kept query leaves them to the list).
     ff.value = filterQ;
     if (filterOpen) {
       ff.focus();
-      ff.setSelectionRange(filterQ.length, filterQ.length);
+      const at = Math.min(caret == null ? filterQ.length : caret, filterQ.length);
+      ff.setSelectionRange(at, at);
     }
   } else {
     const first = box.querySelector("input");
@@ -620,7 +624,9 @@ $("texttemplates-box").addEventListener("click", (e) => {
 // again. A pending error stays.
 $("texttemplates-box").addEventListener("input", (e) => {
   if (e.target.id === "tt-filter") {
-    setFilter(e.target.value, true);
+    // Mid-composition (an IME) the field must not be redrawn: that would
+    // drop the composition. compositionend applies the result.
+    if (!e.isComposing) setFilter(e.target.value, true);
     return;
   }
   if (mode && mode.kind === "form" && mode.note) {
@@ -628,6 +634,16 @@ $("texttemplates-box").addEventListener("input", (e) => {
     mode.warned = undefined;
     paintFormNotice();
   }
+});
+
+$("texttemplates-box").addEventListener("compositionend", (e) => {
+  if (e.target.id === "tt-filter") setFilter(e.target.value, true);
+});
+
+// A click into a kept query's field gives it the keys again, so letters
+// typed there stay query text after an arrow redraws the list.
+$("texttemplates-box").addEventListener("focusin", (e) => {
+  if (e.target.id === "tt-filter") filterOpen = true;
 });
 
 $("texttemplates-box").addEventListener("dblclick", (e) => {
