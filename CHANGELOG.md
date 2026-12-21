@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Text templates: search by title
+
+### Added
+- **`/` searches the text templates window (alt+x) by title**, in the TUI
+  and gg web. Typing narrows the list to titles containing the text (case
+  ignored); arrows move among the matches, `enter` keeps the search and gives
+  the keys back (`enter`, `e`, `d` act on the shown row), `esc` drops it. With
+  a kept search the first `esc` clears it, the next closes the window. A save
+  or delete clears the search so the template it lands on is shown.
+
 ## gg web: mark branches in the sidebar
 
 ### Added
