@@ -497,6 +497,7 @@ func (m Model) bookmarkRemovePrompt() (Model, tea.Cmd) {
 			Prompt:  i18n.T("Remove bookmark %s?", b.Path),
 			Options: []string{"Remove", "Cancel"},
 		},
+		sel: 1, // default highlight = Cancel
 		onResolve: func(m Model, opt string) (tea.Model, tea.Cmd) {
 			if opt == "Remove" {
 				return m, m.bookmarkRemoveCmd(b.ID)

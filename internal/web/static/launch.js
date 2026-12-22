@@ -339,7 +339,7 @@ async function applyResult(t) {
     // The one modal may hold an operation's decision: never take it over —
     // the message waits in the AI tasks tab (enter → apply).
     if (state.op || layers.some((l) => l.id === "modal")) return toast("commit message from " + t.agent + " ready — ctrl+\\");
-    return showLocalConfirm("A commit message from " + t.agent + " is ready. Replace the one you typed?", ["replace", "keep"], (o) => {
+    return showLocalConfirm("A commit message from " + t.agent + " is ready. Replace the one you typed?", ["keep", "replace"], (o) => {
       if (o === "replace") ta.value = text;
     });
   }

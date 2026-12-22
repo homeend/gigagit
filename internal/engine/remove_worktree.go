@@ -40,9 +40,9 @@ func (op RemoveWorktree) Run(ctx context.Context, deps OpDeps) (Result, error) {
 	}
 
 	// Decision 1: scope. A detached worktree has no branch to offer.
-	scopeOpts := []string{"worktree-only", "abort"}
+	scopeOpts := []string{"abort", "worktree-only"}
 	if op.Branch != "" {
-		scopeOpts = []string{"worktree-only", "worktree-and-branch", "abort"}
+		scopeOpts = []string{"abort", "worktree-only", "worktree-and-branch"}
 	}
 	scope, err := deps.decide(ctx, PromptReq("remove-scope", "Remove worktree at %s?", scopeOpts, op.Path))
 	if err != nil {
@@ -64,7 +64,7 @@ func (op RemoveWorktree) Run(ctx context.Context, deps OpDeps) (Result, error) {
 			// reason "initializing"; even `remove --force` refuses until it is
 			// unlocked. Make the unlock a deliberate choice — a worktree a user
 			// locked on purpose deserves the same consent.
-			choice, derr := deps.decide(ctx, PromptReq("worktree-locked", "Worktree %s is locked (an interrupted create leaves it locked). Unlock and remove?", []string{"unlock-and-remove", "abort"}, op.Path))
+			choice, derr := deps.decide(ctx, PromptReq("worktree-locked", "Worktree %s is locked (an interrupted create leaves it locked). Unlock and remove?", []string{"abort", "unlock-and-remove"}, op.Path))
 			if derr != nil {
 				return Result{}, derr
 			}
@@ -78,7 +78,7 @@ func (op RemoveWorktree) Run(ctx context.Context, deps OpDeps) (Result, error) {
 				return Result{}, fmt.Errorf("remove worktree (after unlock): %w", err)
 			}
 		} else {
-			force, derr := deps.decide(ctx, PromptReq("worktree-dirty", "Cannot remove %s cleanly (it may have uncommitted changes). Force?", []string{"force", "abort"}, op.Path))
+			force, derr := deps.decide(ctx, PromptReq("worktree-dirty", "Cannot remove %s cleanly (it may have uncommitted changes). Force?", []string{"abort", "force"}, op.Path))
 			if derr != nil {
 				return Result{}, derr
 			}
@@ -98,7 +98,7 @@ func (op RemoveWorktree) Run(ctx context.Context, deps OpDeps) (Result, error) {
 	if scope.Option == "worktree-and-branch" && op.Branch != "" {
 		deps.emit(ctx, Progress{Step: "deleting branch", Detail: op.Branch})
 		if err := deps.Repo.DeleteBranch(ctx, op.Branch, false); err != nil {
-			choice, derr := deps.decide(ctx, PromptReq("branch-unmerged", "Branch %s is not fully merged; force-delete discards its unmerged commits.", []string{"force-delete", "keep"}, op.Branch))
+			choice, derr := deps.decide(ctx, PromptReq("branch-unmerged", "Branch %s is not fully merged; force-delete discards its unmerged commits.", []string{"keep", "force-delete"}, op.Branch))
 			if derr != nil {
 				return Result{}, derr
 			}

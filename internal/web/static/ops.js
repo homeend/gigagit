@@ -633,7 +633,7 @@ function handleOpEvent(ev) {
     // A GitHub send started on this page kept its plan (prsend.js): the
     // confirm draws what will be posted, not the engine's English summary.
     const plan = state.op && state.op.sendPlan;
-    const shown = plan && ev.id === "forge.send" ? sendDecision(ev, plan, esc) : ev;
+    const shown = plan && ev.id === "forge.send" ? sendDecision(ev, plan, esc, (state.op && state.op.repoTag) || "") : ev;
     // A plain question names the repository the op started in (workspace tag);
     // a built body (the send confirm) is drawn as built.
     showModal(shown.html ? shown : { ...shown, prompt: ((state.op && state.op.repoTag) || "") + shown.prompt });
@@ -978,7 +978,7 @@ $("conflict-abort").addEventListener("click", () => {
   const op = state.conflict.op;
   showRepoConfirm(
     "Abort the paused " + op + "? Conflict resolutions so far are discarded.",
-    ["abort " + op, "cancel"],
+    ["cancel", "abort " + op],
     (o) => { if (o !== "cancel") startOp({ op: "abort" }, "abort " + op); }
   );
 });
@@ -987,7 +987,7 @@ $("conflict-discard").addEventListener("click", () => {
   if (opBusy() || !state.conflict) return;
   showRepoConfirm(
     "Discard the conflicted application? Conflicted files return to HEAD; other local changes and the stash are kept, so the apply can be retried.",
-    ["discard", "cancel"],
+    ["cancel", "discard"],
     (o) => { if (o !== "cancel") startOp({ op: "abort-apply" }, "discarding conflicted apply"); }
   );
 });

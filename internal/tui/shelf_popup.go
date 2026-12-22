@@ -464,6 +464,7 @@ func (m Model) shelfPopupRemovePrompt() (Model, tea.Cmd) {
 			Prompt:  i18n.T("Remove %s from the shelf? (the frozen copy is destroyed)", e.Origin.Path),
 			Options: []string{"Remove", "Cancel"},
 		},
+		sel: 1, // default highlight = Cancel
 		onResolve: func(m Model, opt string) (tea.Model, tea.Cmd) {
 			if opt == "Remove" {
 				return m, m.shelfRemoveCmd(e.ID)

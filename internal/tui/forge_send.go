@@ -127,13 +127,15 @@ const (
 
 // sendConfirmText is the forge.send prompt in the user's language: target,
 // body, every item, every skipped item with its reason — what will be posted.
-func sendConfirmText(p engine.SendPlan) string { return sendConfirmTextFit(p, 0, 0) }
+func sendConfirmText(p engine.SendPlan) string { return sendConfirmTextFit(p, "", 0, 0) }
 
 // sendConfirmTextFit is sendConfirmText laid out for a modal w columns wide
 // with room for maxRows prompt rows (0 = no limit): the body and the rows are
 // counted AFTER wrapping, so a long AI overview never pushes the target or
 // the options off the screen (Review Focus 4). Item rows are cut, not wrapped.
-func sendConfirmTextFit(p engine.SendPlan, w, maxRows int) string {
+// tag is the repository name the modal will put before the first line ("" =
+// none): it is counted here, and that line is left for the modal to wrap.
+func sendConfirmTextFit(p engine.SendPlan, tag string, w, maxRows int) string {
 	wrap := func(s string) []string {
 		if w <= 0 {
 			return []string{s}
@@ -143,19 +145,24 @@ func sendConfirmTextFit(p engine.SendPlan, w, maxRows int) string {
 		}
 		return []string{""}
 	}
-	var out []string
+	var head string
 	switch p.Mode {
 	case engine.SendFinish:
-		out = append(out, wrap(i18n.T("Finish sending to %s:", p.Target))...)
+		head = i18n.T("Finish sending to %s:", p.Target)
 	case engine.SendDiscard:
-		out = append(out, wrap(i18n.T("Discard gg's pending review on %s:", p.Target))...)
+		head = i18n.T("Discard gg's pending review on %s:", p.Target)
 	default:
-		out = append(out, wrap(i18n.T("Send to %s:", p.Target))...)
+		head = i18n.T("Send to %s:", p.Target)
+	}
+	out, tagRows := wrap(head), 0
+	if tag != "" {
+		tagRows = len(wrap("["+tag+"] "+head)) - 1
+		out = []string{head}
 	}
 	if p.Pending != "" && p.Mode == engine.SendReview {
 		out = append(out, wrap(i18n.T("You have a review pending on GitHub: these comments join it and it is submitted."))...)
 	}
-	budget := maxRows - len(out)
+	budget := maxRows - len(out) - tagRows
 	if maxRows <= 0 {
 		budget = 1 << 30
 	}

@@ -266,7 +266,7 @@ const markActs = (w) => markRows(w).map((r) => ({
 // confirmRelease asks before taking a worktree away from a live agent.
 function confirmRelease(w, r) {
   if (opBusy()) return opLine("another operation is running — try again when it ends", true);
-  showRepoConfirm(r.agent + " is working in " + wtLeaf(w.path) + ". Release its claim?", ["Release", "Cancel"], async (opt) => {
+  showRepoConfirm(r.agent + " is working in " + wtLeaf(w.path) + ". Release its claim?", ["Cancel", "Release"], async (opt) => {
     if (opt !== "Release") return;
     try {
       await postJSON("/api/worktree/release-claim", { path: w.path });

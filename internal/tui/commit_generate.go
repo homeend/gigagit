@@ -164,10 +164,11 @@ func (m Model) topCommitPopup() *commitPopup {
 }
 
 // updateOffer drives the ask-before-replace box for a result that arrived
-// while the box had text: y/enter replaces, esc/n keeps the current text.
+// while the box had text: y replaces, esc/n keeps the current text. Enter does
+// nothing: the user may be typing when the offer appears.
 func (p *commitPopup) updateOffer(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 	switch msg.String() {
-	case "y", "enter":
+	case "y":
 		from := p.offerFrom
 		p.fill(p.offer)
 		m.statusMsg = i18n.T("message from %s", from)
@@ -183,6 +184,6 @@ func (p *commitPopup) offerBox(m Model) string {
 	subject, _ := splitMessage(p.offer)
 	content := i18n.T("Replace current message with %s's?", p.offerFrom) + "\n\n" +
 		truncate(subject, popupTextWidth(popupInnerWidth(w))) + "\n\n" +
-		i18n.T("[y]es / [enter]  [esc] no")
+		i18n.T("[y]es  [esc] no")
 	return st().modalStyle.Width(popupInnerWidth(w)).Render(content) + "\n"
 }

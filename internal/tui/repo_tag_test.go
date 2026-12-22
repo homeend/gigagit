@@ -202,3 +202,19 @@ func TestStashDropShowsRepoTag(t *testing.T) {
 	}
 	t.Fatal("no stash-drop row")
 }
+
+// The tag stays on one line at every width it fits: it starts the prompt, so
+// only a tag wider than the popup is broken.
+func TestModalKeepsRepoTagWhole(t *testing.T) {
+	t.Parallel()
+	const tag = "[api (billing)]"
+	for w := 20; w < 100; w++ {
+		m := New(nil)
+		m.width, m.height = w, 30
+		m.modal = &decisionState{repo: "api (billing)",
+			req: engine.DecisionRequest{Prompt: "Delete branch feature/some-long-branch-name?", Options: []string{"abort", "delete"}}}
+		if prompt, _ := m.modalLines(); !strings.HasPrefix(prompt[0], tag) {
+			t.Fatalf("width %d breaks the tag: %q", w, prompt)
+		}
+	}
+}

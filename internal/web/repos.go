@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/homeend/gigagit/internal/repos"
+	"github.com/homeend/gigagit/internal/workspace"
 )
 
 // handleRepos lists the machine's MRU registry (previously-opened repos) —
@@ -20,11 +21,16 @@ func (s *Server) handleRepos(w http.ResponseWriter, r *http.Request) {
 	// remote names; the details lane adds the common dirs (a checkout with
 	// its worktrees).
 	proj := repos.Projects(entries, nil)
+	names, paths := make([]string, len(entries)), make([]string, len(entries))
+	for i, e := range entries {
+		names[i], paths[i] = repos.Name(e), e.Path
+	}
+	names = workspace.HeadingLabels(names, paths) // two "api" are told apart
 	rows := make([]map[string]any, 0, len(entries))
-	for _, e := range entries {
+	for i, e := range entries {
 		rows = append(rows, map[string]any{
 			"path":        e.Path,
-			"name":        repos.Name(e),
+			"name":        names[i],
 			"current":     served != "" && sameRepoPath(e.Path, served),
 			"last_opened": e.LastOpened,
 			"project":     projectOrNil(proj, e.Path),

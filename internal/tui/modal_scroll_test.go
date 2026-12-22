@@ -23,6 +23,9 @@ func TestEscKeepsWhenKeepIsFirst(t *testing.T) {
 		{[]string{"keep", "force-delete"}, "keep"},
 		{[]string{"force-delete", "keep"}, "keep"},
 		{[]string{"keep", "abort"}, "abort"},
+		{[]string{"cancel", "proceed"}, "cancel"},
+		{[]string{"cancel", "overwrite"}, "cancel"},
+		{[]string{"soft", "mixed", "hard", "cancel"}, "cancel"},
 	} {
 		if got := abortOption(tc.opts); got != tc.want {
 			t.Errorf("abortOption(%v) = %q, want %q", tc.opts, got, tc.want)

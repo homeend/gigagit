@@ -52,8 +52,8 @@ async function openRepoLocation(done) {
   pushLayer("repoloc", $("repoloc"), {
     onKey: (e) => {
       if (confirm) {
-        // The TUI's: y / enter overwrite, anything else cancels.
-        if (e.key === "y" || e.key === "Y" || e.key === "Enter") run(confirm.action, true);
+        // The TUI's: y overwrites, anything else (enter too) cancels.
+        if (e.key === "y" || e.key === "Y") run(confirm.action, true);
         else {
           confirm = null;
           render();

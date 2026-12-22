@@ -362,6 +362,7 @@ func (p *versionsPopup) onDelete(m Model) (Model, tea.Cmd) {
 			Prompt:  i18n.T("Delete this version of %s?", branch),
 			Options: []string{"Delete", "Cancel"},
 		},
+		sel: 1, // default highlight = Cancel
 		onResolve: func(m Model, opt string) (tea.Model, tea.Cmd) {
 			if opt == "Delete" {
 				return m, m.versionDeleteCmd(gen, branch, ref)

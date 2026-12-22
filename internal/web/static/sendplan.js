@@ -30,10 +30,11 @@ function plural(n, one, many) {
 }
 
 // sendConfirmHTML is the modal's body: where it goes, the review body, every
-// item (capped) and every item that will NOT be sent, with why.
-export function sendConfirmHTML(plan, esc) {
+// item (capped) and every item that will NOT be sent, with why. tag is the
+// workspace member the send belongs to, "[name] " ("" outside a workspace).
+export function sendConfirmHTML(plan, esc, tag = "") {
   const p = plan || {};
-  let h = `<div class="sc-target">Send to <b>${esc(p.target || "")}</b></div>`;
+  let h = `<div class="sc-target">${esc(tag)}Send to <b>${esc(p.target || "")}</b></div>`;
   if (p.mode === "finish") h += `<div class="sc-note">finish the interrupted send: submit the review it left pending on GitHub</div>`;
   if (p.mode === "discard") h += `<div class="sc-note">discard the interrupted send: delete the review it left pending — none of it is posted</div>`;
   // A review joining the user's own pending one says so (finish/discard ARE that review).
@@ -63,8 +64,8 @@ export function sendConfirmHTML(plan, esc) {
 
 // sendDecision is a forge.send decision event dressed for the modal: the
 // plan's HTML and a label per option (the options themselves unchanged).
-export function sendDecision(ev, plan, esc) {
+export function sendDecision(ev, plan, esc, tag = "") {
   const labels = {};
   for (const o of ev.options || []) labels[o] = sendOptionLabel(o);
-  return { ...ev, html: sendConfirmHTML(plan, esc), labels };
+  return { ...ev, html: sendConfirmHTML(plan, esc, tag), labels };
 }

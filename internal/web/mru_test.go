@@ -3,7 +3,9 @@ package web
 import (
 	"context"
 	"net/http"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -105,5 +107,33 @@ func TestReposMarksServedRepoCurrent(t *testing.T) {
 	}
 	if seen[other] {
 		t.Errorf("a different repo %s marked current: %+v", other, out.Repos)
+	}
+}
+
+// Two repositories with one directory name are told apart in the switcher.
+func TestReposEndpointLabelsSameNames(t *testing.T) {
+	t.Parallel()
+	srv := New(domain.Open(newRepoDir(t, 1)))
+	srv.reposPath = filepath.Join(t.TempDir(), "repos.toml")
+	root := t.TempDir()
+	for i, p := range []string{"shop/api", "billing/api", "web"} {
+		dir := filepath.Join(root, filepath.FromSlash(p))
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := repos.Touch(srv.reposPath, dir, "", time.Unix(int64(1000-i), 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out reposResp
+	if code := getJSON(t, serve(t, srv), "/api/repos", &out); code != http.StatusOK {
+		t.Fatalf("code = %d", code)
+	}
+	var names []string
+	for _, r := range out.Repos {
+		names = append(names, r.Name)
+	}
+	if got := strings.Join(names, "|"); got != "api (shop)|api (billing)|web" {
+		t.Fatalf("names = %q", got)
 	}
 }

@@ -51,7 +51,7 @@ func (op Reset) Run(ctx context.Context, deps OpDeps) (Result, error) {
 			return Result{}, err
 		}
 		if !anc {
-			confirm, derr := deps.decide(ctx, PromptReq("reset-confirm", "Commit %s is not on the current branch; reset will move the branch onto it", []string{"proceed", "cancel"}, op.Commit))
+			confirm, derr := deps.decide(ctx, PromptReq("reset-confirm", "Commit %s is not on the current branch; reset will move the branch onto it", []string{"cancel", "proceed"}, op.Commit))
 			if derr != nil {
 				return Result{}, derr
 			}

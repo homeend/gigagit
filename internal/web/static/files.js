@@ -6499,7 +6499,7 @@ function markedRows() {
       label: "discard " + n + " marked", danger: true,
       act: () => showRepoConfirm(
         "Discard the " + n + " marked file" + (n > 1 ? "s" : "") + "? Tracked edits are reverted, untracked files are deleted. This cannot be undone.",
-        ["discard", "abort"],
+        ["abort", "discard"],
         (o) => { if (o === "discard") startOp({ op: "discard", paths: stageable }, "discard " + n + " marked"); }
       ),
     });
@@ -6676,7 +6676,7 @@ $("files-list").addEventListener("contextmenu", (e) => {
       label: "discard changes", danger: true,
       act: () => showRepoConfirm(
         "Discard changes to " + f.path + "? This cannot be undone.",
-        ["discard", "abort"],
+        ["abort", "discard"],
         (o) => { if (o === "discard") startOp({ op: "discard", path: f.path }, "discard " + f.path); }
       ),
     });
@@ -6685,7 +6685,7 @@ $("files-list").addEventListener("contextmenu", (e) => {
       label: "delete untracked file", danger: true,
       act: () => showRepoConfirm(
         "Delete untracked " + f.path + "? This cannot be undone.",
-        ["discard", "abort"],
+        ["abort", "discard"],
         (o) => { if (o === "discard") startOp({ op: "discard", path: f.path }, "discard " + f.path); }
       ),
     });
@@ -6699,7 +6699,7 @@ $("files-list").addEventListener("contextmenu", (e) => {
       label: "discard all changes", danger: true,
       act: () => showRepoConfirm(
         "Discard ALL unstaged changes? Tracked edits are reverted AND untracked files are deleted. Staged changes are kept. This cannot be undone.",
-        ["discard", "abort"],
+        ["abort", "discard"],
         (o) => { if (o === "discard") startOp({ op: "discard", all: true }, "discard all"); }
       ),
     });

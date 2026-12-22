@@ -68,7 +68,7 @@ func (op RestoreBranchVersion) Run(ctx context.Context, deps OpDeps) (Result, er
 		if dirty {
 			resp, perr := deps.decide(ctx, PromptReq("restore-dirty",
 				"the working tree has uncommitted changes; restoring %s discards them",
-				[]string{"proceed", "cancel"}, op.Branch))
+				[]string{"cancel", "proceed"}, op.Branch))
 			if perr != nil {
 				return Result{}, perr
 			}

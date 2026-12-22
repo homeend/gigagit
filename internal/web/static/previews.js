@@ -639,7 +639,7 @@ function showPreviewMenu(e, x, y) {
     label: "remove preview",
     danger: true,
     act: () =>
-      showLocalConfirm("Remove the preview " + e.label + "?", ["remove", "abort"], (o) => {
+      showLocalConfirm("Remove the preview " + e.label + "?", ["abort", "remove"], (o) => {
         if (o === "remove") removePreview(e);
       }),
   });
@@ -701,7 +701,7 @@ async function removeSaved(e) {
 }
 
 function confirmRemoveSaved(e, what) {
-  showLocalConfirm("Remove the " + what + " " + e.label + "?", ["remove", "abort"], (o) => {
+  showLocalConfirm("Remove the " + what + " " + e.label + "?", ["abort", "remove"], (o) => {
     if (o === "remove") removeSaved(e);
   });
 }

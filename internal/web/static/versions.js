@@ -169,7 +169,7 @@ function showVersionMenu(branch, v, x, y) {
         label: "delete this snapshot",
         danger: true,
         act: () =>
-          showRepoConfirm("Delete the " + v.op + " snapshot at " + v.short + "?", ["delete", "abort"], (o) => {
+          showRepoConfirm("Delete the " + v.op + " snapshot at " + v.short + "?", ["abort", "delete"], (o) => {
             if (o !== "delete") return;
             closeVersions();
             closeVersionBranches(); // reached via the picker: its rows are now stale

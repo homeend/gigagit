@@ -35,8 +35,9 @@ const plan = { target: "o/r #7", mode: "review", verdict: true, body: "line1\n<b
   skipped: [{ label: "b.go:3 old", reason: "its lines changed" }] };
 const html = sendConfirmHTML(plan, esc);
 const ev = sendDecision({ id: "forge.send", prompt: "Send to …", options: ["comment", "approve", "request-changes", "abort"] }, plan, esc);
+const tagged = sendDecision({ options: ["send", "abort"] }, plan, esc, "[<api> (work)] ").html;
 const finish = sendConfirmHTML({ target: "o/r #7", mode: "finish", has_pending: true, items: [{ label: "k1" }], skipped: [] }, esc);
-console.log(JSON.stringify({ html, finish, labels: ev.labels, evhtml: ev.html === html, cap: SEND_CONFIRM_CAP,
+console.log(JSON.stringify({ html, tagged, finish, labels: ev.labels, evhtml: ev.html === html, cap: SEND_CONFIRM_CAP,
   pending: sendOptionLabel("submit-with-pending"), abort: sendOptionLabel("abort"), odd: sendOptionLabel("odd") }));
 `
 	if err := os.WriteFile(filepath.Join(dir, "run.mjs"), []byte(runner), 0o644); err != nil {
@@ -47,7 +48,8 @@ console.log(JSON.stringify({ html, finish, labels: ev.labels, evhtml: ev.html ==
 		t.Fatalf("node: %v\n%s", err, out)
 	}
 	var got struct {
-		HTML, Finish        string
+		HTML, Tagged        string
+		Finish              string
 		Labels              map[string]string
 		EvHTML              bool
 		Cap                 int
@@ -63,6 +65,10 @@ console.log(JSON.stringify({ html, finish, labels: ev.labels, evhtml: ev.html ==
 	}
 	if strings.Contains(got.HTML, "remark 30") || strings.Contains(got.HTML, "<b>x") {
 		t.Errorf("not capped or not escaped:\n%s", got.HTML)
+	}
+	// In a workspace the confirm starts with the member's name, escaped.
+	if want := `<div class="sc-target">[&lt;api> (work)] Send to <b>`; !strings.HasPrefix(got.Tagged, want) || strings.HasPrefix(got.HTML, `<div class="sc-target">[`) {
+		t.Errorf("tagged confirm starts %.80q, want %q", got.Tagged, want)
 	}
 	if !strings.Contains(got.Finish, "interrupted send") || strings.Contains(got.Finish, "join it") {
 		t.Errorf("a finish confirm says what it finishes, and nothing about joining:\n%s", got.Finish)
@@ -85,7 +91,7 @@ func TestOpsShowsTheSendConfirmFromThePlan(t *testing.T) {
 	}
 	js := string(b)
 	for _, want := range []string{
-		`plan && ev.id === "forge.send" ? sendDecision(ev, plan, esc) : ev`,
+		`plan && ev.id === "forge.send" ? sendDecision(ev, plan, esc, (state.op && state.op.repoTag) || "") : ev`,
 		`if (ev.html) $("modal-prompt").innerHTML = ev.html;`,
 		`(ev.labels && ev.labels[o]) || o`,
 	} {

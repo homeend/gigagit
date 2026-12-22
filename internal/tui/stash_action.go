@@ -35,6 +35,7 @@ func (m Model) stashActionRows() []actionRow {
 					Prompt:  i18n.T("Drop %s?", e.Ref),
 					Options: []string{"Drop", "Cancel"},
 				},
+				sel: 1, // default highlight = Cancel
 				onResolve: func(m Model, opt string) (tea.Model, tea.Cmd) {
 					if opt == "Drop" {
 						return m.startOp(engine.StashDrop{Ref: e.Ref})

@@ -135,7 +135,7 @@ function resolveConflictWholeFile(f, row) {
   }
   showRepoConfirm(
     "Delete " + f.path + " to resolve the conflict? The version still in your working tree goes with it.",
-    ["delete", "abort"],
+    ["abort", "delete"],
     (o) => { if (o === "delete") run(); }
   );
 }

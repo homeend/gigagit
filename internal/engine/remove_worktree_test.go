@@ -332,7 +332,7 @@ func TestRemoveWorktreeDetachedOffersNoBranchOption(t *testing.T) {
 			opts = d.Request.Options
 		}
 	}
-	want := []string{"worktree-only", "abort"}
+	want := []string{"abort", "worktree-only"}
 	if strings.Join(opts, ",") != strings.Join(want, ",") {
 		t.Fatalf("detached scope options = %v, want %v", opts, want)
 	}

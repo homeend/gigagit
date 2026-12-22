@@ -12,6 +12,7 @@ import (
 
 	"github.com/homeend/gigagit/internal/domain"
 	"github.com/homeend/gigagit/internal/repos"
+	"github.com/homeend/gigagit/internal/workspace"
 )
 
 // seededModel returns a loaded model whose statePath is a temp registry
@@ -472,5 +473,55 @@ func TestRepoPopupTKeyIsLiteralWhileFiltering(t *testing.T) {
 	p.update(m, runeKey("T"))
 	if p.query != "T" {
 		t.Fatalf(`"T" while filtering must be a literal char; query=%q`, p.query)
+	}
+}
+
+// Two repositories with one directory name are told apart as the workspace
+// headings do it; the label does not change while a filter hides the other.
+func TestRepoPopupLabelsSameNamedRepos(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	shop, billing := filepath.FromSlash("/src/shop/api"), filepath.FromSlash("/src/billing/api")
+	p := &repoPopup{now: now, entries: []repos.Entry{
+		{Path: shop, LastOpened: now},
+		{Path: billing, LastOpened: now},
+		{Path: filepath.FromSlash("/src/web"), LastOpened: now},
+	}}
+	names := func() (out []string) {
+		vis := p.visible()
+		for i := range vis {
+			out = append(out, p.rowName(vis, i))
+		}
+		return out
+	}
+	if got := strings.Join(names(), "|"); got != "api (shop)|api (billing)|web" {
+		t.Fatalf("names = %q", got)
+	}
+	p.query = "api (bill"
+	if got := strings.Join(names(), "|"); got != "api (billing)" {
+		t.Fatalf("filtered names = %q", got)
+	}
+	p.query = ""
+	if w, _, _ := p.tableCols(120); w != len("api (billing)") {
+		t.Fatalf("name column = %d, want room for the longest label", w)
+	}
+	// Removing the namesake frees the plain name.
+	p.entries = p.entries[1:]
+	if got := strings.Join(names(), "|"); got != "api|web" {
+		t.Fatalf("after removal: %q", got)
+	}
+}
+
+// A workspace row names its same-named members apart, and the filter finds
+// them by that text.
+func TestRepoPopupWorkspaceRowLabelsMembers(t *testing.T) {
+	t.Parallel()
+	e := workspace.Entry{Name: "w", Repos: []string{filepath.FromSlash("/src/shop/api"), filepath.FromSlash("/src/billing/api")}}
+	if got := wsRowText(e); !strings.Contains(got, "api (shop), api (billing)") {
+		t.Fatalf("row = %q", got)
+	}
+	p := &repoPopup{workspaces: []workspace.Entry{e}, query: "api (bill"}
+	if len(p.wsVisible()) != 1 {
+		t.Fatal("the filter misses the member label")
 	}
 }
