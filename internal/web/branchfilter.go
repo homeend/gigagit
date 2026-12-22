@@ -11,6 +11,7 @@ import (
 	"github.com/homeend/gigagit/internal/branchfilter"
 	"github.com/homeend/gigagit/internal/config"
 	"github.com/homeend/gigagit/internal/domain"
+	"github.com/homeend/gigagit/internal/model"
 	"github.com/homeend/gigagit/internal/promptstate"
 )
 
@@ -121,13 +122,18 @@ type branchFilterSetRequest struct {
 
 // branchFilterService is the repository a filter request is about: the one on
 // screen, or the workspace member it names (allowlisted; false = not one).
-func (s *Server) branchFilterService(member string) (*domain.Service, bool) {
+func (s *Server) branchFilterService(ctx context.Context, member string) (*domain.Service, bool) {
 	if member == "" {
 		return s.service(), true
 	}
 	m, ok := s.workspaceMember(member)
 	if !ok {
 		return nil, false
+	}
+	// The member on screen is read through the VIEWED worktree, whose committed
+	// .gg.toml may differ from the main checkout's.
+	if main, err := s.service().RepoMainPath(ctx); err == nil && model.SamePath(main, m.Path) {
+		return s.service(), true
 	}
 	if m.Svc == nil {
 		return s.open(m.Path), true // pushed as missing, and back since
@@ -149,7 +155,7 @@ func (s *Server) handleBranchFilterSet(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("list must be branches or remotes"))
 		return
 	}
-	svc, ok := s.branchFilterService(req.Member)
+	svc, ok := s.branchFilterService(ctx, req.Member)
 	if !ok {
 		writeErr(w, http.StatusBadRequest, errors.New("not a member of the open workspace"))
 		return
@@ -219,12 +225,12 @@ func slotWires(all [branchfilter.MaxSlots]branchfilter.Compiled, globalPath, rep
 }
 
 func (s *Server) handleBranchFilters(w http.ResponseWriter, r *http.Request) {
-	svc, ok := s.branchFilterService(r.URL.Query().Get("member"))
+	ctx := readCtx(r)
+	svc, ok := s.branchFilterService(ctx, r.URL.Query().Get("member"))
 	if !ok {
 		writeErr(w, http.StatusBadRequest, errors.New("not a member of the open workspace"))
 		return
 	}
-	ctx := readCtx(r)
 	all, warnings, err := svc.BranchFilters(ctx)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err)

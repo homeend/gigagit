@@ -368,3 +368,25 @@ func TestWorkspaceMemberBranchFilter(t *testing.T) {
 		t.Fatalf("outside: %d %s", w.Code, w.Body)
 	}
 }
+
+// The chip of the repository on screen judges by the VIEWED worktree's config,
+// as its list does, not by the main checkout's.
+func TestWorkspaceLiveMemberFilterUsesViewedWorktree(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a, b := newRepoDir(t, 1), newRepoDir(t, 2)
+	wt := filepath.Join(t.TempDir(), "wt")
+	gitRun(t, a, "worktree", "add", "-q", "-b", "side", wt)
+	if err := os.WriteFile(filepath.Join(a, ".gg.toml"), []byte("[[branches.filter]]\nslot = 1\nprefix = \"zz\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	srv := New(domain.Open(wt))
+	srv.reposPath = filepath.Join(t.TempDir(), "repos.toml")
+	t.Cleanup(srv.Close)
+	srv.SetWorkspace(wsInfo(a, b))
+	body, _ := json.Marshal(a)
+	w := uiRequest(srv, http.MethodPut, "/api/branch-filter", `{"list":"branches","slot":1,"member":`+string(body)+`}`)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("%d %s: the viewed worktree has no such rule", w.Code, w.Body)
+	}
+}

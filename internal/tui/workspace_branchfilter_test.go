@@ -217,3 +217,94 @@ func TestGlobalFilterWriteReachesSleepingMembers(t *testing.T) {
 		t.Fatalf("B's filter = %+v", c)
 	}
 }
+
+// A member left before its first load landed is read again once asleep.
+func TestMemberLeftBeforeItsLoadIsReadAgain(t *testing.T) {
+	m, b := memberWithRememberedSlot(t, false)
+	m, ok := m.switchRepo(b, "", true)
+	if !ok {
+		t.Fatalf("switch refused: %s", m.statusMsg)
+	}
+	nm, _ := m.Update(nil)
+	m = nm.(Model)
+	m, ok = m.switchRepo(m.ws.members[0], "", true)
+	if !ok {
+		t.Fatalf("switch back refused: %s", m.statusMsg)
+	}
+	nm, cmd := m.Update(nil)
+	m = settleWorkspace(t, nm.(Model), cmd)
+	if got := b.branchFilterSlot[panelBranches]; got != 1 {
+		t.Fatalf("B's slot = %d, want the remembered 1", got)
+	}
+}
+
+// A first visit with no load in flight (a revived member) reads the config.
+func TestFirstVisitReadsAnUnreadMember(t *testing.T) {
+	m, b := memberWithRememberedSlot(t, false)
+	m, ok := m.switchRepo(b, "", true)
+	if !ok {
+		t.Fatalf("switch refused: %s", m.statusMsg)
+	}
+	nm, cmd := m.Update(nil) // the open's own load is never delivered
+	m = settleWorkspace(t, nm.(Model), cmd)
+	if got := m.branchFilterSlot[panelBranches]; got != 1 {
+		t.Fatalf("slot = %d, want the remembered 1", got)
+	}
+}
+
+// A rule made AND switched on in the page shows in the terminal after.
+func TestRuleMadeOnThePageIsReadBackWithItsSlot(t *testing.T) {
+	m, b := memberWithRememberedSlot(t, true)
+	if err := os.WriteFile(memberConfigPath(b.mainPath), []byte("[[branches.filter]]\nslot = 3\nname = \"new\"\nprefix = \"yy\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.promptStore.SetBranchFilterSlot(b.commonDir, promptstate.BranchFilterListBranches, 3); err != nil {
+		t.Fatal(err)
+	}
+	m.webActive = true
+	m, _ = m.activateTUI()
+	if c := m.asMember(1).activeBranchFilter(panelBranches); c == nil || c.Name != "new" {
+		t.Fatalf("B's filter = %+v", c)
+	}
+}
+
+// A refresh that hides the cursor's branch (no longer checked out) keeps the
+// cursor in its repository.
+func TestRefreshHidingCursorBranchStaysInRepository(t *testing.T) {
+	t.Parallel()
+	m, _ := wsSlotModel(t, "^eps$")
+	m.branches[6].IsHead = true // eps: exempt while checked out
+	m.branchFilterSlot[panelBranches] = 1
+	m.sel[panelBranches] = 7
+	if mi, n := cursorName(m); mi != 0 || n != "eps" {
+		t.Fatalf("fixture: member %d %q", mi, n)
+	}
+	key, anchor := m.panelSelKey(panelBranches), m.rowAnchor(panelBranches)
+	bs := append([]model.Branch(nil), m.branches...)
+	bs[6].IsHead = false
+	m.branches = bs
+	m.bfMemo.invalidate()
+	m = m.restoreBranchSel(key, anchor)
+	if mi, n := cursorName(m); mi != 0 || n != "delta" {
+		t.Fatalf("cursor on member %d %q, want 0 delta", mi, n)
+	}
+}
+
+// Editing a rule in Settings so it hides more keeps the cursor's repository.
+func TestRuleEditKeepsCursorInItsRepository(t *testing.T) {
+	m, _ := memberWithRememberedSlot(t, true)
+	home := memberConfigPath(m.homeRepo().mainPath)
+	m.branches = []model.Branch{{Name: "main", IsHead: true}, {Name: "a1"}, {Name: "a2"}, {Name: "a3"}}
+	m.worktrees = nil
+	m.sortModes[panelBranches] = sortDefault
+	m.focus = panelBranches
+	m.sel[panelBranches] = 4 // a3, the last row of the first group
+	m.branchFilterSlot[panelBranches], m.bfSlotsLoaded = 1, true
+	if err := os.WriteFile(home, []byte("[[branches.filter]]\nslot = 1\nname = \"n\"\nprefix = \"a\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m = m.reloadConfigAfterBranchFilterWrite()
+	if mi, n := cursorName(m); mi != 0 || n != "main" {
+		t.Fatalf("cursor on member %d %q, want 0 main", mi, n)
+	}
+}

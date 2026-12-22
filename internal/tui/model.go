@@ -706,7 +706,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if next.memberWatchKick {
 		next.memberWatchKick = false
-		cmd = tea.Batch(cmd, next.memberWatchStarts()) // sleeping members get their own watchers (member_watch.go)
+		cmd = tea.Batch(cmd, next.unreadMemberLoads(), next.memberWatchStarts()) // sleeping members get their own watchers (member_watch.go)
 	}
 	if next.memberFirstLive && !next.webActive { // blocked: as viewKick
 		// A member on screen for the first time: everything the single
@@ -716,16 +716,18 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// action gate closes — the slot's loading marker says what is
 		// still missing; a blocking reload would refuse the next alt+w.
 		next.memberFirstLive = false
-		cfgKnown := true
 		if r := next.liveRepo(); r != nil {
-			cfgKnown = next.ws == nil || r.loaded
 			r.loaded, r.everLive = true, true // its lists fill as the reads land; asleep again, it is watched like every loaded member
 		}
 		var full, forge tea.Cmd
 		next, full = next.reloadAllCmd(reloadOpts{startup: true, hardFeed: true})
 		next.noticeGen++
-		if cfgKnown { // else its load, still in flight, brings the rules: compiling none here would drop the remembered slot
+		if next.ws == nil || next.bfCfgApplied {
 			next = next.applyBranchFilterConfig()
+		} else {
+			// Its config was never read (visited before its load landed, or
+			// revived): compiling none here would drop the remembered slot.
+			cmd = tea.Batch(cmd, memberLoadCmd(next.liveRepo()))
 		}
 		next, forge = next.kickForgeProbe() // the member's own forge (its slot's flag: once per member)
 		cmd = tea.Batch(cmd, full, next.repoHealthCmd(next.noticeGen), forge)
@@ -2329,7 +2331,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Batch(previewsChain, scmd)
 			}
 		case srcBranches:
-			key := m.panelSelKey(panelBranches)
+			key, anchor := m.panelSelKey(panelBranches), m.rowAnchor(panelBranches)
 			m.branches = msg.value.([]model.Branch)
 			m = m.pruneBranchMarks()
 			m.bfMemo.invalidate()
@@ -2346,7 +2348,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m = m.markHead(branch)
 			}
 			m.identWValid = false // tracked upstreams feed the ident width; rescan in rebuild
-			m = m.restorePanelSel(panelBranches, key)
+			m = m.restoreBranchSel(key, anchor)
 			m = m.syncHeadTracking()
 			m.remoteBranches = sortRemoteBranchesLocalFirst(m.remoteBranches, m.branches)
 			m.bfMemo.invalidate()
@@ -2411,6 +2413,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case srcWorktrees:
 			keyWT := m.panelSelKey(panelWorktrees)
 			keyBr := m.panelSelKey(panelBranches)
+			anchorBr := m.rowAnchor(panelBranches)
 			p := msg.value.(worktreesPayload)
 			m.worktrees = p.worktrees
 			if r := m.liveRepo(); r != nil && r.mainKnown {
@@ -2430,7 +2433,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m = m.markHead(branch).rebuildCommitGraph()
 			}
 			m = m.restorePanelSel(panelWorktrees, keyWT)
-			m = m.restorePanelSel(panelBranches, keyBr)
+			m = m.restoreBranchSel(keyBr, anchorBr)
 		case srcFeed:
 			key := m.panelSelKey(panelCommits)
 			p := msg.value.(feedPayload)

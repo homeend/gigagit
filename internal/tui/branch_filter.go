@@ -214,6 +214,7 @@ func (m Model) applyBranchFilterConfig() Model {
 // already were, which is the same state the user sees now — better than
 // blanking every rule because one write raced a hand edit.
 func (m Model) reloadConfigAfterBranchFilterWrite() Model {
+	anchor := m.rowAnchor(panelBranches)
 	m = m.reloadOwnConfig()
 	m = m.applyBranchFilterConfig()
 	for _, p := range []panel{panelBranches, panelRemotes} {
@@ -224,47 +225,49 @@ func (m Model) reloadConfigAfterBranchFilterWrite() Model {
 			}
 		}
 	}
-	return m.reloadSleepingBranchFilters()
+	return m.rereadSleepingFilters(false).restoreRowAnchor(panelBranches, anchor)
 }
 
-// reloadSleepingBranchFilters re-reads the sleeping members' configs after a
-// branch-filter write: a rule kept in the global file is theirs too.
-func (m Model) reloadSleepingBranchFilters() Model {
+// rereadBranchFilters reads every repository's rules and remembered slot
+// again: the page may have changed either while the terminal was blocked.
+// Rules first — a slot is only as good as the rule it names, and its load
+// latches. A pick not written yet (bfSlotUnsaved) stays.
+func (m Model) rereadBranchFilters() Model {
+	anchor := m.rowAnchor(panelBranches)
+	if path := m.ownConfigPath(); path != "" {
+		if own, err := config.Load(config.DefaultGlobalPath(), path); err == nil {
+			m.cfg.Branches.Filter = own.Branches.Filter
+		}
+	}
+	if m.bfCfgApplied {
+		m.bfSlotsLoaded = m.bfSlotUnsaved
+		m = m.applyBranchFilterConfig()
+	}
+	return m.rereadSleepingFilters(true).restoreRowAnchor(panelBranches, anchor)
+}
+
+// rereadSleepingFilters re-reads the sleeping members' rules (one kept in the
+// global file is theirs too) and, with slots, what each remembers as active.
+// The caller keeps the cursor (rowAnchor).
+func (m Model) rereadSleepingFilters(slots bool) Model {
 	if m.ws == nil {
 		return m
 	}
-	anchor := m.rowAnchor(panelBranches)
 	for _, r := range m.ws.members {
 		if r == m.liveRepo() || !r.loaded || r.missing {
 			continue
 		}
-		if own, err := config.Load(config.DefaultGlobalPath(), memberConfigPath(r.mainPath)); err == nil {
-			r.cfg = config.MergeMember(m.wsCfg, own)
-			m.applyMemberBranchFilters(r)
+		own, err := config.Load(config.DefaultGlobalPath(), memberConfigPath(r.mainPath))
+		if err != nil {
+			continue
 		}
-	}
-	return m.restoreRowAnchor(panelBranches, anchor)
-}
-
-// rereadBranchFilterSlots reads every remembered slot again: the page may have
-// changed one while the terminal was blocked, and a load latches. A pick not
-// written yet (bfSlotUnsaved) stays.
-func (m Model) rereadBranchFilterSlots() Model {
-	anchor := m.rowAnchor(panelBranches)
-	if !m.bfSlotUnsaved {
-		m.bfSlotsLoaded = false
-		m = m.loadBranchFilterSlots()
-	}
-	if m.ws != nil {
-		for _, r := range m.ws.members {
-			if r == m.liveRepo() || !r.loaded || r.bfSlotUnsaved {
-				continue
-			}
-			r.bfSlotsLoaded = false
-			m.applyMemberBranchFilters(r)
+		r.cfg.Branches.Filter = own.Branches.Filter
+		if slots {
+			r.bfSlotsLoaded = r.bfSlotUnsaved
 		}
+		m.applyMemberBranchFilters(r)
 	}
-	return m.restoreRowAnchor(panelBranches, anchor)
+	return m
 }
 
 // applyMemberBranchFilters is applyBranchFilterConfig for a SLEEPING member:

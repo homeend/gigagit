@@ -180,6 +180,17 @@ func (m Model) restoreRowAnchor(p panel, a rowAnchor) Model {
 	return m
 }
 
+// restoreBranchSel is restorePanelSel for the Branches tab after a refresh: a
+// row that is gone leaves the index where it was, but never in another
+// member's group (a branch a filter hides once it is no longer checked out).
+func (m Model) restoreBranchSel(key string, a rowAnchor) Model {
+	m = m.restorePanelSel(panelBranches, key)
+	if member, _, _, ok := m.cursorRowMember(panelBranches); ok && a.member >= 0 && member != a.member {
+		m = m.restoreRowAnchor(panelBranches, a)
+	}
+	return m
+}
+
 // rowMembers answers which member a backing row of panel p belongs to (0 for
 // every row outside a grouped tab), building the entry list once.
 func (m Model) rowMembers(p panel) func(u int) int {
