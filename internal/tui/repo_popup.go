@@ -159,6 +159,19 @@ func wsRowText(e workspace.Entry) string {
 	return i18n.T("workspace %s — %s", e.Name, strings.Join(names, ", "))
 }
 
+// name is e's directory name, with the parent directory added when another
+// entry has the same one ("api (shop)", as the workspace headings do). It goes
+// by the whole list, so filtering never changes a label.
+func (p *repoPopup) name(e repos.Entry) string {
+	names, paths := []string{repos.Name(e)}, []string{e.Path}
+	for _, o := range p.entries {
+		if o.Path != e.Path && repos.Name(o) == names[0] {
+			names, paths = append(names, repos.Name(o)), append(paths, o.Path)
+		}
+	}
+	return workspace.HeadingLabels(names, paths)[0]
+}
+
 // visible returns the filtered entries in display order: MRU, regrouped by
 // project when grouped is on.
 func (p *repoPopup) visible() []repos.Entry {
@@ -167,7 +180,7 @@ func (p *repoPopup) visible() []repos.Entry {
 		q := strings.ToLower(p.query)
 		out = make([]repos.Entry, 0, len(p.entries))
 		for _, e := range p.entries {
-			if strings.Contains(strings.ToLower(repos.Name(e)), q) ||
+			if strings.Contains(strings.ToLower(p.name(e)), q) ||
 				strings.Contains(strings.ToLower(e.Path), q) {
 				out = append(out, e)
 			}
@@ -191,12 +204,12 @@ func (p *repoPopup) projects() map[string]repos.Project {
 // any project, and every row of the flat list — it shows its directory name.
 func (p *repoPopup) rowName(vis []repos.Entry, i int) string {
 	if !p.grouped {
-		return repos.Name(vis[i])
+		return p.name(vis[i])
 	}
 	proj := p.projects()
 	pr, ok := proj[vis[i].Path]
 	if !ok {
-		return repos.Name(vis[i])
+		return p.name(vis[i])
 	}
 	sameProject := func(j int) bool {
 		if j < 0 || j >= len(vis) {
@@ -211,7 +224,7 @@ func (p *repoPopup) rowName(vis []repos.Entry, i int) string {
 	case sameProject(i + 1):
 		return pr.Label
 	}
-	return repos.Name(vis[i])
+	return p.name(vis[i])
 }
 
 // toggleGrouped flips the grouping and keeps the cursor on the row it was on.
@@ -546,7 +559,7 @@ func (p *repoPopup) tableCols(textW int) (nameW, slowW, pathW int) {
 	ageW := 0
 	proj := p.projects()
 	for _, e := range p.entries {
-		if w := lipgloss.Width(repos.Name(e)); w > nameW {
+		if w := lipgloss.Width(p.name(e)); w > nameW {
 			nameW = w
 		}
 		// A group head shows the project name instead; sizing for both keeps

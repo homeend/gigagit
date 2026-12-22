@@ -474,3 +474,39 @@ func TestRepoPopupTKeyIsLiteralWhileFiltering(t *testing.T) {
 		t.Fatalf(`"T" while filtering must be a literal char; query=%q`, p.query)
 	}
 }
+
+// Two repositories with one directory name are told apart as the workspace
+// headings do it; the label does not change while a filter hides the other.
+func TestRepoPopupLabelsSameNamedRepos(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	shop, billing := filepath.FromSlash("/src/shop/api"), filepath.FromSlash("/src/billing/api")
+	p := &repoPopup{now: now, entries: []repos.Entry{
+		{Path: shop, LastOpened: now},
+		{Path: billing, LastOpened: now},
+		{Path: filepath.FromSlash("/src/web"), LastOpened: now},
+	}}
+	names := func() (out []string) {
+		vis := p.visible()
+		for i := range vis {
+			out = append(out, p.rowName(vis, i))
+		}
+		return out
+	}
+	if got := strings.Join(names(), "|"); got != "api (shop)|api (billing)|web" {
+		t.Fatalf("names = %q", got)
+	}
+	p.query = "api (bill"
+	if got := strings.Join(names(), "|"); got != "api (billing)" {
+		t.Fatalf("filtered names = %q", got)
+	}
+	p.query = ""
+	if w, _, _ := p.tableCols(120); w != len("api (billing)") {
+		t.Fatalf("name column = %d, want room for the longest label", w)
+	}
+	// Removing the namesake frees the plain name.
+	p.entries = p.entries[1:]
+	if got := strings.Join(names(), "|"); got != "api|web" {
+		t.Fatalf("after removal: %q", got)
+	}
+}

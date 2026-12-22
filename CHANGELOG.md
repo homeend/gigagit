@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Enter never deletes by default
+
+### Changed
+- **A question that deletes or discards something opens on its safe option**,
+  in the TUI and gg web, so `d` then `enter` no longer deletes a branch: move
+  to "delete" first. This covers deleting a branch, remote branch, tag or
+  branch version, force-deleting an unmerged branch, removing or recycling a
+  worktree, dropping a stash or commits, discarding changes, overwriting a
+  file, resetting off a branch's commits, and removing bookmarks and shelf
+  entries. Option names are unchanged, so CLI flags and
+  MCP answers work as before. Push questions keep their order.
+- In a workspace gg web's GitHub send confirmation starts with the repository
+  name too, and the TUI's counts the name when it fits the text to the screen.
+- The repository switcher (`R`, and gg web's switcher and workspace picker)
+  tells same-named repositories apart: `api (shop)`, `api (billing)`. The
+  filter matches that text.
+
+### Fixed
+- gg web: `esc` answers the "Replace the commit message you typed?" question.
+
 ## Text templates: default values, a window that keeps its height
 
 ### Added
