@@ -48,7 +48,6 @@ async function openTextTemplates() {
   filterOpen = false;
   render();
   pushLayer("texttemplates", $("texttemplates"), { onKey });
-  scopeError();
 }
 
 function close() {
@@ -85,6 +84,12 @@ function ttStep(vis, sel, d) {
   return vis[Math.max(0, Math.min(at + d, vis.length - 1))];
 }
 // --- end text template filter ---
+
+// ttVarsText is the "Variables:" line: the labels, each with its default.
+function ttVarsText(t) {
+  const d = t.user_defaults || {};
+  return t.user_labels.map((l) => (Object.hasOwn(d, l) ? `${l} (${d[l]})` : l)).join(" · ");
+}
 
 // ttFormContent is what counts as a form's unsaved text, as one comparable
 // value: the title and the text. The scope switch alone is nothing to lose.
@@ -311,7 +316,6 @@ async function reload(selectId, selectScope, from) {
   sel = ttSelectIndex(rows(), selectId, selectScope, sel);
   mode = null;
   render();
-  scopeError();
 }
 
 // scopeError reports a scope whose file could not be read (the list still
@@ -431,10 +435,11 @@ function browseHTML() {
     </div>`;
       })
       .join("") || `<div class="ttrow ttnone"><span class="snote">(no match)</span></div>`;
+  // A closed search keeps its row's space: opening it must not move the list.
   const filter =
     filterOpen || filterQ
       ? `<div class="srow ttfilter"><span class="slbl">/</span><input type="text" id="tt-filter" spellcheck="false" placeholder="search titles"></div>`
-      : "";
+      : `<div class="srow ttfilter ttclosed"><span class="slbl">/</span><input type="text" disabled></div>`;
   const t = current();
   if (!rows().length) {
     return `
@@ -443,29 +448,28 @@ function browseHTML() {
     <div class="serr"></div>
     <div class="sfoot">a text template is a reusable multi-line text with &lt;user:LABEL&gt;, &lt;date&gt;, &lt;branch&gt;, &lt;seq:NAME&gt; … tokens · n adds · esc closes</div>`;
   }
-  const escHint = filterQ ? "esc clears the search" : "esc closes";
-  if (!t) {
-    // The filter hides every row: nothing to fill, edit or delete.
-    return `
-    ${filter}
-    <div class="ttlist">${list}</div>
-    <div class="srow"><button data-act="new">new template…</button></div>
-    <div class="serr"></div>
-    <div class="sfoot">/ searches the titles · n add · ${escHint}</div>`;
-  }
-  const vars = t.user_labels.length ? `<div class="ttvars">Variables: ${esc(t.user_labels.join(" · "))}</div>` : "";
-  const auto = t.automatic.length ? `<div class="ttvars">Automatic: ${esc(t.automatic.join(" · "))}</div>` : "";
+  // Every template's text and variables lie in ONE grid cell, all but the
+  // selected one hidden: the browser sizes the cell to the tallest, so the
+  // window keeps its height while the list is walked or searched. With no
+  // match nothing is selected and there is nothing to fill, edit or delete.
+  const each = (f) => rows().map((o, i) => f(o, t && i === sel ? "" : " ttoff")).join("");
+  const texts = each((o, off) => `<pre class="ttbody${off}"${off ? "" : ' id="tt-text"'}></pre>`);
+  const vars = each((o, off) => {
+    const line = (name, text) => (text ? `<div class="ttvars">${name}: ${esc(text)}</div>` : "");
+    return `<div class="${off.trim()}">${line("Variables", ttVarsText(o))}${line("Automatic", o.automatic.join(" · "))}</div>`;
+  });
+  const off = t ? "" : " disabled";
   return `
     ${filter}
-    <div class="ttlist">${list}</div>
-    <pre class="ttbody" id="tt-text"></pre>
-    ${vars}${auto}
+    <div class="ttlist" style="height: ${Math.min(rows().length, 8) * 26}px">${list}</div>
+    <div class="ttstack">${texts}</div>
+    <div class="ttstack">${vars}</div>
     <div class="srow">
-      <button data-act="fill">fill…</button><button data-act="new">new template…</button>
-      <button data-act="edit">edit…</button><button class="danger" data-act="delete">delete</button>
+      <button data-act="fill"${off}>fill…</button><button data-act="new">new template…</button>
+      <button data-act="edit"${off}>edit…</button><button class="danger" data-act="delete"${off}>delete</button>
     </div>
     <div class="serr"></div>
-    <div class="sfoot">↑/↓ select · enter fills the variables and shows the rendered text · / search · n add · e edit · d delete · ${escHint}</div>`;
+    <div class="sfoot">↑/↓ select · enter fills and renders · / search · n add · e edit · d delete · esc clears the search, then closes</div>`;
 }
 
 function fillHTML() {
@@ -477,7 +481,7 @@ function fillHTML() {
     ${fields}
     <div class="srow"><button data-act="render">render</button><button data-act="back">cancel</button></div>
     <div class="serr"></div>
-    <div class="sfoot">these fill the template's &lt;user:…&gt; fields · enter renders · esc backs out</div>`;
+    <div class="sfoot">these fill the template's &lt;user:…&gt; fields; an empty one means its dim default, if it has one · enter renders · esc backs out</div>`;
 }
 
 function renderedHTML() {
@@ -500,7 +504,7 @@ function formHTML() {
     <textarea id="tt-body" spellcheck="false"></textarea>
     <div class="srow"><button data-act="save">save</button><button data-act="formats">formats</button><button data-act="back">cancel</button></div>
     <div class="serr"></div>
-    <div class="sfoot">tokens: &lt;user:LABEL&gt; &lt;date&gt; &lt;date:FMT&gt; &lt;branch&gt; &lt;parent-branch&gt; &lt;repo&gt; &lt;seq:NAME:N&gt; &lt;random-alpha:N&gt; · any other &lt;…&gt; stays as written · ctrl+d formats · esc backs out</div>`;
+    <div class="sfoot">tokens: &lt;user:LABEL&gt; &lt;user:LABEL=default&gt; &lt;date&gt; &lt;date:FMT&gt; &lt;branch&gt; &lt;parent-branch&gt; &lt;repo&gt; &lt;seq:NAME:N&gt; &lt;random-alpha:N&gt; · any other &lt;…&gt; stays as written · ctrl+d formats · esc backs out</div>`;
 }
 
 function confirmHTML() {
@@ -535,8 +539,16 @@ function render() {
   }
   box.innerHTML = `<h2>text templates</h2>${body}`;
   // Texts land through the DOM, never through markup.
-  const pre = box.querySelector("#tt-text");
-  if (pre) pre.textContent = mode && mode.kind === "rendered" ? mode.text : current() ? current().body : "";
+  // A hidden text only holds the cell's height: enough of it to pass the
+  // pane's cap, so long templates cost nothing per key.
+  if (!mode) box.querySelectorAll("pre.ttbody").forEach((p, i) => (p.textContent = p.id ? rows()[i].body : rows()[i].body.slice(0, 16000)));
+  if (!mode) scopeError(); // on every redraw: neither the reason nor its line may vanish
+  if (mode && mode.kind === "rendered") $("tt-text").textContent = mode.text;
+  if (mode && mode.kind === "fill") {
+    // An empty field shows the default it stands for; the server applies it.
+    const d = mode.t.user_defaults || {};
+    for (const inp of box.querySelectorAll("input[data-label]")) if (Object.hasOwn(d, inp.dataset.label)) inp.placeholder = d[inp.dataset.label];
+  }
   if (mode && mode.kind === "form") {
     $("tt-title").value = mode.t ? mode.t.title : "";
     $("tt-body").value = mode.t ? mode.t.body : "";
@@ -553,7 +565,7 @@ function render() {
       ff.setSelectionRange(at, at);
     }
   } else {
-    const first = box.querySelector("input");
+    const first = box.querySelector("input:not([disabled])");
     if (first) {
       first.focus();
       first.select();

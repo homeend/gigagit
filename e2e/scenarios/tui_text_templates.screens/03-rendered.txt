@@ -1,7 +1,7 @@
 local  branch main                                                         {{root}}_______________________________/local
 ╭──────────────────────────────────────╮╭──────────────────────────────────────────────────────────────────────────────╮
 │ [Branches] R W P ·date↓              ││ Commits (all) 1                                                              │
-│ > * main (/tmp/gg-tui-########/tui_… ││   ◇  Working tree (2)                                                        │
+│ > * main (/tmp/gg-tui-########/tui_… ││   ◇  Working tree (3)                                                        │
 │                                      ││   ●  ↓    *main add a                                                        │
 │                                      ││                                                                              │
 │                                      ││                                                                              │
@@ -11,10 +11,10 @@ local  branch main                                                         {{roo
 │          ║                                                                                                ║          │
 ╰──────────║  PR description — rendered                                                                     ║          │
 ╭──────────║                                                                                                ║          │
-│ [Files 2]║  ## Hello                                                                                      ║          │
+│ [Files 3]║  ## Hello                                                                                      ║          │
 │   A pr.md║                                                                                                ║          │
-│   A stand║  Branch: main · 2026-01-02                                                                     ║          │
-│          ║  Ticket: GG-1                                                                                  ║          │
+│   A rebas║  Branch: main · 2026-01-02                                                                     ║          │
+│   A stand║  Ticket: GG-1                                                                                  ║          │
 │          ║                                                                                                ║          │
 │          ║  ### What changed<br>                                                                          ║          │
 │          ║  - first point                                                                                 ║          │

@@ -13,11 +13,12 @@ import (
 // add/edit form may be left, what its notice line says, which keys answer the
 // delete question, and which row a reload lands on.
 const textTemplatesHarness = `
-import { ttFormContent, ttLeaveForm, ttFormNotice, ttConfirmKey, ttSelectIndex, ttAnswerLanding } from "./tt.mjs";
+import { ttFormContent, ttLeaveForm, ttFormNotice, ttConfirmKey, ttSelectIndex, ttAnswerLanding, ttVarsText } from "./tt.mjs";
 const seed = ttFormContent("Title", "text");
 const edited = ttFormContent("Title", "text more");
 const rows = [{ id: "z", scope: "global" }, { id: "a", scope: "global" }, { id: "b", scope: "global" }, { id: "a", scope: "repo" }];
 console.log(JSON.stringify({
+  vars: ttVarsText({ user_labels: ["URL", "who", "constructor"], user_defaults: { URL: "as before" } }),
   untouched: ttLeaveForm(seed, undefined, ttFormContent("Title", "text")),
   first: ttLeaveForm(seed, undefined, edited),
   again: ttLeaveForm(seed, edited, edited),
@@ -43,7 +44,7 @@ func TestTextTemplatesOverlayDecisions(t *testing.T) {
 	if err != nil {
 		t.Skip("node not installed; the JS guard needs it")
 	}
-	names := []string{"ttFormContent", "ttLeaveForm", "ttFormNotice", "ttConfirmKey", "ttSelectIndex", "ttAnswerLanding"}
+	names := []string{"ttFormContent", "ttLeaveForm", "ttFormNotice", "ttConfirmKey", "ttSelectIndex", "ttAnswerLanding", "ttVarsText"}
 	var mod strings.Builder
 	for _, n := range names {
 		mod.WriteString(jsFunc(t, "texttemplates.js", n) + "\n")
@@ -61,6 +62,7 @@ func TestTextTemplatesOverlayDecisions(t *testing.T) {
 		t.Fatalf("node: %v\n%s", err, out)
 	}
 	var got struct {
+		Vars                                                    string
 		Untouched, First, Again, EditedAfterNotice, TitleCounts string
 		NoticeBoth, NoticeErr, NoticeOnly, NoticeNone           string
 		Keys, Landings                                          []string
@@ -68,6 +70,9 @@ func TestTextTemplatesOverlayDecisions(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(strings.TrimSpace(string(out))), &got); err != nil {
 		t.Fatalf("not the harness JSON: %v\n%s", err, out)
+	}
+	if want := "URL (as before) · who · constructor"; got.Vars != want {
+		t.Errorf("variables = %q, want %q", got.Vars, want)
 	}
 	// An untouched form goes at once; a changed one is kept once, and goes
 	// the second time unless it was edited in between.
@@ -138,5 +143,47 @@ console.log([
 	}, "\n")
 	if out != want {
 		t.Fatalf("got\n%s\nwant\n%s", out, want)
+	}
+}
+
+// The browse step lays EVERY template's text and variables in one stack, all
+// but the selected hidden, and keeps the list's height and the closed search
+// row's space: that is what holds the window's height still.
+func TestTextTemplatesBrowseKeepsItsHeight(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed; the JS guard needs it")
+	}
+	src := `
+const esc = (s) => s;
+const scopeTag = (s) => s;
+const list = ["Alpha", "Beta", "Gamma"].map((title) => ({ title, scope: "repo", user_labels: ["v" + title], user_defaults: {}, automatic: [] }));
+let filterOpen = false, filterQ = "", sel = 1;
+const rows = () => list;
+const shownIdx = () => rows().map((_, i) => i).filter((i) => list[i].title.toLowerCase().includes(filterQ));
+const current = () => (shownIdx().includes(sel) ? rows()[sel] : null);
+` + jsFunc(t, "texttemplates.js", "ttVarsText") + "\n" + jsFunc(t, "texttemplates.js", "browseHTML") + `
+const n = (html, s) => html.split(s).length - 1;
+const shape = (q, open) => {
+  filterQ = q; filterOpen = open;
+  const h = browseHTML();
+  return [n(h, "<pre"), n(h, "ttoff"), n(h, "Variables: "), n(h, "height: 78px"), n(h, "ttfilter"), n(h, "ttclosed"), n(h, "<button")].join(" ");
+};
+console.log([shape("", false), shape("", true), shape("bet", true), shape("zz", false)].join("\n"));
+`
+	f := filepath.Join(t.TempDir(), "run.mjs")
+	if err := os.WriteFile(f, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(node, f).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	// texts, hidden cells, variable lines, list height, search row, its closed
+	// form, buttons — with no match every cell is hidden, none is missing.
+	want := "3 4 3 1 1 1 4\n3 4 3 1 1 0 4\n3 4 3 1 1 0 4\n3 6 3 1 1 0 4"
+	if got := strings.TrimSpace(string(out)); got != want {
+		t.Errorf("browse shapes =\n%s\nwant\n%s", got, want)
 	}
 }

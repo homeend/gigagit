@@ -117,11 +117,16 @@ func tokensHelp(now time.Time, text bool) []contentLine {
 	lines := []contentLine{
 		{text: i18n.T("Tokens"), heading: true},
 		user,
+	}
+	if text {
+		lines = append(lines, tok("<user:LABEL=TEXT>", i18n.T("the same; an empty value means TEXT (plain text, no < or >)")))
+	}
+	lines = append(lines,
 		tok("<seq:NAME>", i18n.T("per-repo counter NAME (1, 2, …)")),
 		tok("<seq:NAME:N>", i18n.T("the same, zero-padded to N digits")),
 		tok("<date>", i18n.T("today as yyyy-MM-dd")),
 		tok("<date:FMT>", i18n.T("now, formatted by FMT (see below)")),
-	}
+	)
 	if text {
 		lines = append(lines, tok("<branch>", i18n.T("the branch you are on")))
 	}

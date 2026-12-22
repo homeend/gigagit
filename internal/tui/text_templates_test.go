@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/homeend/gigagit/internal/model"
+	"github.com/homeend/gigagit/internal/theme"
 )
 
 func ttItems(n int) []model.TextTemplate {
@@ -1252,5 +1253,141 @@ func TestTextTemplatesLongQueryKeepsItsTail(t *testing.T) {
 		if lipgloss.Width(l) > m.width {
 			t.Errorf("line %d is %d wide", i, lipgloss.Width(l))
 		}
+	}
+}
+
+// Walking and searching never change the window's height: it is sized for the
+// whole list, not for the selected template or the shown rows.
+func TestTextTemplatesHeightIsFixed(t *testing.T) {
+	t.Parallel()
+	items := ttNamed("Alpha", "Beta", "Gamma", "Delta")
+	items[0].Body = "short"
+	items[1].Body = strings.Repeat("line\n", 6) + "end"
+	items[2].Body = "Rebase onto <user:URL=as before> <date>"
+	items[3].Body = "x <user:one> <user:two> <user:three> <user:four> <user:five> <user:six> <user:a longer label here> <user:and one more of them>"
+	// A tab is drawn as spaces: it must be measured as one.
+	items = append(items, model.TextTemplate{ID: "tab", Title: "Tab", Body: "<user:URL=a\t" + strings.Repeat("b", 500) + ">"})
+	height := func(v *textTemplatesView, m Model) int { return lipgloss.Height(v.box(m)) }
+	for _, size := range [][2]int{{100, 40}, {80, 24}, {60, 20}, {44, 24}} {
+		for _, maxed := range []bool{false, true} {
+			m := Model{width: size[0], height: size[1]}
+			v := &textTemplatesView{items: items}
+			v.maximized = maxed
+			name := fmt.Sprintf("%v maxed=%v", size, maxed)
+			want := height(v, m)
+			if want > size[1] {
+				t.Errorf("%s: %d lines tall", name, want)
+			}
+			check := func(state string) {
+				t.Helper()
+				if got := height(v, m); got != want {
+					t.Errorf("%s: %s is %d lines, want %d\n%s", name, state, got, want, plain(v.box(m)))
+				}
+			}
+			for range items {
+				v.update(m, keyMsg("down"))
+				check("row " + v.selTitle())
+			}
+			v.update(m, keyMsg("/"))
+			check("search open")
+			for _, q := range []string{"a", "lp", "zz"} {
+				ttType(v, m, q)
+				check("search " + v.query)
+			}
+			v.update(m, keyMsg("enter"))
+			check("kept search, no match")
+			v.update(m, keyMsg("esc"))
+			check("search cleared")
+		}
+	}
+}
+
+// The height is the tallest template's, up to 12 text rows, and a changed
+// list or terminal is measured again.
+func TestTextTemplatesHeightFollowsTallest(t *testing.T) {
+	t.Parallel()
+	m := Model{width: 100, height: 40}
+	v := &textTemplatesView{}
+	at := func(lines int) int {
+		items := ttNamed("A", "B")
+		items[1].Body = strings.TrimSuffix(strings.Repeat("x\n", lines), "\n")
+		v.onData(textTemplatesDataMsg{items: items})
+		return lipgloss.Height(v.box(m))
+	}
+	h5 := at(5)
+	if got := at(9); got != h5+4 {
+		t.Errorf("9 lines: %d, want %d", got, h5+4)
+	}
+	if h12 := at(12); h12 != h5+7 || at(40) != h12 {
+		t.Errorf("12 lines: %d, 40 lines: %d, want both %d", h12, at(40), h5+7)
+	}
+	at(5)
+	m.height = 17
+	if got := lipgloss.Height(v.box(m)); got >= h5 || got > 17 {
+		t.Errorf("shrunk terminal: %d lines", got)
+	}
+}
+
+// A variable's default is dim text in its empty field: enter accepts it (the
+// value stays empty — the resolver applies the default), typing replaces it.
+func TestTextTemplatesFillShowsDefault(t *testing.T) {
+	t.Parallel()
+	m := Model{width: 100, height: 40}
+	v := &textTemplatesView{items: []model.TextTemplate{{ID: "r", Title: "Rebase", Body: "onto <user:URL=as before> <user:who=日本語の人>"}}}
+	if box := plain(v.box(m)); !strings.Contains(box, "Variables: URL (as before) · who (日本語の人)") {
+		t.Errorf("browse\n%s", box)
+	}
+	v.update(m, keyMsg("enter"))
+	box := plain(v.box(m))
+	if !strings.Contains(box, "> URL: as before") || !strings.Contains(box, "who: 日本語の人") {
+		t.Fatalf("the defaults are not shown\n%s", box)
+	}
+	if in := v.fill.inputs(); in["URL"] != "" {
+		t.Fatalf("the default became a value: %v", in)
+	}
+	v.fill.handleKey(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("http://x"), Paste: true})
+	if box = plain(v.box(m)); !strings.Contains(box, "> URL: http://x") || strings.Contains(box, "as before") {
+		t.Errorf("a pasted value\n%s", box)
+	}
+	for range "http://x" {
+		v.update(m, keyMsg("backspace"))
+	}
+	if box = plain(v.box(m)); !strings.Contains(box, "> URL: as before") {
+		t.Errorf("a cleared field\n%s", box)
+	}
+}
+
+func TestPlaceholderLineIsOneFullLine(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{"x", strings.Repeat("long ", 30), strings.Repeat("日本", 30), "a\tb"} {
+		for _, focused := range []bool{true, false} {
+			for _, w := range []int{1, 7, 20} {
+				if got := placeholderLine(text, focused, w); lipgloss.Width(got) != w || strings.ContainsAny(got, "\n\t") {
+					t.Errorf("%.8q focused=%v w=%d: width %d %q", text, focused, w, lipgloss.Width(got), got)
+				}
+			}
+		}
+	}
+}
+
+// A default must not look like a typed value, in any theme. Serial: it sets
+// the colour profile and the theme.
+func TestPlaceholderLineIsDim(t *testing.T) {
+	forceColor(t)
+	prev := st().th
+	defer setTheme(prev)
+	for name, th := range map[string]theme.Theme{"terminal": theme.Terminal, "dark": theme.Dark, "light": theme.Light} {
+		setTheme(th)
+		typed := st().field.Render(padRight("as before", 20))
+		got := placeholderLine("as before", false, 20)
+		if plain(got) != plain(typed) || got == typed {
+			t.Errorf("%s: the default is drawn like a value: %q", name, got)
+		}
+		for what, c := range map[string]lipgloss.TerminalColor{"dim": st().dim.GetForeground(), "the field": st().field.GetBackground()} {
+			if st().fieldHint.GetForeground() == c {
+				t.Errorf("%s: the default has the colour of %s", name, what)
+			}
+		}
+		t.Logf("%s: %v on %v", name, st().fieldHint.GetForeground(), st().field.GetBackground())
 	}
 }

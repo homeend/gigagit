@@ -1,7 +1,7 @@
 local  branch main                                                         {{root}}_______________________________/local
 ╭──────────────────────────────────────╮╭──────────────────────────────────────────────────────────────────────────────╮
 │ [Branches] R W P ·date↓              ││ Commits (all) 1                                                              │
-│ > * main (/tmp/gg-tui-########/tui_… ││   ◇  Working tree (2)                                                        │
+│ > * main (/tmp/gg-tui-########/tui_… ││   ◇  Working tree (3)                                                        │
 │                                      ││   ●  ↓    *main add a                                                        │
 │                                      ││                                                                              │
 │                                      ││                                                                              │
@@ -11,10 +11,10 @@ local  branch main                                                         {{roo
 │                                      ││                                                                              │
 ╰──────────────────────────────────────╯│                                                                              │
 ╭──────────╔════════════════════════════════════════════════════════════════════════════════════════════════╗          │
-│ [Files 2]║                                                                                                ║          │
+│ [Files 3]║                                                                                                ║          │
 │   A pr.md║  PR description — fill variables (1/2)                                                         ║          │
-│   A stand║                                                                                                ║          │
-│          ║  > title: Hello                                                                                ║          │
+│   A rebas║                                                                                                ║          │
+│   A stand║  > title: Hello                                                                                ║          │
 │          ║    ticket:                                                                                     ║          │
 │          ║                                                                                                ║          │
 │          ║  [enter/tab] next  [esc] back                                                                  ║          │

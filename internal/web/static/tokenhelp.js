@@ -16,6 +16,7 @@ function tokensHelp(now, text) {
   const lines = [
     { text: "Tokens", heading: true },
     tok("<user:LABEL>", text ? "asks you for LABEL whenever the text is used" : "asks you for LABEL whenever the prefix is used"),
+    ...(text ? [tok("<user:LABEL=TEXT>", "the same; an empty value means TEXT (plain text, no < or >)")] : []),
     tok("<seq:NAME>", "per-repo counter NAME (1, 2, …)"),
     tok("<seq:NAME:N>", "the same, zero-padded to N digits"),
     tok("<date>", "today as yyyy-MM-dd"),

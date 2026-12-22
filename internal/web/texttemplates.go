@@ -13,25 +13,31 @@ import (
 
 // textTemplateRow is one text template on the wire. UserLabels are the
 // body's <user:…> labels in order (the client prompts for these before a
-// render); Automatic the other tokens it uses, as written.
+// render), UserDefaults the text an empty value stands for, by label (only
+// labels that have one); Automatic the other tokens it uses, as written.
 type textTemplateRow struct {
-	ID         string   `json:"id"`
-	Title      string   `json:"title"`
-	Body       string   `json:"body"`
-	Scope      string   `json:"scope"` // "global" | "repo"
-	UserLabels []string `json:"user_labels"`
-	Automatic  []string `json:"automatic"`
+	ID           string            `json:"id"`
+	Title        string            `json:"title"`
+	Body         string            `json:"body"`
+	Scope        string            `json:"scope"` // "global" | "repo"
+	UserLabels   []string          `json:"user_labels"`
+	UserDefaults map[string]string `json:"user_defaults"`
+	Automatic    []string          `json:"automatic"`
 }
 
 func textTemplateRowOf(t model.TextTemplate) textTemplateRow {
-	labels, auto := domain.TextTemplateTokens(t.Body)
-	if labels == nil {
-		labels = []string{}
+	vars, auto := domain.TextTemplateTokens(t.Body)
+	labels, defaults := []string{}, map[string]string{}
+	for _, v := range vars {
+		labels = append(labels, v.Label)
+		if v.Default != "" {
+			defaults[v.Label] = v.Default
+		}
 	}
 	if auto == nil {
 		auto = []string{}
 	}
-	return textTemplateRow{ID: t.ID, Title: t.Title, Body: t.Body, Scope: t.Scope.String(), UserLabels: labels, Automatic: auto}
+	return textTemplateRow{ID: t.ID, Title: t.Title, Body: t.Body, Scope: t.Scope.String(), UserLabels: labels, UserDefaults: defaults, Automatic: auto}
 }
 
 // handleTextTemplates lists the text templates, global rows then repo rows.
@@ -173,10 +179,10 @@ func (s *Server) handleTextTemplateRender(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
-	labels, _ := domain.TextTemplateTokens(t.Body)
-	for _, l := range labels {
-		if _, ok := req.Inputs[l]; !ok {
-			writeErr(w, http.StatusBadRequest, fmt.Errorf("missing variable %s", l))
+	vars, _ := domain.TextTemplateTokens(t.Body)
+	for _, v := range vars {
+		if _, ok := req.Inputs[v.Label]; !ok && !v.Optional {
+			writeErr(w, http.StatusBadRequest, fmt.Errorf("missing variable %s", v.Label))
 			return
 		}
 	}

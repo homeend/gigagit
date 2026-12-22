@@ -20,6 +20,10 @@ import (
 // scrolls.
 const textTemplateListRows = 8
 
+// textTemplateBodyRows is the most text rows the window shows unless
+// maximized.
+const textTemplateBodyRows = 12
+
 // textTemplatesView is the text templates window (alt+x): a scrolling title
 // list over the selected template's text and its variables; `/` narrows the
 // list by title. enter asks for
@@ -70,6 +74,9 @@ type textTemplatesView struct {
 	// window reported until the next key.
 	tipFull string
 	tipHold bool
+
+	// tallest caches measure's answer: it wraps every template's text.
+	tallest ttTallest
 }
 
 type ttMode int
@@ -236,8 +243,8 @@ func (v *textTemplatesView) updateBrowse(m Model, msg tea.KeyMsg) (Model, tea.Cm
 		if !ok {
 			return m, nil
 		}
-		if labels, _ := domain.TextTemplateTokens(t.Body); len(labels) > 0 {
-			v.fill, v.mode = newTemplateFillLabels(labels), ttFill
+		if vars, _ := domain.TextTemplateTokens(t.Body); len(vars) > 0 {
+			v.fill, v.mode = newTemplateFillVars(vars), ttFill
 			return m, nil
 		}
 		return m, v.startRender(m, t.Body, map[string]string{})
@@ -306,50 +313,122 @@ type ttGeometry struct {
 	inner, textW int
 	listH        int // title rows shown
 	bodyH        int // text rows shown
-	varLines     []string
-	hintLines    []string
+	// varLines are the selected template's variables, padded to the lines
+	// the template with the most of them needs.
+	varLines  []string
+	hintLines []string
 }
 
-// browseHints are the browse mode's key hints.
+// ttBrowseHints are the key hints of the browse step's three states: a
+// closed search, one being typed, a kept one.
+func ttBrowseHints() [3]string {
+	return [3]string{
+		i18n.T("[enter] fill  [/] search  [n] add  [e] edit  [d] delete  [ctrl+t] maximize  [esc] close"),
+		i18n.T("[enter] keep search  [↑/↓] move  [esc] cancel search"),
+		i18n.T("[enter] fill  [/] search  [n] add  [e] edit  [d] delete  [ctrl+t] maximize  [esc] clear search"),
+	}
+}
+
+// browseHints are the hints of the state the window is in.
 func (v *textTemplatesView) browseHints() string {
+	h := ttBrowseHints()
 	switch {
 	case len(v.items) == 0:
 		return i18n.T("[n] add  [esc] close")
 	case v.typing:
-		return i18n.T("[enter] keep search  [↑/↓] move  [esc] cancel search")
+		return h[1]
 	case v.query != "":
-		return i18n.T("[enter] fill  [/] search  [n] add  [e] edit  [d] delete  [ctrl+t] maximize  [esc] clear search")
+		return h[2]
 	}
-	return i18n.T("[enter] fill  [/] search  [n] add  [e] edit  [d] delete  [ctrl+t] maximize  [esc] close")
+	return h[0]
+}
+
+// ttVarLines are the "Variables:" and "Automatic:" lines of a text. A tab
+// counts for no column when wrapped but is drawn as four: it becomes a space.
+func ttVarLines(body string, textW int) []string {
+	body = strings.ReplaceAll(body, "\t", " ")
+	vars, auto := domain.TextTemplateTokens(body)
+	var out []string
+	if len(vars) > 0 {
+		names := make([]string, len(vars))
+		for i, tv := range vars {
+			names[i] = tv.String()
+		}
+		out = append(out, wrapWidth(i18n.T("Variables: %s", strings.Join(names, " · ")), textW, 2)...)
+	}
+	if len(auto) > 0 {
+		out = append(out, wrapWidth(i18n.T("Automatic: %s", strings.Join(auto, " · ")), textW, 2)...)
+	}
+	return out
+}
+
+// ttTallest is what the largest of a list's templates needs at one width.
+type ttTallest struct {
+	items *model.TextTemplate // the list's first row: a reload replaces it
+	n     int
+	textW int
+	body  int // text rows, at most textTemplateBodyRows
+	vars  int // variable lines
+}
+
+// measure sizes the window for the WHOLE list, so walking or searching it
+// never changes the height. Cached: every frame asks.
+func (v *textTemplatesView) measure(textW int) ttTallest {
+	if len(v.items) == 0 {
+		return ttTallest{}
+	}
+	if c := v.tallest; c.items == &v.items[0] && c.n == len(v.items) && c.textW == textW {
+		return c
+	}
+	c := ttTallest{items: &v.items[0], n: len(v.items), textW: textW}
+	for _, t := range v.items {
+		if c.body < textTemplateBodyRows {
+			c.body = min(textTemplateBodyRows, max(c.body, len(ttWrapText(t.Body, textW))))
+		}
+		c.vars = max(c.vars, len(ttVarLines(t.Body, textW)))
+	}
+	v.tallest = c
+	return c
 }
 
 // geometry sizes the browse layout: the list takes up to 8 rows, the text
-// pane what is left (12 rows unless maximized); on a short terminal the list
-// gives rows up so the text keeps at least 3.
+// pane what the tallest template needs (at most 12 rows; maximized, all that
+// is left); on a short terminal the list gives rows up so the text keeps at
+// least 3. Nothing here may depend on the selected or the filtered rows
+// except what the lines SAY.
 func (v *textTemplatesView) geometry(m Model) ttGeometry {
 	w, termH := m.overlayDims()
 	g := ttGeometry{inner: popupResolveWidth(w, v.maximized, popupWideInnerWidth(w))}
 	g.textW = popupTextWidth(g.inner)
+	tall := v.measure(g.textW)
 	if t, ok := v.selected(); ok {
-		labels, auto := domain.TextTemplateTokens(t.Body)
-		if len(labels) > 0 {
-			g.varLines = append(g.varLines, wrapWidth(i18n.T("Variables: %s", strings.Join(labels, " · ")), g.textW, 2)...)
-		}
-		if len(auto) > 0 {
-			g.varLines = append(g.varLines, wrapWidth(i18n.T("Automatic: %s", strings.Join(auto, " · ")), g.textW, 2)...)
-		}
+		g.varLines = ttVarLines(t.Body, g.textW)
+	}
+	for len(g.varLines) < tall.vars {
+		g.varLines = append(g.varLines, "")
 	}
 	g.hintLines = wrapParts(strings.Split(v.browseHints(), "  "), g.textW, "  ")
-	g.listH = max(1, min(len(v.visible()), textTemplateListRows)) // 1: the "(no match)" row
+	if len(v.items) > 0 {
+		for _, h := range ttBrowseHints() {
+			for n := len(wrapParts(strings.Split(h, "  "), g.textW, "  ")); len(g.hintLines) < n; {
+				g.hintLines = append(g.hintLines, "")
+			}
+		}
+	}
+	g.listH = max(1, min(len(v.items), textTemplateListRows))
 	// title + blank, the two rules, the variables, blank + hints, the frame.
 	chrome := 2 + 2 + len(g.varLines) + 1 + len(g.hintLines) + st().modalStyle.GetVerticalFrameSize() + 2
 	g.bodyH = termH - chrome - g.listH
 	if g.bodyH < 3 {
 		g.listH = max(1, g.listH-(3-g.bodyH))
 		g.bodyH = 3
+		// Still too tall: the variables give up their last lines.
+		if over := chrome + g.listH + g.bodyH - termH; over > 0 {
+			g.varLines = g.varLines[:max(0, len(g.varLines)-over)]
+		}
 	}
 	if !v.maximized {
-		g.bodyH = min(g.bodyH, 12)
+		g.bodyH = min(g.bodyH, max(3, tall.body))
 	}
 	return g
 }
@@ -791,7 +870,7 @@ func (v *textTemplatesView) formBox(m Model) string {
 		}
 	}
 	parts = append(parts, "")
-	parts = append(parts, wrapParts(strings.Split(i18n.T("Tokens: <user:LABEL> <date> <date:FMT> <branch> <parent-branch> <repo> <seq:NAME:N> <random-*>"), " "), g.textW, " ")...)
+	parts = append(parts, wrapParts(strings.Split(i18n.T("Tokens: <user:LABEL> <user:LABEL=default> <date> <date:FMT> <branch> <parent-branch> <repo> <seq:NAME:N> <random-*>"), " "), g.textW, " ")...)
 	parts = append(parts, "")
 	parts = append(parts, wrapParts(strings.Split(hint, "  "), g.textW, "  ")...)
 	return popupBox(g.inner, strings.Join(parts, "\n"))

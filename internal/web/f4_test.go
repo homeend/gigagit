@@ -149,6 +149,7 @@ console.log(JSON.stringify([show(tokensHelp(now, false)), show(tokensHelp(now, t
 		tok("<random-num:N>", "N random digits")}, tail...)
 	text := append([]string{"# Tokens",
 		tok("<user:LABEL>", "asks you for LABEL whenever the text is used"),
+		tok("<user:LABEL=TEXT>", "the same; an empty value means TEXT (plain text, no < or >)"),
 		tok("<seq:NAME>", "per-repo counter NAME (1, 2, …)"),
 		tok("<seq:NAME:N>", "the same, zero-padded to N digits"),
 		tok("<date>", "today as yyyy-MM-dd"),

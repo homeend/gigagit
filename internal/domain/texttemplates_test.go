@@ -67,13 +67,16 @@ func TestValidateTextTemplate(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("x", MaxTextTemplateBody+1)
 	for name, tc := range map[string]struct{ title, body string }{
-		"empty title":     {"  ", "b"},
-		"two-line title":  {"a\nb", "b"},
-		"long title":      {strings.Repeat("t", 81), "b"},
-		"symbol title":    {"!!!", "b"},
-		"empty body":      {"t", " \n\t"},
-		"oversized body":  {"t", long},
-		"malformed token": {"t", "x <seq> y"},
+		"empty title":       {"  ", "b"},
+		"two-line title":    {"a\nb", "b"},
+		"long title":        {strings.Repeat("t", 81), "b"},
+		"symbol title":      {"!!!", "b"},
+		"empty body":        {"t", " \n\t"},
+		"oversized body":    {"t", long},
+		"malformed token":   {"t", "x <seq> y"},
+		"default, no label": {"t", "x <user:=y>"},
+		"token as default":  {"t", "x <user:URL=<branch>> y"},
+		"< in a default":    {"t", "x <user:URL=a < b> y"},
 	} {
 		if err := ValidateTextTemplate(tc.title, tc.body); err == nil {
 			t.Errorf("%s: want an error", name)
@@ -82,12 +85,17 @@ func TestValidateTextTemplate(t *testing.T) {
 	if err := ValidateTextTemplate("t", "ok <br> <user:a> <branch>"); err != nil {
 		t.Fatalf("valid template refused: %v", err)
 	}
+	for _, body := range []string{"a < b <user:x=y>", "<me@example.com> <user:x>", "<user:a> = <branch>", "<user:URL=as before> <date>", "write <user:a\n=<branch>"} {
+		if err := ValidateTextTemplate("t", body); err != nil {
+			t.Errorf("%q refused: %v", body, err)
+		}
+	}
 }
 
 func TestTextTemplateTokens(t *testing.T) {
 	t.Parallel()
 	labels, auto := TextTemplateTokens("<user:a> <date> <br> <user:b>")
-	if len(labels) != 2 || labels[1] != "b" || len(auto) != 1 || auto[0] != "<date>" {
+	if len(labels) != 2 || labels[1].Label != "b" || len(auto) != 1 || auto[0] != "<date>" {
 		t.Fatalf("labels %v auto %v", labels, auto)
 	}
 }
