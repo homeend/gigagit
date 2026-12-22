@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -322,5 +323,48 @@ func TestRerootRepairRunsOnMemberService(t *testing.T) {
 	}
 	if got := srv.repairService(ctx, "/nowhere"); !model.SamePath(got.Root(), a) {
 		t.Fatalf("no member holds it: repair on %s, want the service on screen", got.Root())
+	}
+}
+
+// A member's branch filter is set and listed for THAT repository, without a
+// switch; the repository on screen keeps its own.
+func TestWorkspaceMemberBranchFilter(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv, a, b := wsServer(t)
+	rule := "[[branches.filter]]\nslot = 1\nname = \"r\"\nprefix = \"zz\"\n"
+	if err := os.WriteFile(filepath.Join(b, ".gg.toml"), []byte(rule), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, b, "branch", "zz-hidden")
+	put := func(member string, slot string) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(member)
+		return uiRequest(srv, http.MethodPut, "/api/branch-filter", `{"list":"branches","slot":`+slot+`,"member":`+string(body)+`}`)
+	}
+	if w := put(b, "1"); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	var out bfBranchesResp
+	decodeBody(t, uiRequest(srv, http.MethodGet, memberURL(b), "").Body.Bytes(), &out)
+	if out.Filter == nil || out.Filter.Slot != 1 || out.Filter.Hidden != 1 {
+		t.Fatalf("b's filter = %+v", out.Filter)
+	}
+	var live bfBranchesResp
+	decodeBody(t, uiRequest(srv, http.MethodGet, "/api/branches", "").Body.Bytes(), &live)
+	if live.Filter != nil {
+		t.Fatalf("a's filter = %+v, want none", live.Filter)
+	}
+	var slots struct {
+		Slots []slotWire `json:"slots"`
+	}
+	decodeBody(t, uiRequest(srv, http.MethodGet, "/api/branch-filters?member="+url.QueryEscape(b), "").Body.Bytes(), &slots)
+	if len(slots.Slots) == 0 || !slots.Slots[0].Usable {
+		t.Fatalf("b's slots = %+v", slots.Slots)
+	}
+	if w := put(a, "1"); w.Code != http.StatusConflict { // a has no such rule
+		t.Fatalf("a: %d %s", w.Code, w.Body)
+	}
+	if w := put(newRepoDir(t, 1), "1"); w.Code != http.StatusBadRequest {
+		t.Fatalf("outside: %d %s", w.Code, w.Body)
 	}
 }

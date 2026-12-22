@@ -327,6 +327,7 @@ name = "中文"
 # Branch filters (alt+1…5): the five [[branches.filter]] slots.
 "[alt+1-5] filter" = "[alt+1-5] 过滤"
 "alt+1…5 filter the Branches or Remotes panel — focus one first" = "alt+1…5 用于过滤 Branches 或 Remotes 面板 — 请先聚焦其中一个"
+"the branch filters are still loading — try again" = "分支过滤仍在加载 — 请重试"
 "branch filter off" = "已关闭分支过滤"
 "branch filter %d: %s" = "分支过滤 %d: %s"
 "slot %d" = "槽位 %d"

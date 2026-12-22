@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Branch filters in a workspace
+
+### Fixed
+- **`alt+1`…`alt+5` in a workspace act on one repository, and show it.** Each
+  repository's heading on the Branches tab carries its own filter mark
+  (`[api] ▾1 stale · 12 hidden`); the tab title showed only the viewed
+  repository's, so switching one filter off looked like switching off both.
+- The cursor stays on its branch when a filter hides or shows rows, or moves to
+  the nearest one left in the same repository. It slid into the next
+  repository, where the next `alt+1` then acted.
+- A repository of the workspace that was not visited yet shows the filter it
+  remembers, and `alt+1` there no longer switches on an empty "slot 0".
+- gg web: each repository's heading has its own filter chip. A click sets that
+  repository's filter without going there; `alt+1`…`alt+5` act on the
+  repository on screen.
+- A filter changed in gg web shows in the terminal when you switch back to it.
+
 ## Enter never deletes by default
 
 ### Changed

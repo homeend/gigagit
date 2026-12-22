@@ -327,6 +327,7 @@ name = "日本語"
 # Branch filters (alt+1…5): the five [[branches.filter]] slots.
 "[alt+1-5] filter" = "[alt+1-5] 絞り込み"
 "alt+1…5 filter the Branches or Remotes panel — focus one first" = "alt+1…5 は Branches または Remotes パネルを絞り込みます — まずどちらかにフォーカスしてください"
+"the branch filters are still loading — try again" = "ブランチフィルターをまだ読み込んでいます — もう一度お試しください"
 "branch filter off" = "ブランチフィルターをオフにしました"
 "branch filter %d: %s" = "ブランチフィルター %d: %s"
 "slot %d" = "スロット %d"

@@ -38,6 +38,12 @@ func (m Model) headingRow(i int) string {
 	return headingText(label)
 }
 
+// branchHeadingRow is member i's heading on the Branches tab: the label and
+// that member's own branch filter (mm = asMember(i)).
+func (m Model) branchHeadingRow(i int, mm Model) string {
+	return m.headingRow(i) + mm.branchFilterDecoration(panelBranches)
+}
+
 // liveMember is the index of the member on screen (0 with no workspace).
 func (m Model) liveMember() int {
 	if m.ws == nil {
@@ -159,7 +165,7 @@ func (m Model) groupedBranchEntries() ([]brEntry, []string, [][]model.Branch) {
 		mm := m.asMember(i)
 		groups[i] = mm.branches
 		ents = append(ents, brEntry{br: -1, member: i, heading: true})
-		rows = append(rows, m.headingRow(i))
+		rows = append(rows, m.branchHeadingRow(i, mm))
 		mEnts := mm.branchEntries()
 		mRows := mm.branchRowsFor(mEnts)
 		live := i == m.liveMember()

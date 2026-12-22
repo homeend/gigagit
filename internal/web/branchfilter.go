@@ -114,15 +114,31 @@ func applyFilter(c *branchfilter.Compiled, rows []branchfilter.Row, exempt []boo
 }
 
 type branchFilterSetRequest struct {
-	List string `json:"list"`
-	Slot *int   `json:"slot"`
+	List   string `json:"list"`
+	Slot   *int   `json:"slot"`
+	Member string `json:"member"` // a workspace member's path; "" = the repository on screen
+}
+
+// branchFilterService is the repository a filter request is about: the one on
+// screen, or the workspace member it names (allowlisted; false = not one).
+func (s *Server) branchFilterService(member string) (*domain.Service, bool) {
+	if member == "" {
+		return s.service(), true
+	}
+	m, ok := s.workspaceMember(member)
+	if !ok {
+		return nil, false
+	}
+	if m.Svc == nil {
+		return s.open(m.Path), true // pushed as missing, and back since
+	}
+	return m.Svc, true
 }
 
 // handleBranchFilterSet activates a slot for one list (0 clears it). An
 // unusable slot is refused rather than stored, so the chip can never show a
 // rule that filters nothing.
 func (s *Server) handleBranchFilterSet(w http.ResponseWriter, r *http.Request) {
-	svc := s.service()
 	ctx := readCtx(r)
 	var req branchFilterSetRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
@@ -131,6 +147,11 @@ func (s *Server) handleBranchFilterSet(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.List != promptstate.BranchFilterListBranches && req.List != promptstate.BranchFilterListRemotes {
 		writeErr(w, http.StatusBadRequest, errors.New("list must be branches or remotes"))
+		return
+	}
+	svc, ok := s.branchFilterService(req.Member)
+	if !ok {
+		writeErr(w, http.StatusBadRequest, errors.New("not a member of the open workspace"))
 		return
 	}
 	if req.Slot == nil || *req.Slot < 0 || *req.Slot > branchfilter.MaxSlots {
@@ -198,7 +219,11 @@ func slotWires(all [branchfilter.MaxSlots]branchfilter.Compiled, globalPath, rep
 }
 
 func (s *Server) handleBranchFilters(w http.ResponseWriter, r *http.Request) {
-	svc := s.service()
+	svc, ok := s.branchFilterService(r.URL.Query().Get("member"))
+	if !ok {
+		writeErr(w, http.StatusBadRequest, errors.New("not a member of the open workspace"))
+		return
+	}
 	ctx := readCtx(r)
 	all, warnings, err := svc.BranchFilters(ctx)
 	if err != nil {

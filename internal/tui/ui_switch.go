@@ -244,6 +244,7 @@ func (m Model) takeConsoleFromPage() (Model, tea.Cmd) {
 // sleeping members whose watch events it dropped, what finished behind the
 // block, and the health probe that raises the launch prompts that waited.
 func (m Model) catchUpAfterBlock() (Model, tea.Cmd) {
+	m = m.rereadBranchFilterSlots()
 	m, reload := m.reloadAllCmd(reloadOpts{})
 	m, tasks := m.applyTasks()
 	cmds := []tea.Cmd{reload, tasks, m.repoHealthCmd(m.noticeGen)}

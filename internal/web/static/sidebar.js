@@ -23,7 +23,7 @@ import { branchOverviews, overviewMenu, overviewRowText } from "./overviews.js";
 import { openPermanentOverview } from "./viewer.js";
 import { entryGone, toast } from "./toast.js";
 import { nextSortMode, setSortMode, sortChipHTML, sortMode, sortedBy } from "./sortlist.js";
-import { applyFilterHeader, filterChipHTML, openFilterMenu } from "./branchfilter.js";
+import { applyFilterHeader, filterChipHTML, memberChipHTML, openFilterMenu } from "./branchfilter.js";
 import { claimHint, markPrefix, pausedMark } from "./wtmarks.js";
 import { focusSideSearch, noMatchRow, onSideSearch, sideMatch, sideQuery } from "./sidesearch.js";
 import { addBMarks, bmarkHint, branchRun, markedMenu, marksOnList, spaceBMark, toggleBMark } from "./branchmarks.js";
@@ -530,9 +530,10 @@ async function adoptMember(path) {
 }
 
 // groupHeading is a member's heading row in a grouped list.
-function groupHeading(g) {
+// chip: that member's branch-filter chip, on the Branches tab.
+function groupHeading(g, chip = "") {
   const cls = "ws-head" + (g.live ? " live" : "") + (g.missing ? " missing" : "");
-  return `<li class="${cls}" data-member="${esc(g.path)}"${g.error ? ` title="${esc(g.error)}"` : ""}>${esc(g.label)}</li>`;
+  return `<li class="${cls}" data-member="${esc(g.path)}"${g.error ? ` title="${esc(g.error)}"` : ""}>${chip ? `<span class="ws-name">${esc(g.label)}</span>${chip}` : esc(g.label)}</li>`;
 }
 
 // groups is a grouped list's members and rows: the live member's rows are kept
@@ -631,7 +632,7 @@ function renderBranches() {
         .map((g) => ({ g, wts: (memberRows(g.path) || {}).worktrees || [] }))
         .map(({ g, wts }) => ({ g, wts, det: g.missing || g.error ? "" : detachedRows(g.path, g.live, wts, cols) }))
         .filter(({ g, det }) => !searching || g.rows.length || det)
-        .map(({ g, wts, det }) => groupHeading(g) + det + g.rows.map(row(g.path, g.live, wts)).join(""))
+        .map(({ g, wts, det }) => groupHeading(g, g.missing || g.error ? "" : memberChipHTML(g.path)) + det + g.rows.map(row(g.path, g.live, wts)).join(""))
         .join("") || noMatchRow("branches", false)
     : detachedRows("", true, state.worktrees, cols) + sorted(state.branches).map(row("", true, state.worktrees)).join("") || noMatchRow("branches", false);
   // The chip carries the hidden count, so the header has to be redrawn with
@@ -1209,6 +1210,9 @@ function markClick(li, e) {
 
 $("branches-list").addEventListener("click", (e) => {
   const li = e.target.closest("li");
+  // A heading's filter chip sets THAT repository's filter, without going there.
+  const chip = e.target.closest(".filterchip");
+  if (chip) return openFilterMenu("branches", e.clientX, e.clientY, chip.dataset.member);
   if (e.ctrlKey || e.metaKey || e.shiftKey) return markClick(li, e);
   clearLandingUnless(li);
   if (li && li.dataset.review) return openReview(li.dataset.review, { kind: "list" });

@@ -716,13 +716,17 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// action gate closes — the slot's loading marker says what is
 		// still missing; a blocking reload would refuse the next alt+w.
 		next.memberFirstLive = false
+		cfgKnown := true
 		if r := next.liveRepo(); r != nil {
+			cfgKnown = next.ws == nil || r.loaded
 			r.loaded, r.everLive = true, true // its lists fill as the reads land; asleep again, it is watched like every loaded member
 		}
 		var full, forge tea.Cmd
 		next, full = next.reloadAllCmd(reloadOpts{startup: true, hardFeed: true})
 		next.noticeGen++
-		next = next.applyBranchFilterConfig()
+		if cfgKnown { // else its load, still in flight, brings the rules: compiling none here would drop the remembered slot
+			next = next.applyBranchFilterConfig()
+		}
 		next, forge = next.kickForgeProbe() // the member's own forge (its slot's flag: once per member)
 		cmd = tea.Batch(cmd, full, next.repoHealthCmd(next.noticeGen), forge)
 	}
