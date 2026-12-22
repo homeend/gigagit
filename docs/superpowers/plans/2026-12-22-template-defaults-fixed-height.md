@@ -69,7 +69,9 @@ Files: `internal/web/texttemplates.go`, `static/texttemplates.js`, `style.css`,
 
 - Wire: `user_defaults` (label → default, only non-empty ones) beside `user_labels`.
 - `ttVarsText(t)` pure; `placeholder` attribute on fill inputs.
-- `fixHeights()` after a browse render and on window resize: list = min(8, rows)
+- **Built differently:** every template's text lies in one CSS grid cell
+  (`.ttstack`), so no measuring code; a closed search row keeps its space hidden.
+- Original idea: `fixHeights()` after a browse render and on window resize: list = min(8, rows)
   rows, text and variables = the tallest over all templates, measured in hidden
   clones and cached per list + width + window height. The search row is always
   shown; no match keeps the layout with disabled buttons; one constant footer.

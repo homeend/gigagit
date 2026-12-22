@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/homeend/gigagit/internal/model"
+	"github.com/homeend/gigagit/internal/theme"
 )
 
 func ttItems(n int) []model.TextTemplate {
@@ -1365,6 +1366,25 @@ func TestPlaceholderLineIsOneFullLine(t *testing.T) {
 					t.Errorf("%.8q focused=%v w=%d: width %d %q", text, focused, w, lipgloss.Width(got), got)
 				}
 			}
+		}
+	}
+}
+
+// A default must not look like a typed value, in any theme. Serial: it sets
+// the colour profile and the theme.
+func TestPlaceholderLineIsDim(t *testing.T) {
+	forceColor(t)
+	prev := st().th
+	defer setTheme(prev)
+	for name, th := range map[string]theme.Theme{"terminal": theme.Terminal, "dark": theme.Dark, "light": theme.Light} {
+		setTheme(th)
+		typed := st().field.Render(padRight("as before", 20))
+		got := placeholderLine("as before", false, 20)
+		if plain(got) != plain(typed) || got == typed {
+			t.Errorf("%s: the default is drawn like a value: %q", name, got)
+		}
+		if st().dim.GetForeground() == st().field.GetBackground() {
+			t.Errorf("%s: the default is invisible on the field", name)
 		}
 	}
 }
