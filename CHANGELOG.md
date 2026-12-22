@@ -15,7 +15,8 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   branch version, force-deleting an unmerged branch, removing or recycling a
   worktree, dropping a stash or commits, discarding changes, overwriting a
   file, resetting off a branch's commits, and removing bookmarks and shelf
-  entries. Option names are unchanged, so CLI flags and
+  entries. A generated commit message no longer replaces typed text on `enter`
+  (press `y`), and `enter` cancels overwriting a settings file. Option names are unchanged, so CLI flags and
   MCP answers work as before. Push questions keep their order.
 - In a workspace gg web's GitHub send confirmation starts with the repository
   name too, and the TUI's counts the name when it fits the text to the screen.

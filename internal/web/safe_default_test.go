@@ -100,3 +100,21 @@ func TestEveryLocalConfirmDecidesRepoTag(t *testing.T) {
 		t.Errorf("%s is on the list but is no longer a module", name)
 	}
 }
+
+// The settings-location popup draws its own overwrite question: only y (or
+// the button) overwrites, enter does not.
+func TestRepoLocationOverwriteNeedsY(t *testing.T) {
+	t.Parallel()
+	if src := staticJS(t)["repoloc.js"]; !strings.Contains(src, `if (e.key === "y" || e.key === "Y") run(confirm.action, true);`) {
+		t.Fatal("repoloc.js: only y may answer the overwrite question")
+	}
+}
+
+// The workspace picker takes a repository's label from the one registry list,
+// so an open "api" and a recent one are told apart the same way.
+func TestWorkspacePickerUsesRegistryLabels(t *testing.T) {
+	t.Parallel()
+	if src := staticJS(t)["workspacewin.js"]; !strings.Contains(src, `label: names.get(m.path) || m.label`) {
+		t.Fatal("openPicker must prefer the registry's label")
+	}
+}

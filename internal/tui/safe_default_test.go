@@ -104,3 +104,40 @@ func TestDeleteBranchEnterAndEscAbort(t *testing.T) {
 		}
 	}
 }
+
+// Enter must not replace a message being typed when a generated one arrives:
+// the offer stays up and waits for y or esc.
+func TestCommitOfferEnterReplacesNothing(t *testing.T) {
+	t.Parallel()
+	p := &commitPopup{title: newTextField("mine"), offer: "feat: new", offerFrom: "claude"}
+	m := New(nil)
+	m.width, m.height = 80, 24
+	m, _ = p.updateOffer(m, keyMsg("enter"))
+	if p.title.Value() != "mine" || p.offer == "" {
+		t.Fatalf("enter: title %q offer %q", p.title.Value(), p.offer)
+	}
+	if box := p.offerBox(m); strings.Contains(box, "[enter]") {
+		t.Fatalf("the hint still offers enter:\n%s", box)
+	}
+}
+
+// Enter on the overwrite question cancels it; nothing runs.
+func TestRepoConfigOverwriteEnterCancels(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "private.toml"), filepath.Join(dir, "committed.toml")
+	for f, s := range map[string]string{from: "new", to: "old"} {
+		if err := os.WriteFile(f, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := &repoConfigPopup{privatePath: from, committedPath: to}
+	p.refresh()
+	p.confirm, p.pending = true, p.actions[0]
+	p.update(New(nil), keyMsg("enter"))
+	a, _ := os.ReadFile(from)
+	b, _ := os.ReadFile(to)
+	if p.confirm || string(a) != "new" || string(b) != "old" {
+		t.Fatalf("confirm %v, files %q %q", p.confirm, a, b)
+	}
+}

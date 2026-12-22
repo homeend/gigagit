@@ -8539,7 +8539,7 @@ HTML into that tree, so neither frontend has HTML code. Gotchas:
   git's line, and is the op's error when nothing was deleted (lock notice).
   `Result.DeletedBranches` is set on an error too, so `reviewsFollowBranchOp`
   drops exactly the deleted branches' reviews.
-- `abortOption` (esc) is "abort", else "keep", else the last option.
+- `abortOption` (esc) is "abort", else "keep" or "cancel", else the last option.
 - `renderModal` scrolls only prompt lines (`modalLines` / `modalPromptRows`).
 
 gg web (2026-12-17): the rules are pure in `static/branchmarks.js` over
@@ -8569,4 +8569,8 @@ list: `engine/safe_default_test.go`, `tui/safe_default_test.go`,
 `web/safe_default_test.go` (which also holds the allowlist of untagged
 `showLocalConfirm` calls). `ops_basic.go` is exempt: a push question offers
 force first when the user rewrote their own commits. `abortOption` (TUI esc)
-knows abort, keep, cancel, then falls back to the last option.
+knows abort, keep, cancel, then falls back to the last option. The scans see
+only `[]string` literals, `decisionState` and the two web confirm functions; a
+popup with its own y/n keys (`updateOffer`, `repoConfigPopup`, `repoloc.js`)
+needs its own test. `remove-and-retry` (a stale fetch mapping) stays first: it
+loses no work.

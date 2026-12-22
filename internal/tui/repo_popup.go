@@ -134,8 +134,8 @@ func (p *repoPopup) wsVisible() []workspace.Entry {
 	var out []workspace.Entry
 	for _, e := range p.workspaces {
 		hit := strings.Contains(strings.ToLower(e.Name), q)
-		for _, r := range e.Repos {
-			if strings.Contains(strings.ToLower(filepath.Base(r)), q) {
+		for _, name := range wsMemberNames(e) {
+			if strings.Contains(strings.ToLower(name), q) {
 				hit = true
 			}
 		}
@@ -150,13 +150,18 @@ func (p *repoPopup) wsVisible() []workspace.Entry {
 // negative while it is on a workspace row.
 func (p *repoPopup) repoSel() int { return p.sel - len(p.wsVisible()) }
 
-// wsRowText is a workspace row's text: its name and its members' names.
-func wsRowText(e workspace.Entry) string {
+// wsMemberNames is a workspace's members as its headings name them.
+func wsMemberNames(e workspace.Entry) []string {
 	names := make([]string, 0, len(e.Repos))
 	for _, r := range e.Repos {
 		names = append(names, filepath.Base(r))
 	}
-	return i18n.T("workspace %s — %s", e.Name, strings.Join(names, ", "))
+	return workspace.HeadingLabels(names, e.Repos)
+}
+
+// wsRowText is a workspace row's text: its name and its members' names.
+func wsRowText(e workspace.Entry) string {
+	return i18n.T("workspace %s — %s", e.Name, strings.Join(wsMemberNames(e), ", "))
 }
 
 // name is e's directory name, with the parent directory added when another

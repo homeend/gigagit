@@ -110,10 +110,10 @@ func (p *repoConfigPopup) refresh() {
 func (p *repoConfigPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 	if p.confirm {
 		switch msg.String() {
-		case "y", "Y", "enter":
+		case "y", "Y":
 			p.confirm = false
 			return p.run(m, p.pending)
-		default: // n / esc / anything else cancels
+		default: // n / esc / enter / anything else cancels
 			p.confirm = false
 			return m, nil
 		}

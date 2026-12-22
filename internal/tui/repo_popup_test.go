@@ -12,6 +12,7 @@ import (
 
 	"github.com/homeend/gigagit/internal/domain"
 	"github.com/homeend/gigagit/internal/repos"
+	"github.com/homeend/gigagit/internal/workspace"
 )
 
 // seededModel returns a loaded model whose statePath is a temp registry
@@ -508,5 +509,19 @@ func TestRepoPopupLabelsSameNamedRepos(t *testing.T) {
 	p.entries = p.entries[1:]
 	if got := strings.Join(names(), "|"); got != "api|web" {
 		t.Fatalf("after removal: %q", got)
+	}
+}
+
+// A workspace row names its same-named members apart, and the filter finds
+// them by that text.
+func TestRepoPopupWorkspaceRowLabelsMembers(t *testing.T) {
+	t.Parallel()
+	e := workspace.Entry{Name: "w", Repos: []string{filepath.FromSlash("/src/shop/api"), filepath.FromSlash("/src/billing/api")}}
+	if got := wsRowText(e); !strings.Contains(got, "api (shop), api (billing)") {
+		t.Fatalf("row = %q", got)
+	}
+	p := &repoPopup{workspaces: []workspace.Entry{e}, query: "api (bill"}
+	if len(p.wsVisible()) != 1 {
+		t.Fatal("the filter misses the member label")
 	}
 }

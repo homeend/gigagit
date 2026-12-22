@@ -42,7 +42,11 @@ session, release a claim, remove a bookmark or shelf entry, and the two
 "replace the message you typed" questions. In the last, "keep mine" becomes
 "keep" so esc answers it.
 
-**Left alone:** every push question (force is offered first on purpose after a
+**Popups with their own keys** (found in review): enter no longer accepts
+"Replace current message?" in the TUI commit box, nor overwriting a settings
+file when its location changes (TUI and gg web); `y` does.
+
+**Left alone:** removing a stale fetch mapping (loses no work); every push question (force is offered first on purpose after a
 rewrite), and questions that start
 work rather than discard it (merge, pull, cherry-pick, squash, amend, undo
 last commit, restore a branch version, unlock-and-move).

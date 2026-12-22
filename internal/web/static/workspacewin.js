@@ -134,8 +134,10 @@ async function openPicker(name) {
   const has = (p) => e && e.repos.some((r) => r.path === p);
   const list = await getJSON("/api/repos").catch(() => ({ repos: [] }));
   const seen = new Set();
+  // One label per repository: the registry knows every namesake.
+  const names = new Map((list.repos || []).map((r) => [r.path, r.name]));
   picks = [];
-  for (const r of [...wsMembers().map((m) => ({ label: m.label, path: m.path })), ...(list.repos || []).map((r) => ({ label: r.name, path: r.path }))]) {
+  for (const r of [...wsMembers().map((m) => ({ label: names.get(m.path) || m.label, path: m.path })), ...(list.repos || []).map((r) => ({ label: r.name, path: r.path }))]) {
     if (has(r.path) || seen.has(r.path)) continue;
     seen.add(r.path);
     picks.push(r);
