@@ -1,0 +1,39 @@
+name = "tui: a confirmation in a workspace names its repository"
+
+# Two members named api: deleting feature/d under [api (billing)] switches
+# to that member first, and the engine's delete question starts with the
+# member's tag. Esc answers abort: the branch stays.
+[input]
+steps = [{ write = "a.txt", content = "a\n" }, { commit = "one" }, { branch = "feature/x" }]
+extra = [
+  { name = "shop/api", steps = [{ write = "c.txt", content = "c\n" }, { commit = "c-one" }] },
+  { name = "billing/api", steps = [{ write = "d.txt", content = "d\n" }, { commit = "d-one" }, { branch = "feature/d" }] },
+]
+
+[tui]
+size = "160x40"
+workspace = "shop"
+workspaces = """
+format = 1
+
+[[workspace]]
+name = "shop"
+repos = ["{{root}}/local", "{{root}}/shop/api", "{{root}}/billing/api"]
+"""
+
+[[tui.step]]
+name = "branches"
+wait = true
+screen_contains = ["[api (billing)]", "feature/d"]
+
+[[tui.step]]
+name = "delete-question"
+keys = ["end", "up", "d"]
+wait = true
+screen_contains = ["[api (billing)] Delete branch feature/d?"]
+
+[[tui.step]]
+name = "aborted"
+keys = ["esc"]
+wait = true
+screen_contains = ["feature/d"]

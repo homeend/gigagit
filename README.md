@@ -1375,6 +1375,11 @@ Inside a workspace:
   the cursor's group. A key or click on another member's row shows that
   member first; a click on a heading switches to it. Every group has its
   own head star; `*:` marks the branch of the worktree on screen.
+- every confirmation about a repository's git state (pull, delete branch,
+  switch, merge, stash drop, discard, …) starts with that member's name as
+  the headings show it — `[api (billing)] Delete branch main?` — in the
+  terminal and in gg web; a question an operation asks later names the
+  member it started in.
 - **alt+w**, **alt+a** and **alt+t** walk every member's worktrees and
   sessions in the Branches tab's order; **alt+A**/**alt+T** stay with the
   worktree on screen; **alt+q** walks the shown worktree; **alt+s** walks
