@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/homeend/gigagit/internal/engine"
+	"github.com/homeend/gigagit/internal/model"
 )
 
 // Outside a workspace there is no repository tag.
@@ -168,4 +169,36 @@ func TestEveryModalDecidesRepoTag(t *testing.T) {
 			return true
 		})
 	}
+}
+
+// A confirmOp merge in a workspace names the member (spec: Tests).
+func TestMergeConfirmShowsRepoTag(t *testing.T) {
+	m, _ := openTwo(t, loadedModel(t))
+	nm, _ := m.confirmOp(engine.SmartMerge{Source: "feature"}, "Merge feature into current branch?")
+	out := ansi.Strip(nm.(Model).renderModal())
+	if want := "[" + m.repoTag() + "] Merge feature into current branch?"; !strings.Contains(out, want) {
+		t.Fatalf("merge confirm lacks %q:\n%s", want, out)
+	}
+}
+
+// The stash-drop modal, built by the TUI itself, names the member too.
+func TestStashDropShowsRepoTag(t *testing.T) {
+	m, _ := openTwo(t, loadedModel(t))
+	m.focus = panelFiles
+	mm, _ := m.Update(keyMsg("S"))
+	m = mm.(Model)
+	m.stashView.loading = false
+	m.stashView.entries = []model.StashEntry{{Ref: "stash@{0}", Subject: "WIP on main"}}
+	for _, r := range m.stashActionRows() {
+		if r.id != "stash-drop" {
+			continue
+		}
+		nm, _ := r.run(m)
+		out := ansi.Strip(nm.(Model).renderModal())
+		if want := "[" + m.repoTag() + "] Drop stash@{0}?"; !strings.Contains(out, want) {
+			t.Fatalf("stash drop lacks %q:\n%s", want, out)
+		}
+		return
+	}
+	t.Fatal("no stash-drop row")
 }

@@ -165,7 +165,12 @@ function launchAnswer(q, i) {
 // workspace: the live member's label in brackets, as the headings name it;
 // "" when the path names no member (or there is no workspace).
 function repoTagFor(members, livePath) {
-  const m = (members || []).find((x) => samePath(x.path, livePath));
+  return memberTag((members || []).find((x) => samePath(x.path, livePath)));
+}
+
+// memberTag is one member's tag ("" for none): a confirm about a path names
+// the member that lists it (memberOfPath), which need not be the live one.
+function memberTag(m) {
   return m ? "[" + m.label + "] " : "";
 }
 // --- end workspace model ---
@@ -331,4 +336,4 @@ function definedError() {
   return definedErr;
 }
 
-export { definedError, repoTag, repoTagFor, noteLeaving, onLeftLine, DROP_OPTIONS, dropAnswer, launchAnswer, launchOptions, repoEnterPlan, repoListRows, allWorktreePaths, allWorktreeRows, compareAllowed, defaultWorktreeOf, liveDirs, liveMemberPath, branchClickPlan, rowActionPlan, runRowPlan, walkOrder, groupedRows, headMark, loadMember, loadWorkspace, memberOfPath, memberRows, membersToReread, ownerOf, rememberLive, samePath, workspaceOpen, wsDefined, wsMembers, wsQuestion };
+export { definedError, memberTag, repoTag, repoTagFor, noteLeaving, onLeftLine, DROP_OPTIONS, dropAnswer, launchAnswer, launchOptions, repoEnterPlan, repoListRows, allWorktreePaths, allWorktreeRows, compareAllowed, defaultWorktreeOf, liveDirs, liveMemberPath, branchClickPlan, rowActionPlan, runRowPlan, walkOrder, groupedRows, headMark, loadMember, loadWorkspace, memberOfPath, memberRows, membersToReread, ownerOf, rememberLive, samePath, workspaceOpen, wsDefined, wsMembers, wsQuestion };

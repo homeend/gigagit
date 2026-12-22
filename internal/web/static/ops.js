@@ -11,7 +11,7 @@ import { closeCommitFilter, loadCommits, renderCommits } from "./commits.js";
 import { drillOut, exitStatusToList, reconcileStatusView, refreshNoteCounts, stage } from "./files.js";
 import { applyStartAt } from "./live.js";
 import { fetchPreviews, reopenPreviewIfMoved } from "./previews.js";
-import { allWorktreePaths, allWorktreeRows, memberOfPath, noteLeaving, onLeftLine, repoTag } from "./workspace.js";
+import { allWorktreePaths, allWorktreeRows, memberOfPath, memberTag, noteLeaving, onLeftLine, repoTag } from "./workspace.js";
 import { fetchPRs } from "./prs.js";
 import { fetchHealth } from "./bigrepo.js";
 import { checkDrift, hideDrift } from "./versions.js";
@@ -548,7 +548,9 @@ async function doReroot(path, carry = null, line = "") {
 // rebinds the link records, so the worktree stops working there until
 // repaired back — an explicit confirm, then the reload lane.
 function askRepair(path) {
-  showRepoConfirm(
+  // The target may be another member's worktree, not yet switched to.
+  showLocalConfirm(
+    memberTag(memberOfPath(path)) +
     "This worktree is linked for another environment. Repair it for this one? It will stop working there until repaired back.",
     ["repair", "cancel"],
     (opt) => {
