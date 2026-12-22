@@ -109,6 +109,7 @@ func (m Model) copyFilePrompt(base, p string) (Model, tea.Cmd) {
 		}
 	}
 	m.modal = &decisionState{
+		repo: "", // not repository state
 		req: engine.DecisionRequest{
 			ID:      "copy-file",
 			Prompt:  i18n.T("Copy — %s", p),

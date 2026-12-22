@@ -8,7 +8,7 @@ import { extraRows, registerHelp } from "./menus.js";
 import { copyLink, linkDesc, linkFor } from "./links.js";
 import { applyStatus, buildStatusEntries, fetchStatus } from "./status.js";
 import { nextSortMode, setSortMode, sortChipHTML } from "./sortlist.js";
-import { opLine, showLocalConfirm, startOp } from "./ops.js";
+import { opLine, startOp, showRepoConfirm } from "./ops.js";
 import { recallKey, recallOpen, recordSearch } from "./searchhist.js";
 import { openFileBlame, openFileHistory } from "./filehist.js";
 import { symPair } from "./stack.js";
@@ -6497,7 +6497,7 @@ function markedRows() {
     const n = stageable.length;
     danger.push({
       label: "discard " + n + " marked", danger: true,
-      act: () => showLocalConfirm(
+      act: () => showRepoConfirm(
         "Discard the " + n + " marked file" + (n > 1 ? "s" : "") + "? Tracked edits are reverted, untracked files are deleted. This cannot be undone.",
         ["discard", "abort"],
         (o) => { if (o === "discard") startOp({ op: "discard", paths: stageable }, "discard " + n + " marked"); }
@@ -6674,7 +6674,7 @@ $("files-list").addEventListener("contextmenu", (e) => {
   if (f.section === "changes") {
     items.push({
       label: "discard changes", danger: true,
-      act: () => showLocalConfirm(
+      act: () => showRepoConfirm(
         "Discard changes to " + f.path + "? This cannot be undone.",
         ["discard", "abort"],
         (o) => { if (o === "discard") startOp({ op: "discard", path: f.path }, "discard " + f.path); }
@@ -6683,7 +6683,7 @@ $("files-list").addEventListener("contextmenu", (e) => {
   } else if (f.section === "untracked") {
     items.push({
       label: "delete untracked file", danger: true,
-      act: () => showLocalConfirm(
+      act: () => showRepoConfirm(
         "Delete untracked " + f.path + "? This cannot be undone.",
         ["discard", "abort"],
         (o) => { if (o === "discard") startOp({ op: "discard", path: f.path }, "discard " + f.path); }
@@ -6697,7 +6697,7 @@ $("files-list").addEventListener("contextmenu", (e) => {
   if (!state.conflict && state.statusEntries.some((x) => x.section === "changes" || x.section === "untracked")) {
     items.push({
       label: "discard all changes", danger: true,
-      act: () => showLocalConfirm(
+      act: () => showRepoConfirm(
         "Discard ALL unstaged changes? Tracked edits are reverted AND untracked files are deleted. Staged changes are kept. This cannot be undone.",
         ["discard", "abort"],
         (o) => { if (o === "discard") startOp({ op: "discard", all: true }, "discard all"); }

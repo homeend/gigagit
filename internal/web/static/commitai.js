@@ -6,7 +6,7 @@
 import { $, getJSON, state } from "./core.js";
 import { openPrompt } from "./layers.js";
 import { registerHelp } from "./menus.js";
-import { opBusy, opLine, showLocalConfirm, startOp } from "./ops.js";
+import { opBusy, opLine, startOp, showRepoConfirm } from "./ops.js";
 import { openLaunch } from "./launch.js";
 
 // --- the buttons -----------------------------------------------------------
@@ -55,7 +55,7 @@ async function startAmend() {
     opLine("amend: " + (e.message || e), true);
     return;
   }
-  showLocalConfirm(
+  showRepoConfirm(
     "Amend the last commit? It rewrites that commit — anything staged joins it, and if it has " +
       "already been pushed the next push must be forced.",
     ["amend", "abort"],

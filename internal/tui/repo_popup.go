@@ -338,6 +338,7 @@ func (p *repoPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 			// No returns the user to the list they were choosing from, with
 			// its filter and selection intact, instead of closing everything.
 			m.modal = &decisionState{
+				repo: "", // not repository state
 				req: engine.DecisionRequest{
 					ID:      "confirm-slow-op",
 					Prompt:  i18n.T("Switch to a repository on a foreign filesystem? The switch may be very slow."),

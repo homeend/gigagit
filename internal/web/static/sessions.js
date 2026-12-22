@@ -7,7 +7,7 @@ import { registerHelp, registerRows } from "./menus.js";
 import { toast } from "./toast.js";
 import { killSession, openConsole, removeSession } from "./console.js";
 import { worktreePathForBranch } from "./sidebar.js";
-import { doReroot, opBusy, opLine, showLocalConfirm } from "./ops.js";
+import { doReroot, opBusy, opLine, showRepoConfirm } from "./ops.js";
 import { markRows } from "./wtmarks.js";
 import { openViewer } from "./viewer.js";
 
@@ -266,7 +266,7 @@ const markActs = (w) => markRows(w).map((r) => ({
 // confirmRelease asks before taking a worktree away from a live agent.
 function confirmRelease(w, r) {
   if (opBusy()) return opLine("another operation is running — try again when it ends", true);
-  showLocalConfirm(r.agent + " is working in " + wtLeaf(w.path) + ". Release its claim?", ["Release", "Cancel"], async (opt) => {
+  showRepoConfirm(r.agent + " is working in " + wtLeaf(w.path) + ". Release its claim?", ["Release", "Cancel"], async (opt) => {
     if (opt !== "Release") return;
     try {
       await postJSON("/api/worktree/release-claim", { path: w.path });

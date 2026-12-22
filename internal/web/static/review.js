@@ -10,7 +10,7 @@ import { $, esc, getJSON, postJSON, state } from "./core.js";
 import { askApproval, openLaunch } from "./launch.js";
 import { mdHTML } from "./markdown.js";
 import { closeLayer, copyText, openPrompt, pushLayer, showCtxMenu } from "./layers.js";
-import { opLine, refreshAfterOp, showLocalConfirm, startOp } from "./ops.js";
+import { opLine, refreshAfterOp, startOp, showRepoConfirm } from "./ops.js";
 import { closeConsole, consoleSessionId, openConsole, removeSession } from "./console.js";
 import { measure } from "./sessions.js";
 
@@ -153,7 +153,7 @@ async function toolFinished(id, name, s) {
   if (done.failed) return opLine(name + ": exit status " + done.exit_code, true);
   if (done.interrupted) opLine("tool interrupted");
   if (done.per_file && done.changed) {
-    return showLocalConfirm("The tool changed " + done.file + ".\n\nMark it as resolved (git add)?", ["mark resolved", "not now"], (o) => {
+    return showRepoConfirm("The tool changed " + done.file + ".\n\nMark it as resolved (git add)?", ["mark resolved", "not now"], (o) => {
       if (o === "mark resolved") startOp({ op: "resolve-conflict", path: done.file, mode: "mark" }, "mark resolved — " + done.file);
     });
   }

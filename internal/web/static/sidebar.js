@@ -4,7 +4,7 @@ import { branchLinkRows } from "./links.js";
 import { $, SECTIONS, activityAttn, activityLabel, charWidth, elideNameMiddle, elidePath, esc, getJSON, lsGet, lsSet, postJSON, runes, state } from "./core.js";
 import { saveUI } from "./uistate.js";
 import { closePrompt, copyText, openPrompt, showCtxMenu } from "./layers.js";
-import { doForcePush, doPull, doPullBranch, doPush, doPushBranch, doReroot, opBusy, opLine, openCreateBranchPrompt, switchLanded, showLocalConfirm, startOp, startSwitch, switchingWorktree } from "./ops.js";
+import { doForcePush, doPull, doPullBranch, doPush, doPushBranch, doReroot, opBusy, opLine, openCreateBranchPrompt, switchLanded, showLocalConfirm, startOp, startSwitch, switchingWorktree, showRepoConfirm } from "./ops.js";
 import { openVersions } from "./versions.js";
 import { featureDisabled } from "./preflight.js";
 import { openRebaseEditor } from "./rebase.js";
@@ -1519,7 +1519,7 @@ function showRemoteMenu(rb, x, y) {
       label: "reset current (" + cur.name + ") to " + rb.name + " tip",
       danger: true,
       act: () =>
-        showLocalConfirm(
+        showRepoConfirm(
           "Reset " + cur.name + " to " + rb.name + "? This discards local commits and uncommitted changes.",
           ["reset", "abort"],
           (o) => {
@@ -1961,7 +1961,7 @@ function showTagMenu(tg, x, y) {
         // engine.DeleteTag is decision-free, so the confirm lives here — a
         // right-click plus one click must never delete a ref unconfirmed.
         act: () =>
-          showLocalConfirm("Delete tag " + tg.name + "?", ["delete", "abort"], (o) => {
+          showRepoConfirm("Delete tag " + tg.name + "?", ["delete", "abort"], (o) => {
             if (o === "delete") startOp({ op: "delete-tag", tag: tg.name }, "deleting tag " + tg.name);
           }),
       },
@@ -2001,7 +2001,7 @@ function showStashMenu(st, x, y) {
     // engine.StashDrop is decision-free — the confirm lives here (the
     // delete-tag precedent; the TUI confirms drop with y/n too).
     act: () =>
-      showLocalConfirm("Drop " + st.ref + "?", ["drop", "abort"], (o) => {
+      showRepoConfirm("Drop " + st.ref + "?", ["drop", "abort"], (o) => {
         if (o === "drop") startOp({ op: "stash-drop", ref: st.ref, sha: st.sha || "" }, "dropping " + st.ref);
       }),
   });
@@ -2410,13 +2410,13 @@ function bookmarkPickPrompt(e, branch) {
 async function cherryPickBookmark(e) {
   if (!(await bookmarkAlive(e, "commit no longer exists — a bookmark stores no snapshot (shelve commits to keep them applyable)"))) return;
   const branch = (state.repo && state.repo.branch) || "the current branch";
-  showLocalConfirm(bookmarkPickPrompt(e, branch), ["Cherry-pick", "Cancel"], (o) => {
+  showRepoConfirm(bookmarkPickPrompt(e, branch), ["Cherry-pick", "Cancel"], (o) => {
     if (o === "Cherry-pick") startOp({ op: "cherry-pick", sha: e.commit }, "cherry-picking " + String(e.commit).slice(0, 7));
   });
 }
 
 function cherryPickEntry(e, op) {
-  showLocalConfirm("Apply " + entryLabel(e) + " onto the current branch?", ["cherry-pick", "abort"], (o) => {
+  showRepoConfirm("Apply " + entryLabel(e) + " onto the current branch?", ["cherry-pick", "abort"], (o) => {
     if (o === "cherry-pick") startOp(op, "applying " + entryLabel(e));
   });
 }

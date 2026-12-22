@@ -566,6 +566,7 @@ func (m Model) withNoteTargetIn(ts []noteTarget, act func(Model, noteTarget) (te
 	}
 	opts := noteChoiceOptions(ts)
 	m.modal = &decisionState{
+		repo: "", // not repository state
 		req: engine.DecisionRequest{
 			ID:      "note-choose",
 			Prompt:  i18n.T("Which note?"),
@@ -894,6 +895,7 @@ func (m Model) confirmNoteDelete(t noteTarget) (tea.Model, tea.Cmd) {
 	// nothing about which one is about to go.
 	prompt += "\n" + noteQuote(t.note)
 	m.modal = &decisionState{
+		repo: "", // not repository state
 		req: engine.DecisionRequest{
 			ID:      "note-remove",
 			Prompt:  prompt,

@@ -3,7 +3,7 @@
 import { $, esc, getJSON, state } from "./core.js";
 import { closeLayer, copyText, pushLayer, showCtxMenu } from "./layers.js";
 import { copyLink } from "./links.js";
-import { opLine, showLocalConfirm, startOp } from "./ops.js";
+import { opLine, startOp, showRepoConfirm } from "./ops.js";
 import { openCompare } from "./files.js";
 import { openCommitByHash } from "./commits.js";
 
@@ -149,7 +149,7 @@ function showVersionMenu(branch, v, x, y) {
           // The engine only asks when the CURRENT branch is dirty; every
           // other lane moves the ref with no prompt at all. So the confirm
           // is the client's, as with delete-tag and discard.
-          showLocalConfirm(
+          showRepoConfirm(
             "Move " + branch + " back to " + v.short + " (" + v.subject + ")?",
             ["restore", "abort"],
             (o) => {
@@ -169,7 +169,7 @@ function showVersionMenu(branch, v, x, y) {
         label: "delete this snapshot",
         danger: true,
         act: () =>
-          showLocalConfirm("Delete the " + v.op + " snapshot at " + v.short + "?", ["delete", "abort"], (o) => {
+          showRepoConfirm("Delete the " + v.op + " snapshot at " + v.short + "?", ["delete", "abort"], (o) => {
             if (o !== "delete") return;
             closeVersions();
             closeVersionBranches(); // reached via the picker: its rows are now stale

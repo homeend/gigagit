@@ -159,6 +159,7 @@ func (m Model) askDiagrams(n int) Model {
 		prompt = i18n.T("This file has a diagram. Draw it?")
 	}
 	m.modal = &decisionState{
+		repo: "", // not repository state
 		req: engine.DecisionRequest{
 			ID:      "md-diagrams",
 			Prompt:  prompt,
@@ -310,6 +311,7 @@ func (m Model) handleMdDiagrams(msg mdDiagramsMsg) (Model, tea.Cmd) {
 func (m Model) askInstallPlantUML(argv []string) Model {
 	command := strings.Join(argv, " ")
 	m.modal = &decisionState{
+		repo: "", // not repository state
 		req: engine.DecisionRequest{
 			ID:      "md-diagrams-install",
 			Prompt:  i18n.T("PlantUML is not installed. Install it now?") + "\n" + command,

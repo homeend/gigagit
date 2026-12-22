@@ -410,6 +410,9 @@ type Model struct {
 	attention map[attentionKey][]steerMark
 
 	opName string // engine.OpName of the in-flight op; "" when idle
+	// opRepoTag is repoTag() when the in-flight op started: its engine
+	// questions name that repository, whichever member is live by then.
+	opRepoTag string
 
 	focus           panel
 	lastLeftPanel   panel // ←'s return target; zero value = panelBranches
@@ -2989,6 +2992,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if wt, ok := m.worktreeForBranch(b.Name); ok {
 					wtPath := wt.Path
 					m.modal = &decisionState{
+						repo: m.repoTag(),
 						req: engine.DecisionRequest{
 							ID:      "switch-to-worktree",
 							Prompt:  i18n.T("%s is checked out in another worktree:\n%s", b.Name, wtPath),
@@ -3010,6 +3014,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if c := m.status.Counts(); c.Staged+c.Unstaged+c.Conflicted > 0 {
 					branch := b.Name
 					m.modal = &decisionState{
+						repo: m.repoTag(),
 						req: engine.DecisionRequest{
 							ID:      "switch-dirty",
 							Prompt:  i18n.T("You have uncommitted changes. Switch to %s?", branch),
@@ -3208,6 +3213,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return m, nil
 				}
 				m.modal = &decisionState{
+					repo: m.repoTag(),
 					req: engine.DecisionRequest{
 						ID:      "discard",
 						Prompt:  discardPrompt(restore, remove, n),
@@ -3238,6 +3244,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			m.modal = &decisionState{
+				repo: m.repoTag(),
 				req: engine.DecisionRequest{
 					ID:      "discard-all",
 					Prompt:  i18n.T("Discard ALL unstaged changes? This cannot be undone."),
@@ -3767,7 +3774,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			w, h := m.overlayDims() // renderModal's width cap; options, footer and frame take ~12 rows
 			req.Prompt, req.PromptMsg = sendConfirmTextFit(fs.plan, w-8, h-12), engine.Msg{}
 		}
-		m.modal = &decisionState{req: req, reply: msg.reply}
+		m.modal = &decisionState{req: req, reply: msg.reply, repo: m.opRepoTag}
 		return m, m.waitForOp(m.opMsgs)
 	case prPrefetchedMsg:
 		return m, nil // nothing to draw: the next open is a cache hit
@@ -4008,6 +4015,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			prompt = i18n.T("Push %s: branch tip has tag %s not on the remote. Push too?", m.status.Branch, unpushed[0])
 		}
 		m.modal = &decisionState{
+			repo: m.repoTag(),
 			req: engine.DecisionRequest{
 				ID:      "push-with-tags",
 				Prompt:  prompt,
@@ -4416,6 +4424,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.opName = ""
 		op := msg.op
 		m.modal = &decisionState{
+			repo: m.repoTag(),
 			req: engine.DecisionRequest{
 				ID:      engine.IgnoredPathsDecisionID,
 				Prompt:  i18n.T("%s is excluded by a .gitignore rule. Stage anyway?", strings.Join(msg.ignored, ", ")),
@@ -4579,6 +4588,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			branch, onto := msg.branch, msg.onto
 			commits, targets := msg.commits, msg.targets
 			m.modal = &decisionState{
+				repo: m.repoTag(),
 				req: engine.DecisionRequest{
 					ID:      "squash-reorder",
 					Prompt:  i18n.T("Selected commits aren't adjacent. Reorder them adjacent, then squash?"),
@@ -5669,6 +5679,7 @@ func (m Model) mustConfirmOp(op engine.Operation, prompt string) (tea.Model, tea
 			Prompt:  prompt,
 			Options: []string{"Yes", "No"},
 		},
+		repo:    m.repoTag(),
 		sel:     1, // default highlight = No
 		confirm: true,
 		onResolve: func(m Model, opt string) (tea.Model, tea.Cmd) {

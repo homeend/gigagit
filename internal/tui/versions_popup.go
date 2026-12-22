@@ -326,6 +326,7 @@ func (p *versionsPopup) onRestore(m Model) (Model, tea.Cmd) {
 	short := versionShortHash(v.Hash)
 	branch, ref, hash := p.branch, v.Ref, v.Hash
 	m.modal = &decisionState{
+		repo: m.repoTag(),
 		req: engine.DecisionRequest{
 			ID:      "restore-version-choice",
 			Prompt:  i18n.T("Restore %s to %s?", branch, short),
@@ -355,6 +356,7 @@ func (p *versionsPopup) onDelete(m Model) (Model, tea.Cmd) {
 	branch, ref := p.branch, p.rows[p.sel].Ref
 	gen := m.versionsGen
 	m.modal = &decisionState{
+		repo: m.repoTag(),
 		req: engine.DecisionRequest{
 			ID:      "delete-branch-version",
 			Prompt:  i18n.T("Delete this version of %s?", branch),

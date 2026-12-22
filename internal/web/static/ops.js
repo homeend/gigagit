@@ -11,7 +11,7 @@ import { closeCommitFilter, loadCommits, renderCommits } from "./commits.js";
 import { drillOut, exitStatusToList, reconcileStatusView, refreshNoteCounts, stage } from "./files.js";
 import { applyStartAt } from "./live.js";
 import { fetchPreviews, reopenPreviewIfMoved } from "./previews.js";
-import { allWorktreePaths, allWorktreeRows, memberOfPath, noteLeaving, onLeftLine } from "./workspace.js";
+import { allWorktreePaths, allWorktreeRows, memberOfPath, memberTag, noteLeaving, onLeftLine, repoTag } from "./workspace.js";
 import { fetchPRs } from "./prs.js";
 import { fetchHealth } from "./bigrepo.js";
 import { checkDrift, hideDrift } from "./versions.js";
@@ -148,6 +148,7 @@ function followOp(opID, label, kind, onDone, driftArm) {
   const es = new EventSource("/api/op/" + opID + "/events");
   state.op = {
     id: opID, es, kind, onDone: onDone || null,
+    repoTag: repoTag(), // its engine questions name the member it started in
     driftBranch: (driftArm && driftArm.branch) || "",
     driftPaused: !!(driftArm && driftArm.paused),
   };
@@ -189,7 +190,7 @@ function startSwitch(branch) {
   // cross-environment repair offer, the analog of the TUI's guardedReRoot.
   const wt = (state.worktrees || []).find((w) => heldBranch(w) === branch && w.path !== state.worktree);
   if (wt) {
-    showLocalConfirm(branch + " is checked out in another worktree:\n" + wt.path, ["go to worktree", "cancel"], (opt) => {
+    showRepoConfirm(branch + " is checked out in another worktree:\n" + wt.path, ["go to worktree", "cancel"], (opt) => {
       if (opt === "go to worktree") doReroot(wt.path);
     });
     return;
@@ -212,7 +213,7 @@ function doPull() {
   // TUI parity: pull is confirmed up front (it may rewrite the working
   // tree); esc maps to abort via the modal's existing rule.
   const branch = $("repo-branch").textContent || "current branch";
-  showLocalConfirm("Pull " + branch + "? This may rewrite the working tree.", ["pull", "abort"], (o) => {
+  showRepoConfirm("Pull " + branch + "? This may rewrite the working tree.", ["pull", "abort"], (o) => {
     if (o === "pull") startOp({ op: "pull" }, "pulling");
   });
 }
@@ -299,7 +300,7 @@ async function doPush() {
     tags.length === 1
       ? "Push " + branch + ": branch tip has tag " + tags[0] + " not on the remote. Push too?"
       : "Push " + branch + ": branch tip has tags " + tags.join(", ") + " not on the remote. Push too?";
-  showLocalConfirm(prompt, ["Push branch + tags", "Push branch only", "Cancel"], (opt) => {
+  showRepoConfirm(prompt, ["Push branch + tags", "Push branch only", "Cancel"], (opt) => {
     if (opt === "Push branch + tags") startOp({ op: "push", tags }, "pushing " + branch + " + tags");
     else if (opt === "Push branch only") startOp({ op: "push" }, "pushing");
   });
@@ -547,7 +548,9 @@ async function doReroot(path, carry = null, line = "") {
 // rebinds the link records, so the worktree stops working there until
 // repaired back — an explicit confirm, then the reload lane.
 function askRepair(path) {
+  // The target may be another member's worktree, not yet switched to.
   showLocalConfirm(
+    memberTag(memberOfPath(path)) +
     "This worktree is linked for another environment. Repair it for this one? It will stop working there until repaired back.",
     ["repair", "cancel"],
     (opt) => {
@@ -617,7 +620,7 @@ function doStash() {
   // tree belongs to the sequencer and git refuses the stash anyway.
   if (state.op || !state.wt || state.conflict) return;
   const message = $("commit-msg").value.trim();
-  showLocalConfirm("Stash all working-tree changes?", ["stash", "abort"], (o) => {
+  showRepoConfirm("Stash all working-tree changes?", ["stash", "abort"], (o) => {
     if (o === "stash") startOp({ op: "stash", message }, "stashing");
   });
 }
@@ -630,7 +633,10 @@ function handleOpEvent(ev) {
     // A GitHub send started on this page kept its plan (prsend.js): the
     // confirm draws what will be posted, not the engine's English summary.
     const plan = state.op && state.op.sendPlan;
-    showModal(plan && ev.id === "forge.send" ? sendDecision(ev, plan, esc) : ev);
+    const shown = plan && ev.id === "forge.send" ? sendDecision(ev, plan, esc) : ev;
+    // A plain question names the repository the op started in (workspace tag);
+    // a built body (the send confirm) is drawn as built.
+    showModal(shown.html ? shown : { ...shown, prompt: ((state.op && state.op.repoTag) || "") + shown.prompt });
   } else if (ev.type === "resolved") {
     hideModal(); // this decision was answered (another tab, or a replay)
   } else if (ev.type === "done") {
@@ -867,6 +873,12 @@ function showLocalConfirm(prompt, options, cb) {
   showModal({ prompt, options });
 }
 
+// showRepoConfirm is showLocalConfirm for a question about the repository's
+// git state: in a workspace it starts with the member's tag ("[api] …").
+function showRepoConfirm(prompt, options, cb) {
+  showLocalConfirm(repoTag() + prompt, options, cb);
+}
+
 
 function hideModal() {
   modalLocalCb = null; // a done-driven close must not leak the callback to the next modal
@@ -964,7 +976,7 @@ $("conflict-continue").addEventListener("click", () => {
 $("conflict-abort").addEventListener("click", () => {
   if (opBusy() || !state.conflict) return;
   const op = state.conflict.op;
-  showLocalConfirm(
+  showRepoConfirm(
     "Abort the paused " + op + "? Conflict resolutions so far are discarded.",
     ["abort " + op, "cancel"],
     (o) => { if (o !== "cancel") startOp({ op: "abort" }, "abort " + op); }
@@ -973,7 +985,7 @@ $("conflict-abort").addEventListener("click", () => {
 
 $("conflict-discard").addEventListener("click", () => {
   if (opBusy() || !state.conflict) return;
-  showLocalConfirm(
+  showRepoConfirm(
     "Discard the conflicted application? Conflicted files return to HEAD; other local changes and the stash are kept, so the apply can be retried.",
     ["discard", "cancel"],
     (o) => { if (o !== "cancel") startOp({ op: "abort-apply" }, "discarding conflicted apply"); }
@@ -1059,4 +1071,4 @@ function openCreateBranchPrompt(start, seed, label) {
 
 
 export { switchLanded };
-export { rereadActive, reloadForSwitch, showSwitching, softSwitch, switchingWorktree, applySidebarHidden, answerModal, clearOpLine, manualRefresh, doCommit, doFetch, doForcePush, doPull, doPullBranch, doPush, doPushBranch, doReroot, doStash, followOp, handleOpEvent, hideModal, hideOpLine, lastFocusRefresh, loadRepo, modalLocalCb, opBusy, opLine, opLineTimer, openCreateBranchPrompt, openHelp, refreshAfterOp, showLocalConfirm, showModal, stageFocused, startOp, startSwitch, toggleSidebar, applyCommitRows };
+export { rereadActive, reloadForSwitch, showSwitching, softSwitch, switchingWorktree, applySidebarHidden, answerModal, clearOpLine, manualRefresh, doCommit, doFetch, doForcePush, doPull, doPullBranch, doPush, doPushBranch, doReroot, doStash, followOp, handleOpEvent, hideModal, hideOpLine, lastFocusRefresh, loadRepo, modalLocalCb, opBusy, opLine, opLineTimer, openCreateBranchPrompt, openHelp, refreshAfterOp, showLocalConfirm, showModal, showRepoConfirm, stageFocused, startOp, startSwitch, toggleSidebar, applyCommitRows };

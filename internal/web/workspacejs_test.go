@@ -1,6 +1,11 @@
 package web
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 const wsPureStart = "// --- workspace model (pure; guarded against Go) ---"
 const wsPureEnd = "// --- end workspace model ---"
@@ -287,5 +292,41 @@ console.log([
 `)
 	if want := "/link/b|/a|"; out != want {
 		t.Fatalf("got %s, want %s", out, want)
+	}
+}
+
+// The repository tag is the live member's label in brackets; "" when the
+// path names no member (or there is no workspace).
+func TestRepoTagFor(t *testing.T) {
+	t.Parallel()
+	out := runPureJS(t, "workspace.js", wsPureStart, wsPureEnd, `
+const members = [{path: "/a", label: "a"}, {path: "/b", label: "api (work)"}];
+console.log([repoTagFor(members, "/b"), repoTagFor(members, "/x"), repoTagFor([], "/a")].join("|"));
+`)
+	if want := "[api (work)] ||"; out != want {
+		t.Fatalf("got  %q\nwant %q", out, want)
+	}
+}
+
+// A path-specific confirm (the cross-environment repair of another member's
+// worktree) is tagged with the member that lists the path, not the live one.
+func TestMemberTag(t *testing.T) {
+	t.Parallel()
+	out := runPureJS(t, "workspace.js", wsPureStart, wsPureEnd, `
+console.log([memberTag({path: "/b", label: "api (work)"}), memberTag(null)].join("|"));
+`)
+	if want := "[api (work)] |"; out != want {
+		t.Fatalf("got  %q\nwant %q", out, want)
+	}
+}
+
+func TestRepairConfirmNamesTheTargetMember(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join("static", "ops.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "showLocalConfirm(\n    memberTag(memberOfPath(path)) +") {
+		t.Fatal("askRepair must tag the confirm with the member of the target path (memberTag(memberOfPath(path)))")
 	}
 }

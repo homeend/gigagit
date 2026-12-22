@@ -9,7 +9,7 @@
 // and live.js / ops.js / app.js call it beside fetchBranches.
 import { $, esc, getJSON, postJSON, runOnce, state } from "./core.js";
 import { openPrompt, showCtxMenu } from "./layers.js";
-import { opLine, showLocalConfirm } from "./ops.js";
+import { opLine, showLocalConfirm, showRepoConfirm } from "./ops.js";
 import { applyCompareFilter, drillOut, noteBadgeHTML, openCompare, renderFiles } from "./files.js";
 import { extraRows, registerHelp, registerRows } from "./menus.js";
 import { copyLink, previewRowLink } from "./links.js";
@@ -423,7 +423,7 @@ async function savePreview(source, target, label, open) {
 
 // openPreviewPair is the once/save dialog (the TUI's branch pair picker row).
 export function openPreviewPair(source, target) {
-  showLocalConfirm(
+  showRepoConfirm(
     "Preview merging " + source + " into " + target + "?",
     ["show once", "show and save", "swap direction", "abort"],
     (o) => {

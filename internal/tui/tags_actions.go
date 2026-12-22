@@ -48,6 +48,7 @@ func (m Model) tagCheckoutRow() (actionRow, bool) {
 		label: i18n.T("Check out tag"),
 		run: func(m Model) (tea.Model, tea.Cmd) {
 			m.modal = &decisionState{
+				repo: m.repoTag(),
 				req: engine.DecisionRequest{
 					ID:      "checkout-tag",
 					Prompt:  i18n.T("Check out %s:", name),
@@ -186,6 +187,7 @@ func (m Model) tagDeleteRow() (actionRow, bool) {
 		label: i18n.T("Delete tag"),
 		run: func(m Model) (tea.Model, tea.Cmd) {
 			m.modal = &decisionState{
+				repo: m.repoTag(),
 				req: engine.DecisionRequest{
 					ID:      "delete-tag",
 					Prompt:  i18n.T("Delete tag %s?", name),

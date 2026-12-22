@@ -36,6 +36,7 @@ func busyHolderLabel(holder string) string {
 // status line.
 func (m Model) busyModal(busy *repogate.BusyError) *decisionState {
 	return &decisionState{
+		repo: m.repoTag(),
 		req: engine.DecisionRequest{
 			ID:      "repo-busy",
 			Prompt:  i18n.T("This operation needs the repository to itself, but %s is running.\n\nWait for it to finish, or stop it in the Headless tab (ctrl+\\).", busyHolderLabel(busy.Holder)),

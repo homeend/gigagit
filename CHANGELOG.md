@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Workspaces: confirmations name their repository
+
+### Added
+- **In a workspace, every confirmation about a repository's git state starts
+  with that member's name**, as its heading shows it (`[api (billing)] Delete
+  branch main?`), in the TUI and gg web: pull, switch, merge, rebase, check
+  out, delete branch(es), stash drop, tag delete, discard, cherry-pick,
+  reset, version restore and every question an operation asks on the way.
+  A question that arrives later names the member the operation started in.
+  Outside a workspace nothing changes; prompt texts, the CLI and MCP are
+  unchanged (the tag is drawn by the frontend).
+
 ## Text templates: search by title
 
 ### Added

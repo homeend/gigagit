@@ -191,7 +191,7 @@ func TestWorktreeMarkRowsWired(t *testing.T) {
 	for _, want := range []string{
 		`import { markRows } from "./wtmarks.js";`,
 		`registerRows("worktree", (w) => (w && w.path ? (w.bare ? [] : startActs(w.path)).concat(markActs(w)) : []));`,
-		`showLocalConfirm(r.agent + " is working in " + wtLeaf(w.path) + ". Release its claim?", ["Release", "Cancel"]`,
+		`showRepoConfirm(r.agent + " is working in " + wtLeaf(w.path) + ". Release its claim?", ["Release", "Cancel"]`,
 		`if (opt !== "Release") return;`,
 		`postJSON("/api/worktree/release-claim", { path: w.path })`,
 		`opLine("released the claim on " + wtLeaf(w.path))`,

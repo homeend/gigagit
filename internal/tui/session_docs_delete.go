@@ -44,6 +44,7 @@ func (m Model) deleteDoc(d *openFile) (Model, bool) {
 // confirmSessionOverviewDelete asks before an agent's overview document goes.
 func (m Model) confirmSessionOverviewDelete(d *openFile) (tea.Model, tea.Cmd) {
 	m.modal = &decisionState{
+		repo: "", // not repository state
 		req: engine.DecisionRequest{ID: "session-overview-delete", Prompt: i18n.T("Delete this overview?") + "\n" + strconv.Quote(d.title),
 			Options: []string{"Delete", "Cancel"}},
 		sel: 1, // default highlight = Cancel
@@ -66,6 +67,7 @@ func (m Model) confirmSessionOverviewDelete(d *openFile) (tea.Model, tea.Cmd) {
 // confirmFileNoteDelete asks before one note on d goes.
 func (m Model) confirmFileNoteDelete(d *openFile, n agentdocs.Note) (tea.Model, tea.Cmd) {
 	m.modal = &decisionState{
+		repo: "", // not repository state
 		req: engine.DecisionRequest{ID: "session-note-delete", Prompt: i18n.T("Delete this note?") + "\n" + n.Summary,
 			Options: []string{"Delete", "Cancel"}},
 		sel: 1, // default highlight = Cancel
@@ -96,8 +98,9 @@ func (m Model) confirmFileNotesDelete(d *openFile) (tea.Model, tea.Cmd) {
 		prompt = i18n.T("Delete the note on %s?", d.path)
 	}
 	m.modal = &decisionState{
-		req: engine.DecisionRequest{ID: "session-notes-delete", Prompt: prompt, Options: []string{"Delete", "Cancel"}},
-		sel: 1, // default highlight = Cancel
+		repo: "", // not repository state
+		req:  engine.DecisionRequest{ID: "session-notes-delete", Prompt: prompt, Options: []string{"Delete", "Cancel"}},
+		sel:  1, // default highlight = Cancel
 		onResolve: func(m Model, opt string) (tea.Model, tea.Cmd) {
 			if opt != "Delete" {
 				return m, nil

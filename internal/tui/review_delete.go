@@ -77,6 +77,7 @@ func (m Model) confirmStoredDelete(id, prompt string, review bool) (tea.Model, t
 		decisionID = "review-remove"
 	}
 	m.modal = &decisionState{
+		repo: "", // not repository state
 		req: engine.DecisionRequest{
 			ID:      decisionID,
 			Prompt:  prompt,

@@ -94,6 +94,7 @@ func suggestLocalName(branches []model.Branch, base string) string {
 // The intent (stay vs switch) of the failed dispatch carries over.
 func (m Model) checkoutDivergedModal(pc pendingCheckout) *decisionState {
 	return &decisionState{
+		repo: m.repoTag(),
 		req: engine.DecisionRequest{
 			ID:      "checkout-diverged",
 			Prompt:  i18n.T("%s has diverged from %s and cannot fast-forward.", pc.base, pc.remoteRef),
@@ -133,6 +134,7 @@ func (m Model) checkoutCurrentBranchModal(rb model.RemoteBranch, intent engine.C
 		}
 	}
 	return &decisionState{
+		repo: m.repoTag(),
 		req: engine.DecisionRequest{
 			ID:      "checkout-current-branch",
 			Prompt:  prompt,

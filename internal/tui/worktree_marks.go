@@ -218,6 +218,7 @@ func (m Model) worktreeMarkRows(wt model.Worktree) []actionRow {
 func (m Model) confirmReleaseClaim(path, agent string) Model {
 	dir := shortWorktreeName(path)
 	m.modal = &decisionState{
+		repo: m.repoTag(),
 		req: engine.DecisionRequest{
 			ID:      "worktree-release-claim",
 			Prompt:  i18n.T("%s is working in %s. Release its claim?", agent, dir),

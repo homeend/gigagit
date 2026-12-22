@@ -491,6 +491,7 @@ func (m Model) bookmarkRemovePrompt() (Model, tea.Cmd) {
 	// Cancel the switcher is revealed automatically; on Remove the reload refreshes
 	// it in place (bookmarksLoadedMsg).
 	m.modal = &decisionState{
+		repo: "", // not repository state
 		req: engine.DecisionRequest{
 			ID:      "bookmark-remove",
 			Prompt:  i18n.T("Remove bookmark %s?", b.Path),

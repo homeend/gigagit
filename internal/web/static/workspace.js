@@ -161,6 +161,18 @@ function launchOptions(q) {
 function launchAnswer(q, i) {
   return i >= 0 && i < q.rows.length ? q.rows[i].name : "";
 }
+// repoTagFor is what a confirmation about repository state starts with in a
+// workspace: the live member's label in brackets, as the headings name it;
+// "" when the path names no member (or there is no workspace).
+function repoTagFor(members, livePath) {
+  return memberTag((members || []).find((x) => samePath(x.path, livePath)));
+}
+
+// memberTag is one member's tag ("" for none): a confirm about a path names
+// the member that lists it (memberOfPath), which need not be the live one.
+function memberTag(m) {
+  return m ? "[" + m.label + "] " : "";
+}
 // --- end workspace model ---
 
 const LEFT_KEY = "gg.leftWorkspace";
@@ -304,6 +316,11 @@ function liveMemberPath() {
   return m ? m.path : "";
 }
 
+// repoTag is the live member's tag ("" outside a workspace).
+function repoTag() {
+  return repoTagFor(wsMembers(), liveMemberPath());
+}
+
 // memberOfPath is the member listing a worktree, else null.
 function memberOfPath(path) {
   for (const m of wsMembers()) {
@@ -319,4 +336,4 @@ function definedError() {
   return definedErr;
 }
 
-export { definedError, noteLeaving, onLeftLine, DROP_OPTIONS, dropAnswer, launchAnswer, launchOptions, repoEnterPlan, repoListRows, allWorktreePaths, allWorktreeRows, compareAllowed, defaultWorktreeOf, liveDirs, liveMemberPath, branchClickPlan, rowActionPlan, runRowPlan, walkOrder, groupedRows, headMark, loadMember, loadWorkspace, memberOfPath, memberRows, membersToReread, ownerOf, rememberLive, samePath, workspaceOpen, wsDefined, wsMembers, wsQuestion };
+export { definedError, memberTag, repoTag, repoTagFor, noteLeaving, onLeftLine, DROP_OPTIONS, dropAnswer, launchAnswer, launchOptions, repoEnterPlan, repoListRows, allWorktreePaths, allWorktreeRows, compareAllowed, defaultWorktreeOf, liveDirs, liveMemberPath, branchClickPlan, rowActionPlan, runRowPlan, walkOrder, groupedRows, headMark, loadMember, loadWorkspace, memberOfPath, memberRows, membersToReread, ownerOf, rememberLive, samePath, workspaceOpen, wsDefined, wsMembers, wsQuestion };
