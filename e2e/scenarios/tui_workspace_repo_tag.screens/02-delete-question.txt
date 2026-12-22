@@ -16,8 +16,8 @@ api  branch main                                                                
 │   (none)                                          ││  ║                                              ║                                                       │
 │                                                   ││  ║  [api (billing)] Delete branch feature/d?    ║                                                       │
 │                                                   ││  ║                                              ║                                                       │
-│                                                   ││  ║  > delete                                    ║                                                       │
-│                                                   ││  ║    abort                                     ║                                                       │
+│                                                   ││  ║  > abort                                     ║                                                       │
+│                                                   ││  ║    delete                                    ║                                                       │
 │                                                   ││  ║                                              ║                                                       │
 │                                                   ││  ║  [↑/↓] choose  [enter] confirm  [esc] abort  ║                                                       │
 │                                                   ││  ║                                              ║                                                       │

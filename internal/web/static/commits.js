@@ -1181,7 +1181,7 @@ function dropMarked() {
   }
   showRepoConfirm(
     "Drop " + m.length + " marked commits? The branch is rewritten from the oldest of them up.",
-    ["drop", "abort"],
+    ["abort", "drop"],
     async (o) => {
       if (o !== "drop" || opBusy()) return;
       let resp;
@@ -1505,7 +1505,7 @@ function showCommitMenu(c, i, x, y) {
       act: () =>
         showRepoConfirm(
           "Drop " + short + " " + c.subject + "? The branch is rewritten from here up.",
-          ["drop", "abort"],
+          ["abort", "drop"],
           (o) => { if (o === "drop") commitEdit(c, "drop"); }
         ),
     });
@@ -1550,7 +1550,7 @@ function showCommitMenu(c, i, x, y) {
       // worth one deliberate yes, and the picker that follows is about how
       // far the working tree comes along, not about whether to do it.
       act: () =>
-        showRepoConfirm("Reset to " + short + "? This moves the current branch ref.", ["reset", "abort"], (o) => {
+        showRepoConfirm("Reset to " + short + "? This moves the current branch ref.", ["abort", "reset"], (o) => {
           if (o === "reset") startOp({ op: "reset", sha: c.hash }, "resetting to " + short);
         }),
     });

@@ -35,8 +35,9 @@ func TestDKeyDeletesBranchThroughConfirmModal(t *testing.T) {
 			if m.modal.req.ID != "delete-branch" {
 				t.Fatalf("unexpected decision %q", m.modal.req.ID)
 			}
-			// selection 0 == "delete"
-			u, _ := m.Update(keyMsg("enter"))
+			// It opens on "abort"; delete is one down.
+			u, _ := m.Update(keyMsg("down"))
+			u, _ = u.Update(keyMsg("enter"))
 			m = u.(Model)
 			answered = true
 			continue

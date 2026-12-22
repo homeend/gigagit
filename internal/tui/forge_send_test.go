@@ -175,3 +175,24 @@ func TestSendRowsAreWholeFormats(t *testing.T) {
 		t.Fatalf("skip row = %q", got)
 	}
 }
+
+// The repository tag counts against the send confirm's rows: with a long one
+// the prompt still fits, at every width.
+func TestSendConfirmFitsWithRepoTag(t *testing.T) {
+	t.Parallel()
+	p := engine.SendPlan{Target: "some-organisation/some-repository #1234", Mode: engine.SendReview}
+	for i := 0; i < 60; i++ {
+		p.Items = append(p.Items, engine.SendItem{})
+	}
+	tag := "a-long-repository-name (its-parent-directory)"
+	for width := 40; width <= 120; width += 3 {
+		m := New(nil)
+		m.width, m.height = width, 26
+		w, h := m.overlayDims()
+		m.modal = &decisionState{repo: tag, req: engine.DecisionRequest{ID: engine.DecisionSendForge,
+			Prompt: sendConfirmTextFit(p, tag, w-8, h-12), Options: []string{"send", "abort"}}}
+		if prompt, _ := m.modalLines(); len(prompt) > h-12 {
+			t.Fatalf("width %d: %d prompt rows, budget %d:\n%s", width, len(prompt), h-12, strings.Join(prompt, "\n"))
+		}
+	}
+}

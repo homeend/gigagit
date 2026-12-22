@@ -472,7 +472,7 @@ function forgetPR(pr) {
   if (opBusy()) return;
   showRepoConfirm(
     "Forget pull request #" + pr.number + "? Its fetched head is dropped; nothing changes on the forge.",
-    ["forget", "abort"],
+    ["abort", "forget"],
     async (o) => {
       if (o !== "forget") return;
       let resp;

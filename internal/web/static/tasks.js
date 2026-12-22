@@ -70,7 +70,7 @@ function applyMessage(text) {
     opLine("commit message applied");
   };
   if ($("commit-msg").value.trim() === "") return put();
-  showLocalConfirm("Replace the commit message you typed?", ["replace", "keep mine"], (o) => {
+  showLocalConfirm("Replace the commit message you typed?", ["keep", "replace"], (o) => {
     if (o === "replace") put();
   });
 }

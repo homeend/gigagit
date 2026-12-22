@@ -157,10 +157,10 @@ func TestDeleteBranchEmitsBothDecisions(t *testing.T) {
 			got[d.Request.ID] = d.Request.Options
 		}
 	}
-	if strings.Join(got["delete-branch"], ",") != "delete,abort" {
+	if strings.Join(got["delete-branch"], ",") != "abort,delete" {
 		t.Fatalf("delete-branch options = %v", got["delete-branch"])
 	}
-	if strings.Join(got["branch-unmerged"], ",") != "force-delete,keep" {
+	if strings.Join(got["branch-unmerged"], ",") != "keep,force-delete" {
 		t.Fatalf("branch-unmerged options = %v (must match RemoveWorktree's)", got["branch-unmerged"])
 	}
 }

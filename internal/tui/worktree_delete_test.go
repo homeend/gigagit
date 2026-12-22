@@ -45,8 +45,9 @@ func TestDeleteKeyRemovesWorktreeThroughModal(t *testing.T) {
 			if m.modal.req.ID != "remove-scope" {
 				t.Fatalf("unexpected decision %q", m.modal.req.ID)
 			}
-			// selection 0 == "worktree-only"
-			u, _ := m.Update(keyMsg("enter"))
+			// It opens on "abort"; worktree-only is one down.
+			u, _ := m.Update(keyMsg("down"))
+			u, _ = u.Update(keyMsg("enter"))
 			m = u.(Model)
 			answered = true
 			continue

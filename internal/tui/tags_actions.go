@@ -193,6 +193,7 @@ func (m Model) tagDeleteRow() (actionRow, bool) {
 					Prompt:  i18n.T("Delete tag %s?", name),
 					Options: []string{"Delete", "Cancel"},
 				},
+				sel: 1, // default highlight = Cancel
 				onResolve: func(m Model, opt string) (tea.Model, tea.Cmd) {
 					if opt == "Delete" {
 						return m.startOp(engine.DeleteTag{Name: name})

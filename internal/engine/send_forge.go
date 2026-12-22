@@ -480,7 +480,7 @@ func (op SendToForge) finish(ctx context.Context, deps OpDeps, p SendPlan) (Resu
 }
 
 func (op SendToForge) discard(ctx context.Context, deps OpDeps, p SendPlan) (Result, error) {
-	choice, err := confirm(ctx, deps, p, []string{OptDiscard, "abort"})
+	choice, err := confirm(ctx, deps, p, []string{"abort", OptDiscard})
 	if err != nil {
 		return Result{}, err
 	}

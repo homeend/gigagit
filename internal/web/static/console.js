@@ -819,7 +819,7 @@ function killSession(s, remove) {
   if (!s) return toast("that agent session is gone", { err: true });
   if (s.state === "exited") return remove ? removeSession(s) : toast(s.label + " has already exited");
   const yes = remove ? "kill and remove" : "kill";
-  showLocalConfirm(killPrompt(s, remove), [yes, "cancel"], async (o) => {
+  showLocalConfirm(killPrompt(s, remove), ["cancel", yes], async (o) => {
     if (o !== yes) return; // cancel, esc — whatever the modal hands back
     try {
       await postJSON("/api/session-kill", { id: s.id, remove: !!remove });

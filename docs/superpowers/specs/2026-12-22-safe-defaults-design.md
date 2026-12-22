@@ -65,8 +65,9 @@ explain why not.
 
 ## 4. The tag does not break
 
-`[api (billing)]` stays on one line when it fits the popup's width; only a
-wider tag is cut into chunks. Text without a tag wraps as before.
+Found while building: it already holds. The tag starts the prompt, so wrapping
+breaks it only when it is wider than the popup. A test at every width pins it;
+no code changes.
 
 ## 5. Same-named repositories in the switcher
 

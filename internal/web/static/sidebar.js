@@ -1521,7 +1521,7 @@ function showRemoteMenu(rb, x, y) {
       act: () =>
         showRepoConfirm(
           "Reset " + cur.name + " to " + rb.name + "? This discards local commits and uncommitted changes.",
-          ["reset", "abort"],
+          ["abort", "reset"],
           (o) => {
             if (o === "reset") startOp({ op: "reset-remote", ref: rb.name }, "resetting " + cur.name + " to " + rb.name);
           }
@@ -1961,7 +1961,7 @@ function showTagMenu(tg, x, y) {
         // engine.DeleteTag is decision-free, so the confirm lives here — a
         // right-click plus one click must never delete a ref unconfirmed.
         act: () =>
-          showRepoConfirm("Delete tag " + tg.name + "?", ["delete", "abort"], (o) => {
+          showRepoConfirm("Delete tag " + tg.name + "?", ["abort", "delete"], (o) => {
             if (o === "delete") startOp({ op: "delete-tag", tag: tg.name }, "deleting tag " + tg.name);
           }),
       },
@@ -2001,7 +2001,7 @@ function showStashMenu(st, x, y) {
     // engine.StashDrop is decision-free — the confirm lives here (the
     // delete-tag precedent; the TUI confirms drop with y/n too).
     act: () =>
-      showRepoConfirm("Drop " + st.ref + "?", ["drop", "abort"], (o) => {
+      showRepoConfirm("Drop " + st.ref + "?", ["abort", "drop"], (o) => {
         if (o === "drop") startOp({ op: "stash-drop", ref: st.ref, sha: st.sha || "" }, "dropping " + st.ref);
       }),
   });
@@ -2435,7 +2435,7 @@ function removeRow(store, e) {
         label: "remove bookmark",
         danger: true,
         act: () =>
-          showLocalConfirm("Remove the bookmark " + entryLabel(e) + "?", ["remove", "abort"], (o) => {
+          showLocalConfirm("Remove the bookmark " + entryLabel(e) + "?", ["abort", "remove"], (o) => {
             if (o === "remove") removeEntry("bookmarks", e.id);
           }),
       }
@@ -2445,7 +2445,7 @@ function removeRow(store, e) {
         // A shelf entry is the only copy of its content once the source is
         // gone, so removing one is confirmed even though it costs a click.
         act: () =>
-          showLocalConfirm("Remove " + entryLabel(e) + " from the shelf? The frozen copy is deleted.", ["remove", "abort"], (o) => {
+          showLocalConfirm("Remove " + entryLabel(e) + " from the shelf? The frozen copy is deleted.", ["abort", "remove"], (o) => {
             if (o === "remove") removeEntry("shelf", e.id);
           }),
       };

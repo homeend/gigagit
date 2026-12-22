@@ -35,7 +35,7 @@ func (op ExportFile) Run(ctx context.Context, deps OpDeps) (Result, error) {
 		choice, derr := deps.decide(ctx, PromptReq(
 			"overwrite",
 			"File exists: %s",
-			[]string{writeOverwrite, writeCancel},
+			[]string{writeCancel, writeOverwrite},
 			op.Path,
 		))
 		if derr != nil {

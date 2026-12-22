@@ -119,7 +119,7 @@ func (op RecycleWorktree) Run(ctx context.Context, deps OpDeps) (Result, error) 
 		}
 		if len(soft) > 0 {
 			resp, err := deps.decide(ctx, PromptReq(RecycleBlockedDecisionID,
-				"%s is in use: %s", []string{"recycle anyway", "abort"}, target, describeBlockers(soft)))
+				"%s is in use: %s", []string{"abort", "recycle anyway"}, target, describeBlockers(soft)))
 			if err != nil {
 				return Result{}, err
 			}

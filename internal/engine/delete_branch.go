@@ -43,7 +43,7 @@ func (op DeleteBranch) Run(ctx context.Context, deps OpDeps) (Result, error) {
 
 	// Decision 1: confirm. A single TUI keypress must not delete a ref
 	// unconfirmed; the CLI pre-answers this (the command is the confirmation).
-	confirm, err := deps.decide(ctx, PromptReq("delete-branch", "Delete branch %s?", []string{"delete", "abort"}, op.Name))
+	confirm, err := deps.decide(ctx, PromptReq("delete-branch", "Delete branch %s?", []string{"abort", "delete"}, op.Name))
 	if err != nil {
 		return Result{}, err
 	}
@@ -58,7 +58,7 @@ func (op DeleteBranch) Run(ctx context.Context, deps OpDeps) (Result, error) {
 	// Safe delete first; force only via the same branch-unmerged fork
 	// RemoveWorktree ships (one decision shape across frontends).
 	if err := deps.Repo.DeleteBranch(ctx, op.Name, false); err != nil {
-		choice, derr := deps.decide(ctx, PromptReq("branch-unmerged", "Branch %s is not fully merged; force-delete discards its unmerged commits.", []string{"force-delete", "keep"}, op.Name))
+		choice, derr := deps.decide(ctx, PromptReq("branch-unmerged", "Branch %s is not fully merged; force-delete discards its unmerged commits.", []string{"keep", "force-delete"}, op.Name))
 		if derr != nil {
 			return Result{}, derr
 		}

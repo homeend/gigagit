@@ -45,7 +45,7 @@ func (op DeleteRemoteTag) Run(ctx context.Context, deps OpDeps) (Result, error) 
 		}
 	}
 
-	confirm, err := deps.decide(ctx, PromptReq("delete-remote-tag", "Delete tag %s from %s? This pushes a deletion to %s.", []string{"delete", "abort"}, op.Tag, remote, remote))
+	confirm, err := deps.decide(ctx, PromptReq("delete-remote-tag", "Delete tag %s from %s? This pushes a deletion to %s.", []string{"abort", "delete"}, op.Tag, remote, remote))
 	if err != nil {
 		return Result{}, err
 	}

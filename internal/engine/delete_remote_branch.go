@@ -24,7 +24,7 @@ func (op DeleteRemoteBranch) Run(ctx context.Context, deps OpDeps) (Result, erro
 	}
 	ref := op.Remote + "/" + op.Branch
 
-	confirm, err := deps.decide(ctx, PromptReq("delete-remote-branch", "Delete remote branch %s? This pushes a deletion to %s.", []string{"delete", "abort"}, ref, op.Remote))
+	confirm, err := deps.decide(ctx, PromptReq("delete-remote-branch", "Delete remote branch %s? This pushes a deletion to %s.", []string{"abort", "delete"}, ref, op.Remote))
 	if err != nil {
 		return Result{}, err
 	}

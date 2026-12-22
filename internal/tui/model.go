@@ -3219,6 +3219,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 						Prompt:  discardPrompt(restore, remove, n),
 						Options: []string{"Discard", "Cancel"},
 					},
+					sel: 1, // default highlight = Cancel
 					onResolve: func(m Model, opt string) (tea.Model, tea.Cmd) {
 						if opt == "Discard" {
 							m.fileMarks = nil
@@ -3250,6 +3251,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 					Prompt:  i18n.T("Discard ALL unstaged changes? This cannot be undone."),
 					Options: []string{"Discard", "Cancel"},
 				},
+				sel: 1, // default highlight = Cancel
 				onResolve: func(m Model, opt string) (tea.Model, tea.Cmd) {
 					if opt == "Discard" {
 						m.fileMarks = nil
@@ -3772,7 +3774,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if fs := m.forgeSend; fs != nil && req.ID == engine.DecisionSendForge {
 			// The TUI's own words for the plan it holds (plan 3, T4).
 			w, h := m.overlayDims() // renderModal's width cap; options, footer and frame take ~12 rows
-			req.Prompt, req.PromptMsg = sendConfirmTextFit(fs.plan, w-8, h-12), engine.Msg{}
+			req.Prompt, req.PromptMsg = sendConfirmTextFit(fs.plan, m.opRepoTag, w-8, h-12), engine.Msg{}
 		}
 		m.modal = &decisionState{req: req, reply: msg.reply, repo: m.opRepoTag}
 		return m, m.waitForOp(m.opMsgs)
@@ -5636,10 +5638,10 @@ func (m Model) View() string {
 
 var _ tea.Model = Model{}
 
-// abortOption returns "abort" if offered, else "keep", else the last option
+// abortOption returns "abort" if offered, else "keep" or "cancel", else the last option
 // (safe default).
 func abortOption(opts []string) string {
-	for _, safe := range []string{"abort", "keep"} {
+	for _, safe := range []string{"abort", "keep", "cancel"} {
 		if slices.Contains(opts, safe) {
 			return safe
 		}
