@@ -289,3 +289,16 @@ console.log([
 		t.Fatalf("got %s, want %s", out, want)
 	}
 }
+
+// The repository tag is the live member's label in brackets; "" when the
+// path names no member (or there is no workspace).
+func TestRepoTagFor(t *testing.T) {
+	t.Parallel()
+	out := runPureJS(t, "workspace.js", wsPureStart, wsPureEnd, `
+const members = [{path: "/a", label: "a"}, {path: "/b", label: "api (work)"}];
+console.log([repoTagFor(members, "/b"), repoTagFor(members, "/x"), repoTagFor([], "/a")].join("|"));
+`)
+	if want := "[api (work)] ||"; out != want {
+		t.Fatalf("got  %q\nwant %q", out, want)
+	}
+}

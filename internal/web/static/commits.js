@@ -4,7 +4,7 @@ import { $, ROW_H, esc, getJSON, lsGet, lsSet, postJSON, runes, state } from "./
 import { saveUI } from "./uistate.js";
 import { copyText, openPrompt, showCtxMenu } from "./layers.js";
 import { pseudoKind, stagedRow, stagedRowHTML, wtCount, wtExtra, wtRowHTML } from "./status.js";
-import { followOp, opBusy, opLine, openCreateBranchPrompt, showLocalConfirm, startOp } from "./ops.js";
+import { followOp, opBusy, opLine, openCreateBranchPrompt, showLocalConfirm, startOp, showRepoConfirm } from "./ops.js";
 import { startReview } from "./review.js";
 import { reviewMarkTitle, reviewShownOn, viewBranches } from "./reviews.js";
 import { addCommitEntry, renderBranches } from "./sidebar.js";
@@ -1179,7 +1179,7 @@ function dropMarked() {
     opLine("mark at least 2 commits to drop", true);
     return;
   }
-  showLocalConfirm(
+  showRepoConfirm(
     "Drop " + m.length + " marked commits? The branch is rewritten from the oldest of them up.",
     ["drop", "abort"],
     async (o) => {
@@ -1205,7 +1205,7 @@ function cherryPickMarked(onto) {
   const m = markedInFeedOrder();
   if (!m.length || commitsOnly(m, "cherry-pick")) return;
   const what = m.length === 1 ? "the marked commit" : m.length + " marked commits";
-  showLocalConfirm("Cherry-pick " + what + " onto " + onto + "?", ["cherry-pick", "abort"], async (o) => {
+  showRepoConfirm("Cherry-pick " + what + " onto " + onto + "?", ["cherry-pick", "abort"], async (o) => {
     if (o !== "cherry-pick" || opBusy()) return;
     let resp;
     try {
@@ -1230,7 +1230,7 @@ function squashMarked() {
     opLine("mark at least 2 commits to squash", true);
     return;
   }
-  showLocalConfirm(
+  showRepoConfirm(
     "Squash " + m.length + " marked commits into one? The branch is rewritten from the oldest of them up.",
     ["squash", "abort"],
     async (o) => {
@@ -1250,7 +1250,7 @@ async function postSquash(m, reorder) {
     resp = await postJSON("/api/commit-squash", { shas: m, reorder });
   } catch (e) {
     if (!reorder && e.data && e.data.not_adjacent) {
-      showLocalConfirm(
+      showRepoConfirm(
         "Selected commits aren't adjacent. Reorder them adjacent, then squash?",
         ["reorder & squash", "cancel"],
         (o) => { if (o === "reorder & squash" && !opBusy()) postSquash(m, true); }
@@ -1430,7 +1430,7 @@ function showCommitMenu(c, i, x, y) {
         label: "fast-forward " + cur.name + " to here",
         // The TUI confirms this one too (confirmOp, default No).
         act: () =>
-          showLocalConfirm("Fast-forward to this commit?", ["fast-forward", "abort"], (o) => {
+          showRepoConfirm("Fast-forward to this commit?", ["fast-forward", "abort"], (o) => {
             if (o === "fast-forward") startOp({ op: "fast-forward", sha: c.hash }, "fast-forwarding " + cur.name + " to " + short);
           }),
       });
@@ -1464,7 +1464,7 @@ function showCommitMenu(c, i, x, y) {
   } else items.push({
     label: "cherry-pick onto " + (cur ? cur.name : "current branch"),
     act: () =>
-      showLocalConfirm(
+      showRepoConfirm(
         "Cherry-pick " + short + " " + c.subject + " onto " + (cur ? cur.name : "the current branch") + "?",
         ["cherry-pick", "abort"],
         (o) => { if (o === "cherry-pick") startOp({ op: "cherry-pick", sha: c.hash }, "cherry-picking " + short); }
@@ -1474,7 +1474,7 @@ function showCommitMenu(c, i, x, y) {
     items.push({
       label: "revert this commit",
       act: () =>
-        showLocalConfirm(
+        showRepoConfirm(
           "Revert " + short + " " + c.subject + "? A new commit undoing it is added on top.",
           ["revert", "abort"],
           (o) => { if (o === "revert") startOp({ op: "revert", sha: c.hash }, "reverting " + short); }
@@ -1503,7 +1503,7 @@ function showCommitMenu(c, i, x, y) {
       label: "drop this commit",
       danger: true,
       act: () =>
-        showLocalConfirm(
+        showRepoConfirm(
           "Drop " + short + " " + c.subject + "? The branch is rewritten from here up.",
           ["drop", "abort"],
           (o) => { if (o === "drop") commitEdit(c, "drop"); }
@@ -1550,7 +1550,7 @@ function showCommitMenu(c, i, x, y) {
       // worth one deliberate yes, and the picker that follows is about how
       // far the working tree comes along, not about whether to do it.
       act: () =>
-        showLocalConfirm("Reset to " + short + "? This moves the current branch ref.", ["reset", "abort"], (o) => {
+        showRepoConfirm("Reset to " + short + "? This moves the current branch ref.", ["reset", "abort"], (o) => {
           if (o === "reset") startOp({ op: "reset", sha: c.hash }, "resetting to " + short);
         }),
     });

@@ -5,7 +5,7 @@ import { leaveWorkspace, openWorkspaceNamed, openWorkspacesWindow } from "./work
 import { $, charWidth, elidePath, esc, getJSON, postJSON, runes, state } from "./core.js";
 import { POPUP_PAGE, closeLayer, copyText, hideCtxMenu, openPrompt, pushLayer, showCtxMenu, topLayer } from "./layers.js";
 import { hostedOnly, switchToTUI } from "./uiblock.js";
-import { doFetch, doPull, doPush, doReroot, manualRefresh, opLine, openCreateBranchPrompt, openHelp, showLocalConfirm, startOp, toggleSidebar } from "./ops.js";
+import { doFetch, doPull, doPush, doReroot, manualRefresh, opLine, openCreateBranchPrompt, openHelp, showLocalConfirm, startOp, toggleSidebar, showRepoConfirm } from "./ops.js";
 import { openVersionBranches } from "./versions.js";
 import { openFileBlame, openFileHistory } from "./filehist.js";
 import { openSettings } from "./settings.js";
@@ -661,7 +661,7 @@ $("menu-btn").addEventListener("click", (e) => {
 // commit, so this cannot quietly unwind a merge or a reset; the confirm is
 // here because the ☰ menu is one click away from everything.
 function undoLastCommit() {
-  showLocalConfirm(
+  showRepoConfirm(
     "Undo the last commit? The commit is removed and its changes are left staged.",
     ["undo", "abort"],
     (o) => { if (o === "undo") startOp({ op: "undo-last-commit" }, "undoing the last commit"); }

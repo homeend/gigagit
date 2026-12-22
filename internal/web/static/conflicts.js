@@ -20,7 +20,7 @@
 import { $, esc, getJSON, state } from "./core.js";
 import { closeLayer, mountOverlay, pushLayer, showCtxMenu } from "./layers.js";
 import { registerHelp, registerRows } from "./menus.js";
-import { opLine, showLocalConfirm, startOp } from "./ops.js";
+import { opLine, startOp, showRepoConfirm } from "./ops.js";
 import { openCompare, openEntryCompare, openEntryFileDiff } from "./files.js";
 
 // This module brings its own stylesheet: style.css belongs to no one feature,
@@ -133,7 +133,7 @@ function resolveConflictWholeFile(f, row) {
     run();
     return;
   }
-  showLocalConfirm(
+  showRepoConfirm(
     "Delete " + f.path + " to resolve the conflict? The version still in your working tree goes with it.",
     ["delete", "abort"],
     (o) => { if (o === "delete") run(); }
@@ -179,7 +179,7 @@ function conflictedCount() {
 function markAllResolved() {
   const n = conflictedCount();
   if (!n || state.op) return;
-  showLocalConfirm(
+  showRepoConfirm(
     "Mark all " + n + " conflicted file" + (n > 1 ? "s" : "") +
       " resolved? They are staged exactly as they stand — if any still contain conflict markers, the markers are staged too.",
     ["mark resolved", "abort"],

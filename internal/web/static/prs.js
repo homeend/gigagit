@@ -12,7 +12,7 @@
 // already do; the edge would close a cycle), so it owns its own fetch.
 import { $, esc, getJSON, postJSON, runOnce, state } from "./core.js";
 import { copyText, showCtxMenu } from "./layers.js";
-import { followOp, opBusy, opLine, showLocalConfirm } from "./ops.js";
+import { followOp, opBusy, opLine, showRepoConfirm } from "./ops.js";
 import { extraRows, registerHelp } from "./menus.js";
 import { loadPRCounts, openPreviewBody } from "./previews.js";
 import { fetchNotes } from "./files.js";
@@ -470,7 +470,7 @@ export async function openPRLanding(n) {
 
 function forgetPR(pr) {
   if (opBusy()) return;
-  showLocalConfirm(
+  showRepoConfirm(
     "Forget pull request #" + pr.number + "? Its fetched head is dropped; nothing changes on the forge.",
     ["forget", "abort"],
     async (o) => {
