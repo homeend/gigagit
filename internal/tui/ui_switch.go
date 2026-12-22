@@ -106,6 +106,7 @@ func (m Model) askSwitchToWeb() (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.modal = &decisionState{
+		repo: "", // not repository state
 		req: engine.DecisionRequest{
 			ID:      "ui-switch-web",
 			Prompt:  i18n.T("Switch to the web UI? The terminal stays blocked until you switch back."),

@@ -199,6 +199,7 @@ type decisionState struct {
 	sel       int
 	scroll    int               // first prompt line shown, when the prompt is taller than the screen
 	confirm   bool              // yes/no confirm modal: enables y/n accelerators (frontend-only)
+	repo      string            // repository tag drawn as "[repo] " before the prompt; "" = none (repoTag)
 	copyTexts map[string]string // copy-file chooser: option label → resolved clipboard text (test-inspectable; nil for other modals)
 	onResolve func(m Model, opt string) (tea.Model, tea.Cmd)
 }
@@ -272,6 +273,7 @@ func (m Model) startOp(op engine.Operation) (Model, tea.Cmd) {
 	}()
 	m.running = true
 	m.opName = engine.OpName(op)
+	m.opRepoTag = m.repoTag()
 	m.opStart = clock.Now() // the perpetual heartbeat (Init) reads this to show elapsed time
 	m.statusMsg = i18n.T("working…")
 	m.opMsgs = msgs

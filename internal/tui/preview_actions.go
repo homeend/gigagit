@@ -152,6 +152,7 @@ func (m Model) confirmPreviewRemove() Model {
 	}
 	id, kind := r.id(), r.kind
 	m.modal = &decisionState{
+		repo: "", // not repository state
 		req: engine.DecisionRequest{
 			ID:      "preview-remove",
 			Prompt:  i18n.T("Remove preview %s?", r.label()),
@@ -176,6 +177,7 @@ func (m Model) confirmPreviewRemove() Model {
 // renders them. "abort" is offered last so esc (abortOption) cancels.
 func (m Model) openPreviewPairDialog(source, target string) (Model, tea.Cmd) {
 	m.modal = &decisionState{
+		repo: m.repoTag(),
 		req: engine.DecisionRequest{
 			ID:      "preview-pair",
 			Prompt:  i18n.T("Preview merging %s into %s", source, target),

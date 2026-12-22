@@ -415,6 +415,7 @@ func (m Model) killRemoveSessionRow(info domain.SessionInfo) Model {
 	}
 	id, label, dir := info.ID, info.Title(), shortWorktreeName(info.Dir)
 	m.modal = &decisionState{
+		repo: "", // not repository state
 		req: engine.DecisionRequest{
 			ID:      "session-kill-remove",
 			Prompt:  i18n.T("Kill %s in %s and remove it from the list?", label, dir),

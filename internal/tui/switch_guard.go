@@ -81,6 +81,7 @@ func (m Model) guardedReRoot(path string, offerRepair, byUser bool) (tea.Model, 
 // so abortOption maps esc to a genuine cancel (never-trap).
 func (m Model) offerWorktreeRepair(translated string) Model {
 	m.modal = &decisionState{
+		repo: m.repoTag(),
 		req: engine.DecisionRequest{
 			ID:      "worktree-cross-env-repair",
 			Prompt:  i18n.T("This worktree is linked for another environment. Repair it for this one? It will stop working there until repaired back."),

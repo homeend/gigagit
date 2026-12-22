@@ -121,6 +121,7 @@ func (m Model) branchOverviewRows() []actionRow {
 // agent's stored work; gg overview rm is the CLI twin).
 func (m Model) confirmOverviewDelete(id, quote string) (tea.Model, tea.Cmd) {
 	m.modal = &decisionState{
+		repo: "", // not repository state
 		req: engine.DecisionRequest{ID: "overview-remove", Prompt: i18n.T("Delete this overview?") + "\n" + quote,
 			Options: []string{"Delete", "Cancel"}},
 		sel: 1, // default highlight = Cancel

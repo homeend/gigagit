@@ -51,6 +51,7 @@ func (m Model) noteMarkRow() (actionRow, bool) {
 func (m Model) askNoteMark(t noteTarget) (tea.Model, tea.Cmd) {
 	id := t.note.ID
 	m.modal = &decisionState{
+		repo: "", // not repository state
 		req: engine.DecisionRequest{
 			ID:      "note-mark",
 			Prompt:  i18n.T("Mark this note:") + "\n" + noteQuote(t.note),

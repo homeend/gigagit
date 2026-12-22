@@ -458,6 +458,7 @@ func (m Model) shelfPopupRemovePrompt() (Model, tea.Cmd) {
 	// Leave the switcher on the stack: the modal renders above it; Cancel reveals
 	// it, Remove refreshes it in place via the shelf-loaded reload.
 	m.modal = &decisionState{
+		repo: "", // not repository state
 		req: engine.DecisionRequest{
 			ID:      "shelf-remove",
 			Prompt:  i18n.T("Remove %s from the shelf? (the frozen copy is destroyed)", e.Origin.Path),

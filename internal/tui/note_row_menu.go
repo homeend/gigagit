@@ -137,6 +137,7 @@ type rowNotesClearedMsg struct {
 // notes at the commit off the UI thread.
 func (m Model) confirmRowNotesClear(decisionID, prompt, hash, path, scope string) (tea.Model, tea.Cmd) {
 	m.modal = &decisionState{
+		repo: "", // not repository state
 		req: engine.DecisionRequest{
 			ID:      decisionID,
 			Prompt:  prompt,

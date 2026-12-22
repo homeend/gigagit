@@ -29,6 +29,7 @@ func (m Model) stashActionRows() []actionRow {
 		}},
 		{id: "stash-drop", label: i18n.T("Drop stash"), run: func(m Model) (tea.Model, tea.Cmd) {
 			m.modal = &decisionState{
+				repo: m.repoTag(),
 				req: engine.DecisionRequest{
 					ID:      "stash-drop",
 					Prompt:  i18n.T("Drop %s?", e.Ref),

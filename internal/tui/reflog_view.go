@@ -46,6 +46,7 @@ func (m Model) reflogCheckoutRow() (actionRow, bool) {
 		label: i18n.T("Check out this entry…"),
 		run: func(m Model) (tea.Model, tea.Cmd) {
 			m.modal = &decisionState{
+				repo: m.repoTag(),
 				req: engine.DecisionRequest{
 					ID:      "reflog-checkout",
 					Prompt:  i18n.T("Check out %s:", shortHash(ref)),

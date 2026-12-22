@@ -70,6 +70,7 @@ func (m Model) handlePickProbe(msg pickProbeMsg) (Model, tea.Cmd) {
 	if msg.found {
 		sha := t.sha
 		m.modal = &decisionState{
+			repo: m.repoTag(),
 			req: engine.DecisionRequest{
 				ID:      "pick-commit",
 				Prompt:  i18n.T("Cherry-pick %s %s onto %s?", msg.line.Hash, msg.line.Subject, branch),
@@ -94,6 +95,7 @@ func (m Model) handlePickProbe(msg pickProbeMsg) (Model, tea.Cmd) {
 		}
 		id := t.shelfID
 		m.modal = &decisionState{
+			repo: m.repoTag(),
 			req: engine.DecisionRequest{
 				ID:      "pick-commit-patch",
 				Prompt:  i18n.T("Commit %s is no longer in the repo. Re-apply the shelved patch as a new commit?", short),

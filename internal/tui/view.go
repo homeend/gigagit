@@ -1930,7 +1930,11 @@ func (m Model) modalLines() (prompt, tail []string) {
 	// line) is the one exception: wrapping would strand its marker and chop the file name, so
 	// a row too wide has its path cut in the middle instead.
 	fileRows := false
-	for _, line := range strings.Split(renderPrompt(m.modal.req), "\n") {
+	lines := strings.Split(renderPrompt(m.modal.req), "\n")
+	if m.modal.repo != "" {
+		lines[0] = "[" + m.modal.repo + "] " + lines[0] // wraps with the first line
+	}
+	for _, line := range lines {
 		if id := m.modal.req.ID; id == engine.RecycleDirtyDecisionID || id == engine.PullDirtyDecisionID {
 			if line == "" {
 				fileRows = true

@@ -1,0 +1,171 @@
+package tui
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/homeend/gigagit/internal/engine"
+)
+
+// Outside a workspace there is no repository tag.
+func TestRepoTagEmptyOutsideWorkspace(t *testing.T) {
+	if tag := loadedModel(t).repoTag(); tag != "" {
+		t.Fatalf("repoTag outside a workspace = %q, want empty", tag)
+	}
+}
+
+// In a workspace the tag is the live member's heading label.
+func TestRepoTagIsLiveHeading(t *testing.T) {
+	m, _ := openTwo(t, loadedModel(t))
+	want := headingLabel(m.ws.members, m.ws.live)
+	if got := m.repoTag(); got == "" || got != want {
+		t.Fatalf("repoTag = %q, want %q", got, want)
+	}
+}
+
+// A confirm in a workspace starts with the member's tag.
+func TestConfirmShowsRepoTag(t *testing.T) {
+	m, _ := openTwo(t, loadedModel(t))
+	nm, _ := m.mustConfirmOp(engine.SmartPull{Branch: "main", Intent: engine.PullInBackground}, "Pull main (stay here)?")
+	out := ansi.Strip(nm.(Model).renderModal())
+	if want := "[" + m.repoTag() + "] Pull main (stay here)?"; !strings.Contains(out, want) {
+		t.Fatalf("confirm lacks %q:\n%s", want, out)
+	}
+}
+
+// Outside a workspace the confirm is unchanged.
+func TestConfirmNoTagOutsideWorkspace(t *testing.T) {
+	m := loadedModel(t)
+	nm, _ := m.mustConfirmOp(engine.SmartPull{Branch: "main", Intent: engine.PullInBackground}, "Pull main (stay here)?")
+	out := ansi.Strip(nm.(Model).renderModal())
+	if !strings.Contains(out, "Pull main (stay here)?") || strings.Contains(out, "] Pull") {
+		t.Fatalf("confirm outside a workspace changed:\n%s", out)
+	}
+}
+
+// startOp records the tag of the member the op runs in.
+func TestStartOpRecordsTag(t *testing.T) {
+	m, _ := openTwo(t, loadedModel(t))
+	m2, _ := m.startOp(blockingOp{})
+	defer m2.opCancel()
+	if m2.opRepoTag == "" || m2.opRepoTag != m.repoTag() {
+		t.Fatalf("opRepoTag = %q, want %q", m2.opRepoTag, m.repoTag())
+	}
+}
+
+// An engine question carries the tag the op started with, not the member
+// live when the question arrives.
+func TestOpDecisionKeepsStartingTag(t *testing.T) {
+	m, _ := openTwo(t, loadedModel(t))
+	m.opRepoTag = "elsewhere"
+	req := engine.PromptReq("delete-branch", "Delete branch %s?", []string{"delete", "abort"}, "main")
+	nm, _ := m.Update(opDecisionMsg{req: req, reply: make(chan engine.DecisionResponse, 1)})
+	m = nm.(Model)
+	if m.modal == nil || m.modal.repo != "elsewhere" {
+		t.Fatalf("decision modal repo = %+v, want elsewhere", m.modal)
+	}
+	if out := ansi.Strip(m.renderModal()); !strings.Contains(out, "[elsewhere] Delete branch main?") {
+		t.Fatalf("decision lacks the starting tag:\n%s", out)
+	}
+}
+
+// A long tag wraps with the first prompt line and never widens the box.
+func TestModalRepoTagWrapsNarrow(t *testing.T) {
+	t.Parallel()
+	m := New(nil)
+	m.width, m.height = 40, 30
+	m.modal = &decisionState{repo: "a-very-long-repository-name (parent)",
+		req: engine.DecisionRequest{Prompt: strings.Repeat("word ", 12), Options: []string{"Yes", "No"}}}
+	prompt, _ := m.modalLines()
+	if !strings.HasPrefix(prompt[0], "[a-very-long") {
+		t.Fatalf("first line %q does not start with the tag", prompt[0])
+	}
+	for _, l := range prompt {
+		if ansi.StringWidth(l) > 32 {
+			t.Fatalf("line %q wider than the box cap", l)
+		}
+	}
+}
+
+// The pull.dirty file rows are laid out the same with a tag; only the first
+// line differs.
+func TestPullDirtyRowsUnchangedWithTag(t *testing.T) {
+	t.Parallel()
+	long := "a-very-long-directory-name/with-another-long-directory/and-one-more-level-of-nesting/file.txt"
+	req := engine.PromptReq(engine.PullDirtyDecisionID,
+		"Pulling %s would overwrite local changes in %s:\n\n%s", []string{"shelve", "discard", "abort"},
+		"main", "/w", "?? "+long+"\n M b.txt")
+	lines := func(repo string) []string {
+		m := New(nil)
+		m.width, m.height = 60, 30
+		m.modal = &decisionState{req: req, repo: repo}
+		p, _ := m.modalLines()
+		return p
+	}
+	plain, tagged := lines(""), lines("x")
+	if !strings.HasPrefix(tagged[0], "[x] ") {
+		t.Fatalf("first line %q lacks the tag", tagged[0])
+	}
+	// The tag may wrap the first sentence; the file rows after the blank
+	// line must be identical.
+	rows := func(p []string) []string {
+		for i, l := range p {
+			if l == "" {
+				return p[i:]
+			}
+		}
+		return nil
+	}
+	if a, b := rows(plain), rows(tagged); len(a) < 3 || strings.Join(a, "\n") != strings.Join(b, "\n") {
+		t.Fatalf("file rows changed:\n%q\n%q", a, b)
+	}
+}
+
+// Every decision modal decides about the repository tag: a decisionState
+// literal without a repo field is a modal nobody asked about.
+func TestEveryModalDecidesRepoTag(t *testing.T) {
+	t.Parallel()
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		file, err := parser.ParseFile(fset, f, src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			cl, ok := n.(*ast.CompositeLit)
+			if !ok {
+				return true
+			}
+			if id, ok := cl.Type.(*ast.Ident); !ok || id.Name != "decisionState" {
+				return true
+			}
+			for _, e := range cl.Elts {
+				if kv, ok := e.(*ast.KeyValueExpr); ok {
+					if k, ok := kv.Key.(*ast.Ident); ok && k.Name == "repo" {
+						return true
+					}
+				}
+			}
+			t.Errorf("%s: decisionState without a repo field (set repo: m.repoTag(), or repo: \"\" with why)", fset.Position(cl.Pos()))
+			return true
+		})
+	}
+}
