@@ -8011,6 +8011,13 @@ each group with the single-repository code over `asMember(i)` — a value
 copy of the Model with member i's data swapped in (`withRepoData`) and
 `ws = nil` — so a member's sort (per panel), `/` filter (per panel) and
 branch-filter slot (per member) are exactly the single-repo tab's.
+  The filter's mark sits on each member's Branches heading
+  (`branchHeadingRow`), never in the tab title; gg web's chip likewise
+  (`memberChipHTML`, `member` on `/api/branch-filter[s]`, allowlisted). A
+  sleeping member's rules and remembered slot are applied by its own load
+  (`applyMemberBranchFilters`); any change that hides or shows rows restores
+  the cursor with `rowAnchor`/`restoreRowAnchor`, which never leaves the
+  member. A zero `Compiled` passes `Usable`: check `Slot.Slot == 0`.
 `displayIndicesBase` is the identity over a grouped list; `branchList` /
 `worktreeList` hold per-member `groups`; `brEntry`/`wtEntry` carry
 `member` + `heading`. `backingIndex` refuses a heading and another

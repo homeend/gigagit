@@ -1,0 +1,57 @@
+name = "tui: alt+1 filters one repository of a workspace, each heading with its own mark"
+
+# Two members, both with a slot-1 rule hiding wip/. alt+1 acts on the
+# repository under the cursor: the cursor (on the last wip/ row of the first
+# group) stays in that group, so a second alt+1 switches the SAME filter off.
+[input]
+steps = [
+  { write = ".gg.toml", content = '''
+[[branches.filter]]
+slot = 1
+name = "no wip"
+prefix = "wip/"
+''' },
+  { commit = "one" }, { branch = "wip/a1" }, { branch = "wip/a2" },
+]
+extra = [
+  { name = "other", steps = [
+    { write = ".gg.toml", content = '''
+[[branches.filter]]
+slot = 1
+name = "no wip"
+prefix = "wip/"
+''' },
+    { commit = "two" }, { branch = "wip/b1" }, { branch = "wip/b2" },
+  ] },
+]
+
+[tui]
+size = "160x40"
+workspace = "shop"
+workspaces = """
+format = 1
+
+[[workspace]]
+name = "shop"
+repos = ["{{root}}/local", "{{root}}/other"]
+"""
+
+[[tui.step]]
+name = "first-on"
+wait = true
+keys = ["down", "down", "M-1"]
+screen_contains = ["[local] ▾1 no wip · 2 hidden", "wip/b1", "wip/b2"]
+screen_excludes = ["│     wip/a", "[other] ▾"]
+
+[[tui.step]]
+name = "first-off"
+keys = ["M-1"]
+screen_contains = ["wip/a1", "wip/a2", "wip/b1", "wip/b2"]
+screen_excludes = ["▾1"]
+
+[[tui.step]]
+name = "second-on"
+keys = ["end", "M-1"]
+wait = true
+screen_contains = ["[other] ▾1 no wip · 2 hidden", "wip/a1", "wip/a2"]
+screen_excludes = ["[local] ▾"]

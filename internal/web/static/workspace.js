@@ -212,7 +212,7 @@ function memberRows(path) {
 // routes, so they stay in place when it goes to sleep.
 function rememberLive() {
   const owner = state.ws ? rowsOwner(state.ws, state.worktrees) : null;
-  if (owner) rows.set(owner.path, { worktrees: state.worktrees, branches: state.branches });
+  if (owner) rows.set(owner.path, { worktrees: state.worktrees, branches: state.branches, filter: (state.branchFilter || {}).branches || null });
   return owner;
 }
 

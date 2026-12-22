@@ -27,6 +27,7 @@ import { applyGraphMode, loadCommits } from "./commits.js";
 import { saveUI } from "./uistate.js";
 import { commandCatalog, openCommandPicker } from "./palette.js";
 import { renderTopBar } from "./topbar.js";
+import { loadWorkspace, workspaceOpen } from "./workspace.js";
 import { TOOLBAR_FIXED, TOOLBAR_MAX, resolveToolbar } from "./toolbarfit.js";
 
 const REFRESH_SOURCES = ["status", "branches", "remotes", "worktrees", "tags", "reflog", "feed", "fetch", "remote_tags"];
@@ -410,6 +411,7 @@ async function bfRefresh() {
     await window.__ggRefetchList("branches").catch(() => {});
     await window.__ggRefetchList("remotes").catch(() => {});
   }
+  if (workspaceOpen()) await loadWorkspace(true); // a global rule is every member's
 }
 
 async function saveBfForm(slot) {

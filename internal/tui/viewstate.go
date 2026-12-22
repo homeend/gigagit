@@ -983,7 +983,9 @@ func (m Model) panelLabel(p panel, base string) string {
 	if s := m.sortModes[p].String(); s != "" {
 		base += " ·" + s
 	}
-	base += m.branchFilterDecoration(p)
+	if !m.groupedPanel(p) { // a grouped tab: one mark per member, on its heading
+		base += m.branchFilterDecoration(p)
+	}
 	if m.filterTyping && p == m.filterPanel {
 		base += " /" + m.filterQuery + "█"
 	} else if m.filterActive(p) {

@@ -6,6 +6,7 @@ import (
 
 	"github.com/homeend/gigagit/internal/branchfilter"
 	"github.com/homeend/gigagit/internal/clock"
+	"github.com/homeend/gigagit/internal/config"
 	"github.com/homeend/gigagit/internal/domain"
 	"github.com/homeend/gigagit/internal/i18n"
 	"github.com/homeend/gigagit/internal/promptstate"
@@ -155,6 +156,12 @@ func (m Model) toggleBranchFilter(slot int) Model {
 		next = 0
 	} else {
 		c := m.branchFilters[slot-1]
+		if c.Slot.Slot == 0 {
+			// Never compiled: a workspace member visited before its config was
+			// read. The zero value would pass Usable and switch on nothing.
+			m.statusMsg = i18n.T("the branch filters are still loading — try again")
+			return m
+		}
 		if !c.Usable() {
 			m.statusMsg = i18n.T("slot %d: %s", slot, bfSummary(c))
 			return m
@@ -163,10 +170,9 @@ func (m Model) toggleBranchFilter(slot int) Model {
 	if m.branchFilterSlot == nil {
 		m.branchFilterSlot = map[panel]int{}
 	}
+	anchor := m.rowAnchor(p)
 	m.branchFilterSlot[p] = next
-	if n := m.panelLen(p); m.sel[p] >= n && n > 0 {
-		m.sel[p] = n - 1
-	}
+	m = m.restoreRowAnchor(p, anchor)
 	if next == 0 {
 		m.statusMsg = i18n.T("branch filter off")
 	} else {
@@ -208,6 +214,7 @@ func (m Model) applyBranchFilterConfig() Model {
 // already were, which is the same state the user sees now — better than
 // blanking every rule because one write raced a hand edit.
 func (m Model) reloadConfigAfterBranchFilterWrite() Model {
+	anchor := m.rowAnchor(panelBranches)
 	m = m.reloadOwnConfig()
 	m = m.applyBranchFilterConfig()
 	for _, p := range []panel{panelBranches, panelRemotes} {
@@ -218,7 +225,62 @@ func (m Model) reloadConfigAfterBranchFilterWrite() Model {
 			}
 		}
 	}
+	return m.rereadSleepingFilters(false).restoreRowAnchor(panelBranches, anchor)
+}
+
+// rereadBranchFilters reads every repository's rules and remembered slot
+// again: the page may have changed either while the terminal was blocked.
+// Rules first — a slot is only as good as the rule it names, and its load
+// latches. A pick not written yet (bfSlotUnsaved) stays.
+func (m Model) rereadBranchFilters() Model {
+	anchor := m.rowAnchor(panelBranches)
+	if path := m.ownConfigPath(); path != "" {
+		if own, err := config.Load(config.DefaultGlobalPath(), path); err == nil {
+			m.cfg.Branches.Filter = own.Branches.Filter
+		}
+	}
+	if m.bfCfgApplied {
+		m.bfSlotsLoaded = m.bfSlotUnsaved
+		m = m.applyBranchFilterConfig()
+	}
+	return m.rereadSleepingFilters(true).restoreRowAnchor(panelBranches, anchor)
+}
+
+// rereadSleepingFilters re-reads the sleeping members' rules (one kept in the
+// global file is theirs too) and, with slots, what each remembers as active.
+// The caller keeps the cursor (rowAnchor).
+func (m Model) rereadSleepingFilters(slots bool) Model {
+	if m.ws == nil {
+		return m
+	}
+	for _, r := range m.ws.members {
+		if r == m.liveRepo() || !r.loaded || r.missing {
+			continue
+		}
+		own, err := config.Load(config.DefaultGlobalPath(), memberConfigPath(r.mainPath))
+		if err != nil {
+			continue
+		}
+		r.cfg.Branches.Filter = own.Branches.Filter
+		if slots {
+			r.bfSlotsLoaded = r.bfSlotUnsaved
+		}
+		m.applyMemberBranchFilters(r)
+	}
 	return m
+}
+
+// applyMemberBranchFilters is applyBranchFilterConfig for a SLEEPING member:
+// its rules compiled from r.cfg and its remembered slots read back, so its
+// group is filtered before (and whether or not) it is ever visited. The live
+// member's fields are the Model's; this must not be called for it.
+func (m Model) applyMemberBranchFilters(r *repoView) {
+	mm := m.withRepoData(r)
+	mm.cfg, mm.gitCommonDir, mm.repoHealthKnown = r.cfg, r.commonDir, false
+	mm.bfSlotUnsaved = r.bfSlotUnsaved
+	mm = mm.applyBranchFilterConfig()
+	r.branchFilters, r.branchFilterSlot, r.bfMemo = mm.branchFilters, mm.branchFilterSlot, mm.bfMemo
+	r.bfSlotsLoaded, r.bfCfgApplied, r.bfSlotUnsaved = mm.bfSlotsLoaded, mm.bfCfgApplied, mm.bfSlotUnsaved
 }
 
 // bfRepoKey is the promptstate scope for this feature: the git common dir
@@ -232,8 +294,15 @@ func (m Model) reloadConfigAfterBranchFilterWrite() Model {
 // gate, the switch's own configReadyMsg/dataLoadedMsg would load repo A's
 // remembered slots into repo B, latch bfSlotsLoaded, and make B's real probe
 // a no-op — and an alt+N pressed in that window would write into A's record.
+//
+// Inside a workspace the member's own load names its common dir, before (or
+// without) a visit's probe: m.gitCommonDir is the live member's, "" until
+// known, and a re-root leaves the workspace.
 func (m Model) bfRepoKey() string {
 	if !m.repoHealthKnown {
+		if m.ws != nil {
+			return m.gitCommonDir
+		}
 		return ""
 	}
 	return m.repoHealth.GitCommonDir
@@ -335,7 +404,9 @@ func bfLabel(c branchfilter.Compiled) string {
 const branchFilterGlyph = "▾"
 
 // branchFilterDecoration is the panel-header suffix: " ▾2 stale · 12 hidden",
-// or " ▾2 stale" when nothing is hidden, or "" with no active slot.
+// or " ▾2 stale" when nothing is hidden, or "" with no active slot. In a
+// workspace the Branches tab lists every member, each under its own filter:
+// there the suffix belongs to the member's heading (branchHeadingRow).
 func (m Model) branchFilterDecoration(p panel) string {
 	c := m.activeBranchFilter(p)
 	if c == nil {

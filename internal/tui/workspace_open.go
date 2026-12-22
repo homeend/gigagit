@@ -332,15 +332,18 @@ func (m Model) applyMemberLoad(msg memberLoadedMsg) (Model, tea.Cmd) {
 			m.bfMemo.invalidate()
 			m = m.markHead(m.worktreeBranch(m.currentWorktree)).rebuildCommitGraph()
 		}
+		anchor := m.rowAnchor(panelBranches)
+		m = m.applyBranchFilterConfig().restoreRowAnchor(panelBranches, anchor)
 		r.loaded = true
 	} else {
 		// The cursor stays on its row by identity, as a live refresh keeps
 		// it: a group that shrank would otherwise slide it into the next
 		// member's group, and the next action key would act there.
-		brKey, wtKey := m.panelSelKey(panelBranches), m.panelSelKey(panelWorktrees)
+		brAnchor, wtKey := m.rowAnchor(panelBranches), m.panelSelKey(panelWorktrees)
 		r.branches, r.worktrees = msg.branches, msg.wts.worktrees
 		r.loaded = true
-		m = m.restorePanelSel(panelBranches, brKey)
+		m.applyMemberBranchFilters(r)
+		m = m.restoreRowAnchor(panelBranches, brAnchor)
 		m = m.restorePanelSel(panelWorktrees, wtKey)
 		cmd = tea.Batch(cmd, m.pruneMemberViews(r))
 		m.memberWatchKick = true // a sleeping member, loaded: its watcher starts (the Update tail)

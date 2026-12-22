@@ -108,3 +108,100 @@ func (m Model) restorePanelSel(p panel, key string) Model {
 	}
 	return m
 }
+
+// rowAnchor is the cursor's place in panel p by identity: the keys to look
+// for, in order, once rows were hidden or shown — the cursor's own row, the
+// rows above it (nearest first), then those below — and, on a grouped tab,
+// the member it stands in. Only that member's rows are named, so a cursor
+// restored from it never crosses into another repository, where the next
+// key would act.
+type rowAnchor struct {
+	keys   []string
+	member int
+}
+
+func (m Model) rowAnchor(p panel) rowAnchor {
+	idx, l := m.displayIndices(p), m.listFor(p)
+	member := m.rowMembers(p)
+	sel := m.sel[p]
+	if sel < 0 || sel >= len(idx) {
+		return rowAnchor{member: -1}
+	}
+	a := rowAnchor{member: member(idx[sel])}
+	add := func(i int) bool {
+		if member(idx[i]) != a.member {
+			return false
+		}
+		a.keys = append(a.keys, l.Key(idx[i]))
+		return true
+	}
+	for i := sel; i >= 0 && add(i); i-- {
+	}
+	for i := sel + 1; i < len(idx) && add(i); i++ {
+	}
+	return a
+}
+
+// restoreRowAnchor puts the cursor of panel p on the first of the anchor's
+// rows still listed; a member heading is the last resort (its group is
+// empty). With none left the cursor is clamped.
+func (m Model) restoreRowAnchor(p panel, a rowAnchor) Model {
+	idx, l := m.displayIndices(p), m.listFor(p)
+	member := m.rowMembers(p)
+	at := make(map[string]int, len(idx))
+	heading := -1
+	for i, u := range idx {
+		if member(u) != a.member {
+			continue
+		}
+		if m.groupedPanel(p) && heading < 0 {
+			heading = i // a group's first row
+			continue
+		}
+		at[l.Key(u)] = i
+	}
+	for n, k := range a.keys {
+		if n == 1 && p == panelBranches { // the cursor's own row is gone: did it move (a detached worktree's, a session's)?
+			if i, ok := m.branchRowMoved(a.keys[0]); ok && member(idx[i]) == a.member {
+				m.sel[p] = i
+				return m
+			}
+		}
+		if i, ok := at[k]; ok && k != "" {
+			m.sel[p] = i
+			return m
+		}
+	}
+	if heading >= 0 {
+		m.sel[p] = heading // cursorIntoHeadingGroup steps down when there is a row
+		return m
+	}
+	m.sel[p] = max(0, min(m.sel[p], len(idx)-1))
+	return m
+}
+
+// restoreBranchSel is restorePanelSel for the Branches tab after a refresh: a
+// row that is gone leaves the index where it was, but never in another
+// member's group (a branch a filter hides once it is no longer checked out).
+func (m Model) restoreBranchSel(key string, a rowAnchor) Model {
+	m = m.restorePanelSel(panelBranches, key)
+	if member, _, _, ok := m.cursorRowMember(panelBranches); ok && a.member >= 0 && member != a.member {
+		m = m.restoreRowAnchor(panelBranches, a)
+	}
+	return m
+}
+
+// rowMembers answers which member a backing row of panel p belongs to (0 for
+// every row outside a grouped tab), building the entry list once.
+func (m Model) rowMembers(p panel) func(u int) int {
+	if m.groupedPanel(p) && p == panelBranches {
+		ents := m.branchEntries()
+		return func(u int) int {
+			if u < 0 || u >= len(ents) {
+				return -1
+			}
+			return ents[u].member
+		}
+	}
+	return func(int) int { return 0 }
+}

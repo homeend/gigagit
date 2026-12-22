@@ -85,6 +85,22 @@ func (m Model) memberWatchStarts() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
+// unreadMemberLoads reads the sleeping members whose config never landed: one
+// left before its load arrived had that load dropped (switchRepo moves
+// loadGen on), and its watcher only reports changes.
+func (m Model) unreadMemberLoads() tea.Cmd {
+	if m.ws == nil {
+		return nil
+	}
+	var cmds []tea.Cmd
+	for _, r := range m.ws.members {
+		if r != m.liveRepo() && r.loaded && !r.missing && r.svc != nil && !r.bfCfgApplied {
+			cmds = append(cmds, memberLoadCmd(r))
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
 // startMemberWatchCmd builds member r's watcher off-thread: its common
 // git dir, the Branches and Worktrees sources only (the two lists its
 // group shows). Always answers with a memberWatchReadyMsg.
