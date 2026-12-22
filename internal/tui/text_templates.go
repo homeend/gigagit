@@ -343,8 +343,10 @@ func (v *textTemplatesView) browseHints() string {
 	return h[0]
 }
 
-// ttVarLines are the "Variables:" and "Automatic:" lines of a text.
+// ttVarLines are the "Variables:" and "Automatic:" lines of a text. A tab
+// counts for no column when wrapped but is drawn as four: it becomes a space.
 func ttVarLines(body string, textW int) []string {
+	body = strings.ReplaceAll(body, "\t", " ")
 	vars, auto := domain.TextTemplateTokens(body)
 	var out []string
 	if len(vars) > 0 {

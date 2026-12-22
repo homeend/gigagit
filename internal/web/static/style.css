@@ -2126,7 +2126,8 @@ body.lm-scroll .vline.vcur .vno { background: var(--sel); }
 #texttemplates-box .ttnone { cursor: default; }
 #texttemplates-box textarea { width: 100%; min-height: 36vh; box-sizing: border-box; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; font-family: var(--mono, monospace); font-size: 12px; }
 #texttemplates-box textarea:focus { outline: none; border-color: var(--accent); }
-#texttemplates-box .ttvars { font-size: 12px; opacity: .85; }
+#texttemplates-box .ttvars { font-size: 12px; opacity: .85; overflow-wrap: anywhere; }
+#texttemplates-box .serr { min-height: 1.5em; }
 
 /* The Send to GitHub… panel (spec §5.4): the TUI's send_panel.go over a
    layer; a group's colour is its left bar (the note groups' palette). */

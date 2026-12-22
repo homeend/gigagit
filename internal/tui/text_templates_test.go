@@ -1264,6 +1264,8 @@ func TestTextTemplatesHeightIsFixed(t *testing.T) {
 	items[1].Body = strings.Repeat("line\n", 6) + "end"
 	items[2].Body = "Rebase onto <user:URL=as before> <date>"
 	items[3].Body = "x <user:one> <user:two> <user:three> <user:four> <user:five> <user:six> <user:a longer label here> <user:and one more of them>"
+	// A tab is drawn as spaces: it must be measured as one.
+	items = append(items, model.TextTemplate{ID: "tab", Title: "Tab", Body: "<user:URL=a\t" + strings.Repeat("b", 500) + ">"})
 	height := func(v *textTemplatesView, m Model) int { return lipgloss.Height(v.box(m)) }
 	for _, size := range [][2]int{{100, 40}, {80, 24}, {60, 20}, {44, 24}} {
 		for _, maxed := range []bool{false, true} {

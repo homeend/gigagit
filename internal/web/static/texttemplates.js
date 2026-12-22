@@ -48,7 +48,6 @@ async function openTextTemplates() {
   filterOpen = false;
   render();
   pushLayer("texttemplates", $("texttemplates"), { onKey });
-  scopeError();
 }
 
 function close() {
@@ -317,7 +316,6 @@ async function reload(selectId, selectScope, from) {
   sel = ttSelectIndex(rows(), selectId, selectScope, sel);
   mode = null;
   render();
-  scopeError();
 }
 
 // scopeError reports a scope whose file could not be read (the list still
@@ -541,7 +539,10 @@ function render() {
   }
   box.innerHTML = `<h2>text templates</h2>${body}`;
   // Texts land through the DOM, never through markup.
-  if (!mode) box.querySelectorAll("pre.ttbody").forEach((p, i) => (p.textContent = rows()[i].body));
+  // A hidden text only holds the cell's height: enough of it to pass the
+  // pane's cap, so long templates cost nothing per key.
+  if (!mode) box.querySelectorAll("pre.ttbody").forEach((p, i) => (p.textContent = p.id ? rows()[i].body : rows()[i].body.slice(0, 16000)));
+  if (!mode) scopeError(); // on every redraw: neither the reason nor its line may vanish
   if (mode && mode.kind === "rendered") $("tt-text").textContent = mode.text;
   if (mode && mode.kind === "fill") {
     // An empty field shows the default it stands for; the server applies it.

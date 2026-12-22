@@ -114,7 +114,7 @@ var cutDefaultRe = regexp.MustCompile(`<user:[^<>\n=]*=[^<>\n]*<`)
 // default, say): it would silently stay in the text as written.
 func ValidateTextDefaults(tmpl string) error {
 	if m := cutDefaultRe.FindString(tmpl); m != "" {
-		return fmt.Errorf("template: %s…: a default is plain text and cannot hold < or >", m)
+		return fmt.Errorf("template: %s…: a default is plain text and cannot hold a <", m)
 	}
 	return nil
 }
