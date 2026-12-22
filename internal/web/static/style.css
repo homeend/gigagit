@@ -2111,12 +2111,18 @@ body.lm-scroll .vline.vcur .vno { background: var(--sel); }
 
 /* text templates: a title list capped at 8 rows over the selected text */
 #texttemplates-box { width: 760px; }
-#texttemplates-box .ttlist { max-height: calc(8 * 26px); overflow-y: auto; border: 1px solid var(--border); border-radius: 4px; }
+#texttemplates-box .ttlist { box-sizing: content-box; max-height: calc(8 * 26px); overflow-y: auto; border: 1px solid var(--border); border-radius: 4px; }
 #texttemplates-box .ttrow { display: flex; gap: 12px; align-items: center; height: 26px; padding: 0 8px; cursor: pointer; }
 #texttemplates-box .ttrow.sel { background: var(--sel, rgba(127,127,127,.25)); }
 #texttemplates-box .ttrow .tttitle { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #texttemplates-box pre.ttbody { margin: 8px 0; padding: 8px; max-height: 38vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: 4px; font: inherit; font-family: var(--mono, monospace); font-size: 12px; }
 #texttemplates-box .ttfilter .slbl { width: auto; }
+#texttemplates-box .ttclosed { visibility: hidden; }
+/* every template's text (and its variables) in one cell: as tall as the tallest */
+#texttemplates-box .ttstack { display: grid; grid-template-columns: minmax(0, 1fr); }
+#texttemplates-box .ttstack > * { grid-area: 1 / 1; min-width: 0; }
+#texttemplates-box .ttstack > .ttoff { visibility: hidden; }
+#texttemplates-box input::placeholder { color: var(--dim); opacity: 1; }
 #texttemplates-box .ttnone { cursor: default; }
 #texttemplates-box textarea { width: 100%; min-height: 36vh; box-sizing: border-box; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; font-family: var(--mono, monospace); font-size: 12px; }
 #texttemplates-box textarea:focus { outline: none; border-color: var(--accent); }

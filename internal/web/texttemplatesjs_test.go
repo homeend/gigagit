@@ -13,11 +13,12 @@ import (
 // add/edit form may be left, what its notice line says, which keys answer the
 // delete question, and which row a reload lands on.
 const textTemplatesHarness = `
-import { ttFormContent, ttLeaveForm, ttFormNotice, ttConfirmKey, ttSelectIndex, ttAnswerLanding } from "./tt.mjs";
+import { ttFormContent, ttLeaveForm, ttFormNotice, ttConfirmKey, ttSelectIndex, ttAnswerLanding, ttVarsText } from "./tt.mjs";
 const seed = ttFormContent("Title", "text");
 const edited = ttFormContent("Title", "text more");
 const rows = [{ id: "z", scope: "global" }, { id: "a", scope: "global" }, { id: "b", scope: "global" }, { id: "a", scope: "repo" }];
 console.log(JSON.stringify({
+  vars: ttVarsText({ user_labels: ["URL", "who", "constructor"], user_defaults: { URL: "as before" } }),
   untouched: ttLeaveForm(seed, undefined, ttFormContent("Title", "text")),
   first: ttLeaveForm(seed, undefined, edited),
   again: ttLeaveForm(seed, edited, edited),
@@ -43,7 +44,7 @@ func TestTextTemplatesOverlayDecisions(t *testing.T) {
 	if err != nil {
 		t.Skip("node not installed; the JS guard needs it")
 	}
-	names := []string{"ttFormContent", "ttLeaveForm", "ttFormNotice", "ttConfirmKey", "ttSelectIndex", "ttAnswerLanding"}
+	names := []string{"ttFormContent", "ttLeaveForm", "ttFormNotice", "ttConfirmKey", "ttSelectIndex", "ttAnswerLanding", "ttVarsText"}
 	var mod strings.Builder
 	for _, n := range names {
 		mod.WriteString(jsFunc(t, "texttemplates.js", n) + "\n")
@@ -61,6 +62,7 @@ func TestTextTemplatesOverlayDecisions(t *testing.T) {
 		t.Fatalf("node: %v\n%s", err, out)
 	}
 	var got struct {
+		Vars                                                    string
 		Untouched, First, Again, EditedAfterNotice, TitleCounts string
 		NoticeBoth, NoticeErr, NoticeOnly, NoticeNone           string
 		Keys, Landings                                          []string
@@ -68,6 +70,9 @@ func TestTextTemplatesOverlayDecisions(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(strings.TrimSpace(string(out))), &got); err != nil {
 		t.Fatalf("not the harness JSON: %v\n%s", err, out)
+	}
+	if want := "URL (as before) · who · constructor"; got.Vars != want {
+		t.Errorf("variables = %q, want %q", got.Vars, want)
 	}
 	// An untouched form goes at once; a changed one is kept once, and goes
 	// the second time unless it was edited in between.

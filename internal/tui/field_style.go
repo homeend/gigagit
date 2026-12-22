@@ -110,6 +110,21 @@ func (f textfield) styledLinesCursor(focused bool, width int) ([]string, int) {
 	return out, cursorIdx
 }
 
+// placeholderLine is an empty field that shows what it stands for: text dim on
+// the field's background, cut to one line of width columns, with the focus
+// cursor on its first character (where typing starts).
+func placeholderLine(text string, focused bool, width int) string {
+	width = max(1, width)
+	s := st()
+	dim := s.field.Foreground(s.dim.GetForeground()).Faint(s.dim.GetFaint())
+	text = padRight(truncate(strings.ReplaceAll(text, "\t", " "), width), width)
+	if !focused {
+		return dim.Render(text)
+	}
+	r := []rune(text)
+	return s.fieldCursor.Render(string(r[:1])) + dim.Render(string(r[1:]))
+}
+
 // viewField renders a labeled editable row: the (unstyled) prefix, then the
 // field's value on a subtle background filling the rest of contentWidth.
 // Continuation lines of a multi-line value are indented to the prefix width so

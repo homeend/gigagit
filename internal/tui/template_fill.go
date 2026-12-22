@@ -4,7 +4,9 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
+	"github.com/homeend/gigagit/internal/domain"
 	"github.com/homeend/gigagit/internal/template"
 )
 
@@ -14,7 +16,10 @@ import (
 type templateFill struct {
 	labels []string
 	fields []textfield
-	idx    int
+	// defaults are the values an empty field stands for ("" = none), drawn
+	// dim in it by viewWindow; template.ResolveText applies them.
+	defaults []string
+	idx      int
 	// scrolls is each field's first shown display line under viewWindow
 	// (sized lazily; view ignores it).
 	scrolls []int
@@ -24,10 +29,22 @@ func newTemplateFill(value string) templateFill {
 	return newTemplateFillLabels(template.UserLabels(value))
 }
 
-// newTemplateFillLabels is newTemplateFill for a caller that already knows
-// the labels (a text template scans with its own token rules).
+// newTemplateFillVars asks for a text template's variables (it scans with its
+// own token rules, and a variable may have a default).
+func newTemplateFillVars(vars []domain.TextTemplateVar) templateFill {
+	labels := make([]string, len(vars))
+	for i, v := range vars {
+		labels[i] = v.Label
+	}
+	f := newTemplateFillLabels(labels)
+	for i, v := range vars {
+		f.defaults[i] = v.Default
+	}
+	return f
+}
+
 func newTemplateFillLabels(labels []string) templateFill {
-	f := templateFill{labels: labels, fields: make([]textfield, len(labels))}
+	f := templateFill{labels: labels, fields: make([]textfield, len(labels)), defaults: make([]string, len(labels))}
 	for i := range f.fields {
 		f.fields[i] = newTextField("")
 	}
@@ -96,7 +113,11 @@ func (f *templateFill) viewWindow(contentWidth, room int) []string {
 			// The other fields keep their (at most two) rows on screen.
 			cursor, maxLines = "> ", max(2, room-2*(len(f.fields)-1))
 		}
-		block := strings.Split(viewFieldWindow(cursor+l+": ", f.fields[i], i == f.idx, contentWidth, maxLines, &f.scrolls[i]), "\n")
+		prefix := cursor + l + ": "
+		block := strings.Split(viewFieldWindow(prefix, f.fields[i], i == f.idx, contentWidth, maxLines, &f.scrolls[i]), "\n")
+		if f.defaults[i] != "" && f.fields[i].Value() == "" {
+			block = []string{prefix + placeholderLine(f.defaults[i], i == f.idx, contentWidth-lipgloss.Width(prefix))}
+		}
 		if i == f.idx {
 			focusTop, focusLen = len(lines), len(block)
 		}

@@ -284,3 +284,32 @@ func TestTemplateGlobalIgnoresDamagedRepoStore(t *testing.T) {
 		t.Fatalf("any scope: exit %d err %q; want 1 and the damage", code, errb)
 	}
 }
+
+// A variable with a default needs no --set; an empty value is the default too.
+func TestTemplateRenderDefaults(t *testing.T) {
+	dir := prefixRepo(t)
+	runCLIStdin(t, dir, "Rebase onto <user:URL=as before> for <user:who>", "template", "add", "--title", "Rebase", "-F", "-")
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--set", "who=me"}, "Rebase onto as before for me\n"},
+		{[]string{"--set", "who=me", "--set", "URL="}, "Rebase onto as before for me\n"},
+		{[]string{"--set", "who=me", "--set", "URL=http://x"}, "Rebase onto http://x for me\n"},
+	} {
+		code, out, errb := runCLI(t, dir, append([]string{"template", "render", "rebase"}, tc.args...)...)
+		if code != 0 || out != tc.want {
+			t.Errorf("%v: exit %d out %q err %q", tc.args, code, out, errb)
+		}
+	}
+	code, _, errb := runCLI(t, dir, "template", "render", "rebase")
+	if code != 2 || !strings.Contains(errb, "--set who=") || strings.Contains(errb, "URL") {
+		t.Errorf("missing: exit %d err %q", code, errb)
+	}
+	if _, _, errb = runCLI(t, dir, "template", "render", "rebase", "--set", "nope=1", "--set", "who=me"); !strings.Contains(errb, "(it asks for: URL, who)") {
+		t.Errorf("unknown: err %q", errb)
+	}
+	if _, out, _ := runCLI(t, dir, "template", "show", "rebase"); !strings.Contains(out, "variables: URL (as before), who") {
+		t.Errorf("show = %q", out)
+	}
+}

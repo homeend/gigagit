@@ -9,6 +9,7 @@ steps = [
   { write = "a.txt", content = "a\n" },
   { commit = "add a" },
   { write = "pr.md", content = "## <user:title>\n\nBranch: <branch> · <date>\nTicket: <user:ticket>\n\n### What changed<br>\n- first point\n" },
+  { write = "rebase.md", content = "Rebase onto <user:URL=as before>.\n" },
   { write = "standup.md", content = "Yesterday:\nToday:\n" },
 ]
 
@@ -18,6 +19,10 @@ exit = 0
 
 [[run]]
 cmd  = ["template", "add", "--repo", "--title", "Standup note", "-F", "standup.md"]
+exit = 0
+
+[[run]]
+cmd  = ["template", "add", "--repo", "--title", "Rebase", "-F", "rebase.md"]
 exit = 0
 
 [tui]
@@ -40,11 +45,29 @@ screen_contains = ["PR description — rendered", "## Hello", "Branch: main · 2
 
 [[tui.step]]
 name = "back-to-browse"
-keys = ["esc", "down"]
+keys = ["esc", "down", "down"]
 screen_contains = ["> Standup note", "Yesterday:"]
 screen_excludes = ["Variables:"]
 
+# A variable with a default: dim text in the empty field, enter accepts it.
+[[tui.step]]
+name = "default-shown"
+keys = ["up", "enter"]
+screen_contains = ["Rebase — fill variables (1/1)", "> URL: as before"]
+
+[[tui.step]]
+name = "default-taken"
+keys = ["enter"]
+screen_contains = ["Rebase — rendered", "Rebase onto as before."]
+
+# The search narrows the list to one row; the window keeps its height.
+[[tui.step]]
+name = "search-one-row"
+keys = ["esc", "/", "reb"]
+screen_contains = ["Text templates  /reb", "> Rebase", "Variables: URL (as before)"]
+screen_excludes = ["Standup note"]
+
 [[tui.step]]
 name = "closed"
-keys = ["esc"]
+keys = ["esc", "esc"]
 screen_excludes = ["Text templates"]

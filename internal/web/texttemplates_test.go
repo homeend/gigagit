@@ -203,3 +203,30 @@ func TestTextTemplateRenderTakeReportDamagedStore(t *testing.T) {
 		}
 	}
 }
+
+// A default travels beside the labels; an empty value renders as it, and a
+// variable that has one may be left out of the request.
+func TestTextTemplateRenderDefault(t *testing.T) {
+	isolatePrefixes(t)
+	ts := serve(t, New(domain.Open(newRepoDir(t, 1))))
+	var row textTemplateRow
+	if code := ttPost(t, ts, "", `{"title":"Rebase","body":"onto <user:URL=as before> <user:who>","scope":"repo"}`, &row); code != http.StatusOK {
+		t.Fatalf("add code = %d", code)
+	}
+	if len(row.UserLabels) != 2 || row.UserLabels[0] != "URL" || len(row.UserDefaults) != 1 || row.UserDefaults["URL"] != "as before" {
+		t.Fatalf("row = %+v", row)
+	}
+	for inputs, want := range map[string]string{
+		`{"URL":"","who":"me"}`:         "onto as before me",
+		`{"who":"me"}`:                  "onto as before me",
+		`{"URL":"http://x","who":"me"}`: "onto http://x me",
+	} {
+		var out struct{ Text string }
+		if code := ttPost(t, ts, "/render", `{"id":"rebase","scope":"repo","inputs":`+inputs+`}`, &out); code != http.StatusOK || out.Text != want {
+			t.Errorf("%s: code %d text %q, want %q", inputs, code, out.Text, want)
+		}
+	}
+	if code := ttPost(t, ts, "/render", `{"id":"rebase","scope":"repo","inputs":{"URL":"x"}}`, nil); code != http.StatusBadRequest {
+		t.Errorf("a variable without a default: code %d", code)
+	}
+}

@@ -1218,7 +1218,10 @@ finds the right one here.
   prefix — an unknown or ambiguous id exits 2, a store file that cannot be
   read exits 1 with the reason. `render` prints the resolved text: `--set name=Ann` fills
   `<user:name>` (a missing label, or a label the template does not ask for,
-  exits 2 naming it); it CONSUMES the template's `<seq:…>` counters — pass
+  exits 2 naming it). `<user:URL=as before>` has a default: without `--set`,
+  or with an empty value, the text gets `as before` (plain text, no `<`/`>`;
+  text templates only, not prefixes); `show` lists it as `URL (as before)`.
+  `render` CONSUMES the template's `<seq:…>` counters — pass
   `--peek` to preview without advancing them. An unknown `<…>` (`<br>`,
   `<me@x.com>`) is literal text. `-F -` reads the text from stdin. In the TUI,
   `alt+x` opens the same templates (fill, then `y` copies).

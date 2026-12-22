@@ -181,8 +181,8 @@ func ValidateTextTemplate(title, body string) error {
 		return fmt.Errorf("invalid text template: the text is larger than %d KiB", MaxTextTemplateBody>>10)
 	}
 	inputs := map[string]string{}
-	for _, l := range template.TextTokens(body).UserLabels {
-		inputs[l] = "x"
+	for _, v := range template.TextTokens(body).UserVars {
+		inputs[v.Label] = "x"
 	}
 	tctx := template.Ctx{
 		ParentBranch: "parent", Repo: "repo", Branch: "branch",
@@ -191,16 +191,22 @@ func ValidateTextTemplate(title, body string) error {
 	if _, err := template.ResolveText(body, inputs, tctx); err != nil {
 		return fmt.Errorf("invalid text template: %w", err)
 	}
+	if err := template.ValidateTextDefaults(body); err != nil {
+		return fmt.Errorf("invalid text template: %w", err)
+	}
 	return nil
 }
 
-// TextTemplateTokens returns a body's <user:…> labels and its other tokens
+// TextTemplateVar is one <user:LABEL> or <user:LABEL=default> variable.
+type TextTemplateVar = template.TextVar
+
+// TextTemplateTokens returns a body's <user:…> variables and its other tokens
 // as written — what a frontend prompts for and what it lists as automatic.
 // Frontends route through domain because internal/template is a layering
 // detail (the PrefixUserLabels pattern).
-func TextTemplateTokens(body string) (userLabels, automatic []string) {
+func TextTemplateTokens(body string) (vars []TextTemplateVar, automatic []string) {
 	set := template.TextTokens(body)
-	return set.UserLabels, set.Automatic
+	return set.UserVars, set.Automatic
 }
 
 // TextTemplateSeqNames returns the <seq:…> counters a body consumes when its

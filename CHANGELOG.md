@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Text templates: default values, a window that keeps its height
+
+### Added
+- **A template variable can have a default: `<user:URL=as before>`.** The fill
+  step shows it as dim text in the empty field; `enter` accepts it, typing or
+  pasting replaces it. An empty value means the default everywhere (TUI, gg
+  web, `gg template render`, which then needs no `--set` for it). One label
+  used several times is one variable, and its first non-empty default serves
+  every use; `<user:NAME=>` is optional with an empty default. The default is
+  plain text: one holding `<` is refused on save. Branch prefixes, worktree
+  templates and tool commands keep their own rule.
+
+### Changed
+- **The text templates window (alt+x) no longer changes height** while its
+  list is walked or searched, in the TUI and gg web: it is sized once for the
+  whole list, by the tallest text (at most 12 rows, 38% of the window in the
+  browser) and the most variable lines.
+- A text template whose variable NAME held a `=` now reads it as a default.
+
 ## Workspaces: confirmations name their repository
 
 ### Added

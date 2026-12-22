@@ -144,7 +144,11 @@ func templateShow(svc *domain.Service, args []string, stdout, stderr io.Writer) 
 		return code
 	}
 	fmt.Fprintln(stdout, t.Body)
-	labels, auto := domain.TextTemplateTokens(t.Body)
+	vars, auto := domain.TextTemplateTokens(t.Body)
+	labels := make([]string, len(vars))
+	for i, v := range vars {
+		labels[i] = v.String()
+	}
 	if len(labels)+len(auto) > 0 {
 		fmt.Fprintln(stdout)
 	}
@@ -163,7 +167,7 @@ func templateRender(svc *domain.Service, args []string, stdout, stderr io.Writer
 	fs := flag.NewFlagSet("template render", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	inputs := labelValues{}
-	fs.Var(inputs, "set", "fill a <user:LABEL>: label=value (repeatable)")
+	fs.Var(inputs, "set", "fill a <user:LABEL>: label=value (repeatable); empty = its default, if it has one")
 	global := fs.Bool("global", false, "look in the global scope only")
 	peek := fs.Bool("peek", false, "preview: do not advance the template's <seq> counters")
 	pos, ok := parseInterleaved(fs, args)
@@ -175,11 +179,12 @@ func templateRender(svc *domain.Service, args []string, stdout, stderr io.Writer
 	if code != 0 {
 		return code
 	}
-	labels, _ := domain.TextTemplateTokens(t.Body)
-	var missing []string
-	for _, l := range labels {
-		if _, ok := inputs[l]; !ok {
-			missing = append(missing, "--set "+l+"=…")
+	vars, _ := domain.TextTemplateTokens(t.Body)
+	var labels, missing []string
+	for _, v := range vars {
+		labels = append(labels, v.Label)
+		if _, ok := inputs[v.Label]; !ok && !v.Optional {
+			missing = append(missing, "--set "+v.Label+"=…")
 		}
 	}
 	if len(missing) > 0 {
