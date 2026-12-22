@@ -6,6 +6,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/homeend/gigagit/internal/syntax"
 	"github.com/homeend/gigagit/internal/theme"
+	"github.com/muesli/termenv"
 )
 
 // styles is every themed lipgloss style the TUI renders with. It is built
@@ -81,6 +82,7 @@ type styles struct {
 
 	// field_style.go
 	field       lipgloss.Style // was fieldStyle
+	fieldHint   lipgloss.Style // what an empty field stands for (placeholderLine)
 	fieldCursor lipgloss.Style // was fieldCursorStyle
 
 	// notify.go
@@ -131,6 +133,13 @@ func pick(v, fallback string) lipgloss.Color {
 		return lipgloss.Color(fallback)
 	}
 	return lipgloss.Color(v)
+}
+
+// midColor is the colour halfway between two (hex or 256-colour) ones.
+func midColor(a, b lipgloss.Color) lipgloss.Color {
+	from := termenv.ConvertToRGB(termenv.TrueColor.Color(string(a)))
+	to := termenv.ConvertToRGB(termenv.TrueColor.Color(string(b)))
+	return lipgloss.Color(from.BlendRgb(to, 0.5).Hex())
 }
 
 // buildStyles materialises a theme. Bg/Fg are NOT applied to styles: they are
@@ -216,6 +225,8 @@ func buildStyles(th theme.Theme) *styles {
 	s.activityAttn = ns().Foreground(pick(th.AttentionWarn, legacy.AttentionWarn))
 
 	s.field = ns().Background(pick(th.FieldBg, legacy.FieldBg))
+	// dim alone is hard to read on the field's background, muted looks typed.
+	s.fieldHint = s.field.Foreground(midColor(dim, muted))
 	s.fieldCursor = ns().Background(pick(th.FieldCursorBg, legacy.FieldCursorBg)).Foreground(pick(th.FieldCursorFg, legacy.FieldCursorFg))
 
 	s.noticeHot = ns().Foreground(pick(th.NoticeHot, legacy.NoticeHot)).Bold(true)

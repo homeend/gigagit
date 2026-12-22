@@ -1383,8 +1383,11 @@ func TestPlaceholderLineIsDim(t *testing.T) {
 		if plain(got) != plain(typed) || got == typed {
 			t.Errorf("%s: the default is drawn like a value: %q", name, got)
 		}
-		if st().dim.GetForeground() == st().field.GetBackground() {
-			t.Errorf("%s: the default is invisible on the field", name)
+		for what, c := range map[string]lipgloss.TerminalColor{"dim": st().dim.GetForeground(), "the field": st().field.GetBackground()} {
+			if st().fieldHint.GetForeground() == c {
+				t.Errorf("%s: the default has the colour of %s", name, what)
+			}
 		}
+		t.Logf("%s: %v on %v", name, st().fieldHint.GetForeground(), st().field.GetBackground())
 	}
 }

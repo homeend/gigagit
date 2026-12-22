@@ -116,13 +116,12 @@ func (f textfield) styledLinesCursor(focused bool, width int) ([]string, int) {
 func placeholderLine(text string, focused bool, width int) string {
 	width = max(1, width)
 	s := st()
-	dim := s.field.Foreground(s.dim.GetForeground()).Faint(s.dim.GetFaint())
 	text = padRight(truncate(strings.ReplaceAll(text, "\t", " "), width), width)
 	if !focused {
-		return dim.Render(text)
+		return s.fieldHint.Render(text)
 	}
 	r := []rune(text)
-	return s.fieldCursor.Render(string(r[:1])) + dim.Render(string(r[1:]))
+	return s.fieldCursor.Render(string(r[:1])) + s.fieldHint.Render(string(r[1:]))
 }
 
 // viewField renders a labeled editable row: the (unstyled) prefix, then the
