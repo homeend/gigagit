@@ -432,8 +432,7 @@ func (w *typedWatch) follow(sess *AgentSession) {
 // a history starts all the same.
 func (s *Service) sessionHistoryOff(ctx context.Context) bool {
 	repo := ""
-	if wts, err := s.Worktrees(ctx); err == nil && len(wts) > 0 {
-		main := wts[0].Path
+	if main := s.mainPath(ctx); main != "" {
 		repo = config.ActiveRepoConfigPath(filepath.Join(main, ".gg.toml"), config.PrivateRepoPath(main))
 	}
 	cfg, err := config.Load(config.DefaultGlobalPath(), repo)

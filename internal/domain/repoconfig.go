@@ -73,8 +73,8 @@ func (s *Service) RepoConfigPaths(ctx context.Context) (committed, private strin
 	if err != nil {
 		return "", "", err
 	}
-	if wts, werr := s.Worktrees(ctx); werr == nil && len(wts) > 0 && wts[0].Path != "" {
-		private = config.PrivateRepoPath(wts[0].Path)
+	if main := s.mainPath(ctx); main != "" {
+		private = config.PrivateRepoPath(main)
 	}
 	return filepath.Join(top, ".gg.toml"), private, nil
 }

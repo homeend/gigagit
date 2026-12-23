@@ -4830,6 +4830,16 @@ the worktree and repeat the request, over a reload through `switchCarry` →
 `gg-resume`. A click repaints the rows, so a double click is read from
 `click.detail`, never `dblclick`.
 
+### The main checkout without a worktree list (2026-12-24)
+
+`Service.mainPath` is the first entry of `git worktree list` from the common git
+dir alone: a `.git` directory's parent is what git prints. Any other common dir
+(bare, submodule, separate git dir) falls back to the list, which looks into
+every worktree. `MainCheckoutName`, `RepoConfigPaths` and `sessionHistoryOff` use
+it, and `sessionPlaceOf` takes the branch from the checkout's files
+(`WorktreeAt`), so a session start reads no list. `RepoMainPath` differs on
+purpose: for a submodule it is the checkout, where git's list names the git dir.
+
 ### Feature verdicts in the TUI (2026-12-24)
 
 `domain.Preflight` runs git and holds `preflightMu` while it does, so the UI

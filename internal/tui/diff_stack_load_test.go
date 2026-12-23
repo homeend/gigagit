@@ -86,6 +86,9 @@ func drainCmds(t *testing.T, m Model, cmd tea.Cmd) Model {
 		if msg == nil {
 			continue
 		}
+		if _, ok := msg.(noticeBlinkMsg); ok {
+			continue // re-arms itself while a notice is unread: 200 rounds of 0.8 s
+		}
 		u, more := m.Update(msg)
 		m = u.(Model)
 		queue = append(queue, more)

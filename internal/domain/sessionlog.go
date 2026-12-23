@@ -228,7 +228,11 @@ func (s *Service) sessionPlaceOf(ctx context.Context, dir string) agenthist.Plac
 	if main, err := s.RepoMainPath(ctx); err == nil && main != "" {
 		p.RepoPath = main
 	}
-	if wts, err := s.Worktrees(ctx); err == nil {
+	// The checkout's own files say its branch; the list, which looks into every
+	// worktree, only when they do not.
+	if w := WorktreeAt(dir); w.Branch != "" || w.Detached {
+		p.Branch = w.HeldBranch()
+	} else if wts, err := s.Worktrees(ctx); err == nil {
 		for _, w := range wts {
 			if SameCheckout(w.Path, dir) {
 				p.Branch = w.HeldBranch()

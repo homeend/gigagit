@@ -238,9 +238,9 @@ func (s *Service) StartAgentSession(ctx context.Context, tc config.ToolCommand, 
 // worktree first). Falls back to this worktree's own directory, "" when
 // even that is unknown.
 func (s *Service) MainCheckoutName(ctx context.Context) string {
-	if wts, err := s.Worktrees(ctx); err == nil && len(wts) > 0 && wts[0].Path != "" {
+	if p := s.mainPath(ctx); p != "" {
 		// A foreign backslash-notation record ends in \.git (see reroot).
-		p := strings.TrimSuffix(strings.TrimSuffix(wts[0].Path, `\.git`), "/.git")
+		p = strings.TrimSuffix(strings.TrimSuffix(p, `\.git`), "/.git")
 		return path.Base(strings.ReplaceAll(p, `\`, "/"))
 	}
 	if top, err := s.TopLevel(ctx); err == nil && top != "" {

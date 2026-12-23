@@ -27,6 +27,10 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   palette opened, and the screen waited: with a slow `git worktree list`, gg
   froze for seconds after a first switch to a repository of a workspace. An
   "unavailable in this repository" notice now appears when its check is done.
+- **Starting or resuming an agent, and opening a terminal, no longer wait for a
+  worktree list.** gg read it up to four times first, for the repository's name
+  and the branch; in a repository with many worktrees or a slow disk the agent
+  came up seconds late.
 
 ## The cursor stays on its session
 
