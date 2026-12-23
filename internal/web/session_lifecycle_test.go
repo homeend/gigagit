@@ -47,6 +47,7 @@ type sessionCommandsBody struct {
 	Commands []struct {
 		Name, Command   string
 		Approved, Found bool
+		Recorded        string
 	}
 	Added      []string
 	Names      []string
@@ -63,6 +64,19 @@ func TestSessionCommandsListsWebCommands(t *testing.T) {
 	}
 	if len(body.Commands) != 1 || body.Commands[0].Name != "Shell" || body.Commands[0].Approved || !body.Commands[0].Found || !strings.Contains(body.Commands[0].Command, "sleep 30") || body.Added != nil {
 		t.Fatalf("%+v", body)
+	}
+}
+
+// The approval names the hook gg adds, only for a command that gets one.
+func TestSessionCommandsNameTheHook(t *testing.T) {
+	tools := shSessionTool + strings.NewReplacer("Shell", "Claude", "sh -c 'echo hi; sleep 30'", "claude").Replace(shSessionTool)
+	for extra, want := range map[string]string{"": "alt+r", "[console]\ndisable_session_history = true\n": ""} {
+		srv, root := lifecycleServer(t, extra+tools)
+		var body sessionCommandsBody
+		getJSON(t, serve(t, srv), "/api/session-commands?worktree="+url.QueryEscape(root), &body)
+		if len(body.Commands) != 2 || body.Commands[0].Recorded != "" || body.Commands[1].Recorded != want {
+			t.Errorf("%q: %+v", extra, body.Commands)
+		}
 	}
 }
 

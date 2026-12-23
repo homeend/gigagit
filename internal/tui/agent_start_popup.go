@@ -162,12 +162,13 @@ func (p *agentStartPopup) start(m Model, name string) (tea.Model, tea.Cmd) {
 	g := m.layout()
 	cols, rows := consoleInner(g.rightW, g.boxH[panelCommits])
 	svc, tc, dir, env, inbox, url := m.svc, p.pick, p.worktree, m.childEnv(), m.childInboxDir(), m.agentURL()
+	record := !m.cfg.Console.DisableSessionHistory
 	cwd, note, _ := sessionPlace(dir)
 	note = startNote(note, tc)
 	title := domain.SessionTitle(tc.Name, name)
 	m.statusMsg = i18n.T("starting %s…", title)
 	return m, func() tea.Msg {
-		s, _, err := svc.StartAgentSession(context.Background(), tc, dir, cwd, cols, rows, env, url, domain.SpawnRecord{Name: name}, "")
+		s, _, err := svc.StartAgentSession(context.Background(), tc, dir, cwd, cols, rows, env, url, domain.SpawnRecord{Name: name, Record: record}, "")
 		if err != nil {
 			return agentStartedMsg{name: title, err: err}
 		}
@@ -286,6 +287,9 @@ func (p *agentStartPopup) render(m Model, below string) string {
 		lines = []string{i18n.T("Start agent"), "", "⏳ " + i18n.T("Detecting installed agents…"), "", i18n.T("[esc] cancel")}
 	case stageApprove:
 		lines = []string{i18n.T("Start this agent?  (%s)", p.pick.Name), "", approvalBoxView(p.pick.Command, textW)}
+		if domain.RecordsConversation(p.pick) && !m.cfg.Console.DisableSessionHistory {
+			lines = append(lines, "", st().dim.Render(i18n.T("gg adds a hook that records this session for %s", m.historyKey())))
+		}
 	case stageName:
 		hint := i18n.T("[enter] start  [alt+↓] recent names  [esc] back")
 		if len(p.cmds) <= 1 {

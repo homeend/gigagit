@@ -10,6 +10,11 @@ import (
 // (structured-reviews), so the developer's own config must never steer the
 // suite. A test that needs its own config dir overrides it with t.Setenv.
 func TestMain(m *testing.M) {
+	// The session-history tests run the hook as an agent does: this binary
+	// stands in for gg.
+	if len(os.Args) > 1 && os.Args[1] == "__session-hook" {
+		os.Exit(SessionHook(os.Args[2:], os.Stdin, os.Getenv))
+	}
 	dir, err := os.MkdirTemp("", "gg-domain-xdg")
 	if err != nil {
 		panic(err)

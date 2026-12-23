@@ -27,6 +27,7 @@ func TestStateBaseDirKinds(t *testing.T) {
 		"linkhist",
 		"tasks",
 		"task-results",
+		"session-hooks",
 	}
 	for _, kind := range kinds {
 		want := filepath.Join(stateHome, "gg", kind)

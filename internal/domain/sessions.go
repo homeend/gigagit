@@ -166,15 +166,26 @@ func EnsureSessionCommands(cfg config.Config, globalPath string, detect func() [
 // session's identity. env is appended to the child's environment (the
 // frontend's GG_INBOX).
 func (s *Service) StartSession(ctx context.Context, tc config.ToolCommand, worktreeDir, cwd string, cols, rows int, env []string) (*AgentSession, error) {
-	return s.startSessionPrompt(ctx, tc, worktreeDir, cwd, cols, rows, env, "", "")
+	return s.startSessionPrompt(ctx, tc, worktreeDir, cwd, cols, rows, env, "", "", nil)
 }
 
-func (s *Service) startSessionPrompt(ctx context.Context, tc config.ToolCommand, worktreeDir, cwd string, cols, rows int, env []string, prompt, name string) (*AgentSession, error) {
+func (s *Service) startSessionPrompt(ctx context.Context, tc config.ToolCommand, worktreeDir, cwd string, cols, rows int, env []string, prompt, name string, log *launchLog) (*AgentSession, error) {
 	resolved, err := template.ResolveCommand(tc.Command, nil, template.CmdCtx{Repo: worktreeDir, Prompt: prompt})
 	if err != nil {
 		return nil, err
 	}
+	if log != nil {
+		line, more, ok := log.amend(resolved)
+		if ok {
+			resolved, env = line, append(append([]string(nil), env...), more...)
+		} else {
+			log = nil
+		}
+	}
 	sess, err := s.startLine(ctx, Sessions(), tc.Name, name, ToolAgentID(tc), resolved, worktreeDir, cwd, cols, rows, env)
+	if log != nil {
+		log.started(sess, err)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +213,11 @@ func (s *Service) StartAgentSession(ctx context.Context, tc config.ToolCommand, 
 		env = append(env, "GG_PARENT_SESSION="+rec.Parent)
 	}
 	rec.Name = CleanAgentName(rec.Name)
-	sess, err := s.startSessionPrompt(ctx, tc, dir, cwd, cols, rows, env, prompt, rec.Name)
+	var log *launchLog
+	if rec.Record {
+		log = s.beginLaunch(ctx, tc, dir, rec)
+	}
+	sess, err := s.startSessionPrompt(ctx, tc, dir, cwd, cols, rows, env, prompt, rec.Name, log)
 	if err != nil {
 		return nil, "", err
 	}

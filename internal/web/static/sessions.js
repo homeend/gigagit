@@ -135,7 +135,8 @@ function render() {
   else if (dlg.phase === "approve")
     body.innerHTML =
       `<div class="rcmd">${esc(cur.command)}</div>` +
-      `<div class="rnote">This runs on your machine with your permissions. Approval is remembered for this repo until the command text changes.</div>`;
+      `<div class="rnote">This runs on your machine with your permissions. Approval is remembered for this repo until the command text changes.</div>` +
+      (cur.recorded ? `<div class="rnote">gg adds a hook that records this session for ${esc(cur.recorded)}</div>` : "");
   else
     body.innerHTML =
       "<ul>" +

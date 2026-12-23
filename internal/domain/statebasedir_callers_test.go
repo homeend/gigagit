@@ -30,6 +30,7 @@ var stateBaseDirKinds = []string{
 	"profile",
 	"search",
 	"sessions",
+	"session-hooks",
 	"shelf",
 	"tasks",
 	"task-results",

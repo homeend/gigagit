@@ -1,0 +1,233 @@
+package domain
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"hash/fnv"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/pelletier/go-toml/v2"
+
+	"github.com/homeend/gigagit/internal/agenthist"
+	"github.com/homeend/gigagit/internal/clock"
+	"github.com/homeend/gigagit/internal/config"
+	"github.com/homeend/gigagit/internal/exttool"
+)
+
+// The history of agent sessions (alt+r; spec 2026-12-23-agent-session-
+// history): what Start agent launches is recorded here. Nothing in this file
+// may fail a start — a history that cannot be written is skipped.
+
+func sessionLogStore() *agenthist.FileStore {
+	root := sessionLogRoot(os.Getenv)
+	if root == "" {
+		return nil
+	}
+	return agenthist.NewFileStore(root)
+}
+
+// RecordsConversation reports a command gg adds its hook to when it is
+// started with Start agent; an approval says so.
+func RecordsConversation(tc config.ToolCommand) bool { return exttool.CanResume(ToolAgentID(tc)) }
+
+// launchLog is one recorded launch on its way: made before the program
+// starts, so a hook that fires at once finds it.
+type launchLog struct {
+	store  *agenthist.FileStore
+	launch agenthist.Launch
+}
+
+// beginLaunch records the launch of tc in worktree dir; nil = not recorded.
+func (s *Service) beginLaunch(ctx context.Context, tc config.ToolCommand, dir string, rec SpawnRecord) *launchLog {
+	store := sessionLogStore()
+	if store == nil {
+		return nil
+	}
+	agent := ToolAgentID(tc)
+	l := &launchLog{store: store, launch: agenthist.Launch{
+		ID: newLaunchID(), Agent: agent, Label: tc.Name, Name: rec.Name, Command: tc.Command,
+		Yolo: exttool.HasYolo(agent, tc.Command), Place: s.sessionPlaceOf(ctx, dir), Started: clock.Now(),
+	}}
+	return l
+}
+
+// amend is the command line and environment the program starts with: the
+// agent's hook added where gg knows how, else the line as it is and the
+// launch itself as the row. nil = the launch could not be stored.
+func (l *launchLog) amend(line string) (string, []string, bool) {
+	out, ok := instrumentLaunch(l.launch.Agent, line)
+	if !ok {
+		out, l.launch.NoResume = line, agenthist.NoResumeAgent
+	}
+	if l.store.PutLaunch(l.launch) != nil {
+		return line, nil, false
+	}
+	return out, []string{LaunchIDEnv + "=" + l.launch.ID}, true
+}
+
+// started binds the launch to its session; a failed start is forgotten.
+func (l *launchLog) started(sess *AgentSession, err error) {
+	if err != nil {
+		_ = l.store.DropLaunches(func(o agenthist.Launch) bool { return o.ID == l.launch.ID })
+		_ = l.store.Forget("launch/" + l.launch.ID)
+		return
+	}
+	l.launch.Session = FullSessionID(sess.Info().ID)
+	_ = l.store.PutLaunch(l.launch)
+	titles.bind(sess.Info().ID, l.launch.ID)
+}
+
+func newLaunchID() string {
+	var b [8]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
+
+// sessionPlaceOf names a worktree as the history groups it.
+func (s *Service) sessionPlaceOf(ctx context.Context, dir string) agenthist.Place {
+	p := agenthist.Place{RepoPath: dir, RepoName: s.sessionRepo(ctx, dir), Worktree: dir}
+	if main, err := s.RepoMainPath(ctx); err == nil && main != "" {
+		p.RepoPath = main
+	}
+	if wts, err := s.Worktrees(ctx); err == nil {
+		for _, w := range wts {
+			if SameCheckout(w.Path, dir) {
+				p.Branch = w.HeldBranch()
+			}
+		}
+	}
+	return p
+}
+
+// instrumentLaunch adds the agent's hook to a resolved line and writes the
+// hook files it reads. The directory is per gg binary: two of them (an
+// installed one, a worktree build) must not rewrite each other's files.
+func instrumentLaunch(agent, line string) (string, bool) {
+	exe, err := os.Executable()
+	base := stateBaseDir("session-hooks")
+	if err != nil || base == "" || !filepath.IsAbs(exe) {
+		return line, false
+	}
+	if agent == "codex" && codexNotifies(codexHomeDir(os.Getenv)) {
+		return line, false // one notify only, and it is the user's
+	}
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(exe))
+	dir := filepath.Join(base, strconv.FormatUint(uint64(h.Sum32()), 16))
+	out, files, ok := exttool.Instrument(agent, line, exttool.HookSpec{Exe: exe, Dir: dir})
+	if !ok {
+		return line, false
+	}
+	for name, body := range files {
+		path := filepath.Join(dir, name)
+		if old, err := os.ReadFile(path); err == nil && string(old) == body {
+			continue
+		}
+		if os.MkdirAll(dir, 0o755) != nil || os.WriteFile(path, []byte(body), 0o600) != nil {
+			return line, false
+		}
+	}
+	return out, true
+}
+
+// codexNotifies reports a Codex config that sets notify itself; a file gg
+// cannot read counts, so nothing of the user's is ever replaced.
+func codexNotifies(home string) bool {
+	data, err := os.ReadFile(filepath.Join(home, "config.toml"))
+	if err != nil {
+		return !os.IsNotExist(err)
+	}
+	var c map[string]any
+	if toml.Unmarshal(data, &c) != nil {
+		return true
+	}
+	_, set := c["notify"]
+	return set
+}
+
+var claudeTitleRe = regexp.MustCompile(`^(?:✳|[◐◑◒◓⠀-⣿]) (.+)$`)
+
+// agentTitle is the conversation's name in an agent's window title, "" when
+// the title says something else (the program's own name, a shell's folder).
+func agentTitle(agent, raw string) string {
+	switch agent {
+	case "claude":
+		if m := claudeTitleRe.FindStringSubmatch(raw); m != nil && m[1] != "Claude Code" {
+			return m[1]
+		}
+	case "junie":
+		if raw = strings.TrimSpace(raw); raw != "Junie" {
+			return raw
+		}
+	}
+	return ""
+}
+
+// titles keeps the conversations' names up to date from the window titles
+// the state watcher reads. Writing waits on a file lock, so one goroutine
+// does it, never the watcher itself.
+var titles titleLog
+
+type titleLog struct {
+	mu      sync.Mutex
+	launch  map[SessionID]string // sessions the history follows
+	last    map[SessionID]string
+	pending map[SessionID]string
+	running bool
+}
+
+func (t *titleLog) bind(id SessionID, launch string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.launch == nil {
+		t.launch, t.last, t.pending = map[SessionID]string{}, map[SessionID]string{}, map[SessionID]string{}
+	}
+	t.launch[id] = launch
+	delete(t.last, id)
+}
+
+// see takes a session's window title.
+func (t *titleLog) see(id SessionID, agent, raw string) {
+	title := agentTitle(agent, raw)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.launch[id] == "" || t.last[id] == title {
+		return
+	}
+	t.last[id] = title // "" too: after /clear the same title may come back
+	if title == "" {
+		return
+	}
+	t.pending[id] = title
+	if !t.running {
+		t.running = true
+		go t.drain()
+	}
+}
+
+func (t *titleLog) drain() {
+	for {
+		t.mu.Lock()
+		todo := map[string]string{}
+		for id, title := range t.pending {
+			todo[t.launch[id]] = title
+		}
+		clear(t.pending)
+		t.running = len(todo) > 0
+		t.mu.Unlock()
+		if len(todo) == 0 {
+			return
+		}
+		if store := sessionLogStore(); store != nil {
+			for launch, title := range todo {
+				_ = store.Apply(launch, agenthist.Event{Title: title, At: clock.Now()})
+			}
+		}
+	}
+}

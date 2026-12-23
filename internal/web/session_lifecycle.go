@@ -35,6 +35,9 @@ type sessionCommandWire struct {
 	Command  string `json:"command"` // resolved for the worktree: what will run
 	Approved bool   `json:"approved"`
 	Found    bool   `json:"found"`
+	// Recorded is the key of the session history when gg adds its hook to
+	// this command ("" = nothing is added).
+	Recorded string `json:"recorded,omitempty"`
 }
 
 // sessionWorktree answers the worktree a wire path names — one of the
@@ -97,7 +100,7 @@ func (s *Server) handleSessionCommands(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	_, cmds, added, err := s.sessionCommandsFor(r.Context(), svc)
+	cfg, cmds, added, err := s.sessionCommandsFor(r.Context(), svc)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
@@ -112,7 +115,11 @@ func (s *Server) handleSessionCommands(w http.ResponseWriter, r *http.Request) {
 		if rerr != nil {
 			continue // inert, as in every tool lane
 		}
-		out = append(out, sessionCommandWire{Name: tc.Name, Command: resolved,
+		recorded := ""
+		if !cfg.Console.DisableSessionHistory && domain.RecordsConversation(tc) {
+			recorded = cfg.Console.HistoryKey
+		}
+		out = append(out, sessionCommandWire{Name: tc.Name, Command: resolved, Recorded: recorded,
 			Approved: approved[promptstate.CommandHash(tc.Command)], Found: s.programFound(tc)})
 	}
 	names := svc.SearchHistoryAll(r.Context())[domain.AgentNameHistoryScope]
@@ -178,7 +185,7 @@ func (s *Server) startSessionHere(svc *domain.Service, cfg config.Config, req do
 		}
 		return sess.Info().ID, nil
 	}
-	sess, _, err := svc.StartAgentSession(ctx, req.Command, req.Worktree, cwd, req.Cols, req.Rows, env, "", domain.SpawnRecord{Name: req.Name}, "")
+	sess, _, err := svc.StartAgentSession(ctx, req.Command, req.Worktree, cwd, req.Cols, req.Rows, env, "", domain.SpawnRecord{Name: req.Name, Record: !cfg.Console.DisableSessionHistory}, "")
 	if err != nil {
 		return "", err
 	}
