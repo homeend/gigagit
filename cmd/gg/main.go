@@ -31,6 +31,11 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "__mermaid" {
 		os.Exit(diagram.MermaidChild(os.Stdin, os.Stdout))
 	}
+	// An agent started by gg reports its conversation through this (the
+	// session history); it prints nothing and never fails.
+	if len(os.Args) > 1 && os.Args[1] == "__session-hook" {
+		os.Exit(domain.SessionHook(os.Args[2:], os.Stdin, os.Getenv))
+	}
 	if exe, err := os.Executable(); err == nil {
 		diagram.SetMermaidChild(exe, "__mermaid")
 	}

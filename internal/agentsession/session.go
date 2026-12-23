@@ -169,7 +169,7 @@ func childEnv(env []string) []string {
 		k, _, _ := strings.Cut(kv, "=")
 		switch {
 		case k == "TMUX", k == "TMUX_PANE", k == "STY", k == "TERM",
-			k == "GG_SESSION_ID", k == "GG_MCP_URL", k == "GG_SESSION_TOKEN", k == "GG_PARENT_SESSION", k == "GG_SESSION_TO",
+			k == "GG_SESSION_ID", k == "GG_MCP_URL", k == "GG_SESSION_TOKEN", k == "GG_PARENT_SESSION", k == "GG_SESSION_TO", k == "GG_LAUNCH_ID",
 			strings.HasPrefix(k, "ZELLIJ"):
 			continue
 		}
