@@ -1,7 +1,7 @@
 # Agent session history — Design Spec
 
 **Date:** 2026-12-23
-**Status:** Draft, waiting for review
+**Status:** Approved (2026-12-23)
 **Scope:** gg remembers every agent conversation started from it. A window on
 a global key lists them, searches them and resumes one. TUI first, gg web second.
 
@@ -238,7 +238,7 @@ Not tested yet; the plan must test these before relying on them:
   rename, a corrupt file set aside. The newest 500 conversations are kept.
   Record: agent, conversation id, title, name, command template, yolo, main
   checkout path, repository name, worktree, branch, created, last used, and the
-  `GG_SESSION_ID` it last ran under.
+  launch it last ran under.
 - **`domain`** owns it; frontends never import the store. Recording hangs on
   `StartAgentSession`, used by the TUI, the hosted page and standalone gg web.
   `agent_start` uses it too, so the call says whether to record; the default is
@@ -250,7 +250,9 @@ Not tested yet; the plan must test these before relying on them:
   not count.
 - **`gg __session-hook <agent>`** (hidden, routed like `__mermaid`): reads the
   agent's JSON from stdin (Codex: the last argument), finds the launch by
-  `GG_SESSION_ID`, updates the record. It prints nothing, always exits 0, has a
+  `GG_LAUNCH_ID`, updates the record. gg makes that id and stores the launch
+  *before* the program starts; `GG_SESSION_ID` is only known afterwards, too
+  late for a hook that fires early. It prints nothing, always exits 0, has a
   5 second limit, and ignores launches gg did not record. An id is accepted
   only if it matches `[A-Za-z0-9_-]{1,128}`, since it later goes on a command line.
 - **Launch argument:** gg inserts its argument after the agent's program when
