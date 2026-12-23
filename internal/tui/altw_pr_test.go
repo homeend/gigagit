@@ -85,7 +85,6 @@ func TestAltWFromAPRFileDiffClosesBoth(t *testing.T) {
 // Under a shown console the first press hides it AND closes the PR beside
 // it: Branches is what is on screen.
 func TestAltWUnderAConsoleClosesThePRToo(t *testing.T) {
-	t.Parallel()
 	m := prDiffModel(t)
 	m.width, m.height = 160, 40
 	s := startTestSession(t, m, `sleep 5`)
@@ -143,7 +142,6 @@ func TestAltWIgnoredUnderAPopup(t *testing.T) {
 
 // A popup on screen: alt+a / alt+t are ignored too — no console shows.
 func TestAltAIgnoredUnderAPopup(t *testing.T) {
-	t.Parallel()
 	m := loadedModel(t)
 	m.width, m.height = 120, 40
 	startTestSession(t, m, `sleep 5`)

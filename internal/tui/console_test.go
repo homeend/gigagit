@@ -21,6 +21,7 @@ func startTestSession(t *testing.T, m Model, script string) *domain.AgentSession
 	if runtime.GOOS == "windows" {
 		t.Skip("sh-based")
 	}
+	t.Setenv("GG_TEST_SERIAL", "1") // panics in a parallel test: its sessions would show up in the others
 	restore := domain.UseSessionManager(agentsession.NewManager())
 	t.Cleanup(func() {
 		domain.Sessions().KillAll(t.Context())
