@@ -345,6 +345,9 @@ func (s *Session) Subscribe() (<-chan struct{}, func()) { return s.bc.Subscribe(
 // viewers' cancel discipline).
 func (s *Session) SubscriberCount() int { return s.bc.count() }
 
+// PID is the program's process id.
+func (s *Session) PID() int { return s.cmd.Process.Pid }
+
 // Info returns a snapshot of the session's metadata.
 func (s *Session) Info() Info { s.mu.Lock(); defer s.mu.Unlock(); return s.info }
 

@@ -339,6 +339,16 @@ func TestAgenthistIsALeaf(t *testing.T) {
 	}
 }
 
+// TestTermprocsIsALeaf: it reads the system's process list, nothing of gg's.
+func TestTermprocsIsALeaf(t *testing.T) {
+	t.Parallel()
+	for _, imp := range directImports(t, "github.com/homeend/gigagit/internal/termprocs") {
+		if strings.Contains(strings.SplitN(imp, "/", 2)[0], ".") {
+			t.Errorf("internal/termprocs imports %s — stdlib only", imp)
+		}
+	}
+}
+
 // TestPRCacheIsALeaf pins internal/prcache's budget: per-repo JSON records
 // under an explicit root (domain resolves the XDG dir), the shared file lock
 // and the plain model types — never git, config or the forge.
