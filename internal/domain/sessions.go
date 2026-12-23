@@ -354,6 +354,7 @@ type SessionStartRequest struct {
 	Command    config.ToolCommand
 	Name       string // the user's name for an agent ("" = unnamed); ignored for a terminal
 	Terminal   bool
+	Resume     *ResumePlan // reopen this conversation (alt+r); Command is its Tool
 	Cols, Rows int
 }
 

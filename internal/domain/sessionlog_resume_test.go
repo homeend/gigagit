@@ -57,7 +57,7 @@ func TestResumeNeverSendsPromptAndStartsOnce(t *testing.T) {
 	}
 	key := "claude/" + stubConv
 	eventually(t, "recorded", func() bool { _, cs, _ := st.Load(); return len(cs) == 1 })
-	plan, err := PlanResume(config.Config{}, key, false)
+	plan, err := PlanResume(config.Config{}, "tui", key, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestResumeNeverSendsPromptAndStartsOnce(t *testing.T) {
 	eventually(t, "ended", func() bool { ls, _, _ := st.Load(); return len(ls) == 0 })
 
 	os.Remove(args)
-	if plan, err = PlanResume(config.Config{}, key, true); err != nil {
+	if plan, err = PlanResume(config.Config{}, "tui", key, true); err != nil {
 		t.Fatal(err)
 	}
 	sess, err := svc.ResumeSession(ctx, plan, dir, "", 80, 20, nil, "")

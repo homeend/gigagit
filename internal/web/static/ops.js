@@ -326,13 +326,14 @@ function hideSwitching() {
 // its reply) must not take the veil down on its way out.
 let switchReloading = false;
 // switchCarry: an agent tour (overview id) the switch in flight was asked
-// for. Only the reload writes it down for boot (sessions.js openPendingTour);
+// for, or {resume}: the session it was asked to resume (sessionlog.js).
+// Only the reload writes it down for boot (openPendingTour, openPendingResume);
 // a switch that is refused, busy or cancelled drops it, so no unrelated
 // reload ever opens a stale tour.
 let switchCarry = null;
 function reloadForSwitch() {
   switchReloading = true;
-  if (switchCarry) ssSet("gg-open-tour", switchCarry);
+  if (switchCarry) ssSet(switchCarry.resume ? "gg-resume" : "gg-open-tour", switchCarry.resume || switchCarry);
   location.reload();
 }
 function isSwitching() {

@@ -16,6 +16,7 @@ import { closeViewer } from "./viewer.js";
 import { closeHistory } from "./filehist.js";
 import { openPalette } from "./palette.js";
 import { textTemplatesKey } from "./texttemplates.js";
+import { sessionLogKey } from "./sessionlog.js";
 
 // --- console model (pure; guarded against Go) ---
 const KEY_NAMES = {
@@ -467,6 +468,7 @@ function consoleKey(e) {
     return true;
   }
   if (textTemplatesKey(e)) return true; // alt+x reaches gg past a console, bound or not (the TUI's)
+  if (sessionLogKey(e)) return true; // alt+r too
   if (con.scroll && scrollKey(e)) return true;
   if (con.focused && e.key === "PageUp" && e.altKey) return enterScroll(), true;
   if (!con.focused && e.key === "PageUp") return enterScroll(), true;

@@ -27,6 +27,7 @@ func init() {
 		mux.HandleFunc("POST /api/session-start", writeGuard(s.handleSessionStart))
 		mux.HandleFunc("POST /api/session-kill", writeGuard(s.handleSessionKill))
 		mux.HandleFunc("POST /api/session-remove", writeGuard(s.handleSessionRemove))
+		s.registerSessionLog(mux)
 	})
 }
 
@@ -117,7 +118,7 @@ func (s *Server) handleSessionCommands(w http.ResponseWriter, r *http.Request) {
 		}
 		recorded := ""
 		if !cfg.Console.DisableSessionHistory && domain.RecordsConversation(tc) {
-			recorded = cfg.Console.HistoryKey
+			recorded = "alt+r" // the page's own key (sessionlog.js), whatever the terminal's is
 		}
 		out = append(out, sessionCommandWire{Name: tc.Name, Command: resolved, Recorded: recorded,
 			Approved: approved[promptstate.CommandHash(tc.Command)], Found: s.programFound(tc)})
@@ -185,6 +186,13 @@ func (s *Server) startSessionHere(svc *domain.Service, cfg config.Config, req do
 		}
 		return sess.Info().ID, nil
 	}
+	if req.Resume != nil {
+		sess, err := svc.ResumeSession(ctx, *req.Resume, req.Worktree, cwd, req.Cols, req.Rows, env, "")
+		if err != nil {
+			return "", err
+		}
+		return sess.Info().ID, nil
+	}
 	sess, _, err := svc.StartAgentSession(ctx, req.Command, req.Worktree, cwd, req.Cols, req.Rows, env, "", domain.SpawnRecord{Name: req.Name, Record: !cfg.Console.DisableSessionHistory}, "")
 	if err != nil {
 		return "", err
@@ -245,39 +253,11 @@ func (s *Server) handleSessionStart(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, rerr)
 			return
 		}
-		key, store := s.toolRepoKey(r.Context(), svc), s.promptStore()
-		hash := promptstate.CommandHash(req.Command.Command)
-		if approved := store != nil && store.ApprovedToolCommands(key)[hash]; !approved {
-			if !q.Approve {
-				w.Header().Set("Content-Type", "application/json; charset=utf-8")
-				w.WriteHeader(http.StatusForbidden)
-				_ = json.NewEncoder(w).Encode(map[string]any{
-					"error": "this command has not been approved yet", "needs_approval": true,
-					"tool": req.Command.Name, "command": resolved,
-				})
-				return
-			}
-			if store != nil {
-				_ = store.ApproveToolCommand(key, hash) // best-effort: only costs another prompt
-			}
+		if !s.toolApproved(w, r, svc, req.Command.Name, req.Command.Command, resolved, q.Approve) {
+			return
 		}
 	}
-	var id domain.SessionID
-	if start := s.sessionStarter(); start != nil {
-		// Bounded: a wedged terminal must not hang the page's request.
-		d := s.startTimeout
-		if d == 0 {
-			d = 30 * time.Second
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), d)
-		id, err = start(ctx, req)
-		cancel()
-		if errors.Is(err, context.DeadlineExceeded) {
-			err = errors.New("the terminal did not answer in time — the session list shows whether it started")
-		}
-	} else {
-		id, err = s.startSessionHere(svc, cfg, req, cwd)
-	}
+	id, err := s.startSession(r.Context(), svc, cfg, req, cwd)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
@@ -285,11 +265,64 @@ func (s *Server) handleSessionStart(w http.ResponseWriter, r *http.Request) {
 	if req.Name != "" { // Start agent's alt+↓ ring, shared with the terminal
 		svc.RecordSearch(r.Context(), domain.AgentNameHistoryScope, req.Name, cfg.UI.SearchHistorySize)
 	}
+	s.writeStarted(w, id, domain.SessionRulesWarning(req.Command), "") // bad rules: the built-in ones apply; the page says so once
+}
+
+// toolApproved reports that command may run in this repository. approve is
+// the user's yes just now; without one the page is told to ask (403), and
+// shown resolved.
+func (s *Server) toolApproved(w http.ResponseWriter, r *http.Request, svc *domain.Service, name, command, resolved string, approve bool) bool {
+	key, store := s.toolRepoKey(r.Context(), svc), s.promptStore()
+	hash := promptstate.CommandHash(command)
+	if store != nil && store.ApprovedToolCommands(key)[hash] {
+		return true
+	}
+	if !approve {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"error": "this command has not been approved yet", "needs_approval": true,
+			"tool": name, "command": resolved,
+		})
+		return false
+	}
+	if store != nil {
+		_ = store.ApproveToolCommand(key, hash) // best-effort: only costs another prompt
+	}
+	return true
+}
+
+// startSession starts req: the hosting terminal does, else this server.
+func (s *Server) startSession(ctx context.Context, svc *domain.Service, cfg config.Config, req domain.SessionStartRequest, cwd string) (domain.SessionID, error) {
+	start := s.sessionStarter()
+	if start == nil {
+		return s.startSessionHere(svc, cfg, req, cwd)
+	}
+	// Bounded: a wedged terminal must not hang the page's request.
+	d := s.startTimeout
+	if d == 0 {
+		d = 30 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, d)
+	defer cancel()
+	id, err := start(ctx, req)
+	if errors.Is(err, context.DeadlineExceeded) {
+		err = errors.New("the terminal did not answer in time — the session list shows whether it started")
+	}
+	return id, err
+}
+
+// writeStarted answers a start with the session as the lists show it, plus
+// what the page should say about it ("" = nothing).
+func (s *Server) writeStarted(w http.ResponseWriter, id domain.SessionID, warning, note string) {
 	for _, sw := range s.sessionsNow() {
 		if sw.ID == string(id) {
 			out := map[string]any{"session": sw}
-			if warn := domain.SessionRulesWarning(req.Command); warn != "" {
-				out["warning"] = warn // the built-in rules apply; the page says so once
+			if warning != "" {
+				out["warning"] = warning
+			}
+			if note != "" {
+				out["note"] = note
 			}
 			writeJSON(w, out)
 			return

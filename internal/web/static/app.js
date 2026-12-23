@@ -19,6 +19,7 @@ import "./viewer.js";
 import "./openfiles.js";
 import { showCarriedConsole } from "./console.js";
 import { openPendingTour } from "./sessions.js";
+import { openPendingResume } from "./sessionlog.js";
 import "./wtfinder.js";
 import "./review.js";
 import { syncStackChrome } from "./stackview.js";
@@ -127,6 +128,7 @@ async function boot() {
   await showCarriedConsole(); // the agent window the terminal was showing
   await applyStartAt().catch(() => {}); // settled first: the pending tour below must end on top
   openPendingTour(); // a worker's tour a switch was made for (stage 4)
+  openPendingResume(); // a listed session a switch was made for (alt+r)
 }
 
 boot().catch((e) => {

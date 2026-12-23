@@ -104,7 +104,7 @@ func (m Model) resumeSession(rs resumeStart) (Model, tea.Cmd) {
 // startResume asks for the command's approval when this repository has not
 // given it, then starts the session.
 func (m Model) startResume(rs resumeStart) (Model, tea.Cmd) {
-	plan, err := domain.PlanResume(m.cfg, rs.key, rs.yolo)
+	plan, err := domain.PlanResume(m.cfg, "tui", rs.key, rs.yolo)
 	if err != nil {
 		m.statusMsg = i18n.T("cannot resume: %s", err.Error())
 		return m, nil

@@ -32,7 +32,8 @@ type ResumePlan struct {
 // PlanResume builds the command that reopens the conversation key in the
 // asked mode. A session from Start agent uses its command as launched; a
 // typed one the configured command of that agent, else the plain program.
-func PlanResume(cfg config.Config, key string, yolo bool) (ResumePlan, error) {
+// frontend is "tui" or "web": whose configured commands count.
+func PlanResume(cfg config.Config, frontend, key string, yolo bool) (ResumePlan, error) {
 	store := sessionLogStore()
 	if store == nil {
 		return ResumePlan{}, ErrNoResume
@@ -43,7 +44,7 @@ func PlanResume(cfg config.Config, key string, yolo bool) (ResumePlan, error) {
 	}
 	for _, c := range convs {
 		if c.Key() == key {
-			return planResume(SessionCommands(cfg, "tui"), c, yolo)
+			return planResume(SessionCommands(cfg, frontend), c, yolo)
 		}
 	}
 	return ResumePlan{}, ErrNoResume

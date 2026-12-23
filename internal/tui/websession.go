@@ -147,6 +147,15 @@ func (m Model) webSessionStartLeaf(msg webSessionRequestMsg) (Model, tea.Cmd, st
 			out.id = s.Info().ID
 			return out
 		}
+		if req.Resume != nil {
+			s, err := svc.ResumeSession(context.Background(), *req.Resume, req.Worktree, cwd, req.Cols, req.Rows, env, url)
+			if err != nil {
+				out.err = err
+				return out
+			}
+			out.id = s.Info().ID
+			return out
+		}
 		s, _, err := svc.StartAgentSession(context.Background(), req.Command, req.Worktree, cwd, req.Cols, req.Rows, env, url, domain.SpawnRecord{Name: named, Record: record}, "")
 		if err != nil {
 			out.err = err
