@@ -60,16 +60,16 @@ root.addEventListener("click", (e) => {
   if (!win) return;
   if (e.target === root) return close();
   const li = e.target.closest("[data-i]");
-  if (li) select(Number(li.dataset.i));
+  if (li) {
+    // A click repaints the rows, so no element ever gets a dblclick: the
+    // second click on the same session is one.
+    const again = e.detail === 2 && win.key;
+    select(Number(li.dataset.i));
+    if (again && again === win.key) act("resume");
+  }
   const b = e.target.closest("button[data-act]");
   if (b) act(b.dataset.act);
-  $("sesslog-q").focus();
-});
-root.addEventListener("dblclick", (e) => {
-  const li = win && e.target.closest("[data-i]");
-  if (!li) return;
-  select(Number(li.dataset.i));
-  act("resume");
+  refocus();
 });
 $("sesslog-q").addEventListener("input", () => {
   if (!win) return;
@@ -231,7 +231,7 @@ function forget() {
 }
 
 function refocus() {
-  if (win) $("sesslog-q").focus();
+  if (win && topLayer().id === "sesslog") $("sesslog-q").focus();
 }
 
 function resumeRow(other) {

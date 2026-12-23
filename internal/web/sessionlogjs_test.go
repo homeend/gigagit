@@ -36,6 +36,7 @@ func TestSessionLogWired(t *testing.T) {
 		{"palette.js", `label: "agent sessions…", detail: "alt+r"`, "the palette"},
 		{"palette.js", `label: "agent sessions…", act:`, "the ☰ menu"},
 		{"app.js", "openPendingResume()", "a switch to another repository resumes after the reload"},
+		{"sessionlog.js", "e.detail === 2", "a double click resumes: a click repaints the rows, so dblclick never fires on one"},
 		{"sessionlog.js", `["cancel", "remove"]`, "forget opens on cancel"},
 		{"sessionlog.js", `["cancel", "resume in main checkout"]`, "a removed worktree opens on cancel"},
 	} {

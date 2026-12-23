@@ -289,3 +289,25 @@ func TestUnresumableRowSaysWhy(t *testing.T) {
 	}
 	_ = m
 }
+
+// The page's resume starts in the terminal, as its Start agent does.
+func TestWebResumeStartsInTheTerminal(t *testing.T) {
+	r := newResumeRig(t)
+	installFakeHost(t)
+	m := resumeModel(t, loadedModel(t)).ensureWeb()
+	root := m.worktrees[0].Path
+	r.store(t, stored{id: "c1", agent: "claude", command: r.bin + " <prompt>", repo: root, worktree: root, branch: "main"})
+	plan, err := domain.PlanResume(m.cfg, "web", "claude/c1", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply := make(chan webSessionReply, 1)
+	m, leaf, why := m.webSessionStartLeaf(webSessionRequestMsg{reply: reply, req: domain.SessionStartRequest{Worktree: root, Command: plan.Tool, Resume: &plan, Cols: 90, Rows: 30}})
+	if why != "" {
+		t.Fatal(why)
+	}
+	m, _ = m.onWebSessionStarted(leaf().(webSessionStartedMsg))
+	if got := <-reply; got.err != nil || r.argv(t) != "--resume c1 --dangerously-skip-permissions" || m.childInbox[got.id] == "" {
+		t.Errorf("%+v argv %q", got, r.argv(t))
+	}
+}
