@@ -105,11 +105,16 @@ By repository (after **tab**): the same rows, repository first, then day.
 
 | Started from | Listed |
 |---|---|
-| Start agent, in the TUI or gg web | yes |
-| A worker started by another agent (`agent_start`) | yes |
-| AI tasks (commit message, review, conflicts) | no, they have their own history tab |
-| Open terminal | no |
+| **Start agent**, in the TUI or gg web | yes |
+| An agent the user types into a gg **terminal** (Open terminal) | yes, see below |
+| The terminal itself, with no agent in it | no |
+| Commit messages, reviews, conflict and rebase agents, headless or interactive | no |
+| A worker started by another agent (`agent_start`) | no |
+| A one-shot run (`claude -p`, `codex exec`, `junie --task`), typed or from a script | no |
 | An agent started outside gg | no |
+
+The rule is an allow-list: only the first two are recorded, so a new kind of
+background agent stays out unless someone adds it.
 
 **Title**, first that exists: the agent's own title, else the first line of the
 first prompt (cut at 120 characters). A name given at start is shown in
@@ -120,6 +125,26 @@ brackets, as today.
 `--dangerously-bypass-approvals-and-sandbox`, `--yolo`), never judged by the
 command's name. It says how the session was *started*; a change made later
 inside the agent is not tracked.
+
+### Agents typed into a gg terminal
+
+The user opens a terminal in gg and types `claude`, `junie` or `codex`. gg does
+not build that command line, so it cannot add its hook. It watches instead:
+while a gg terminal runs, gg looks every 2 seconds at the programs in it.
+
+- **Counts:** a known agent running in the foreground of that terminal, started
+  by the user. Not one started by gg itself, which can happen when gg runs
+  inside the terminal and hands a conflict over to an agent.
+- **Mode:** read from the flags of the running program, so an alias that adds
+  the yolo flag is seen correctly.
+- **Place:** the folder the agent runs in, not where the terminal was opened:
+  the user may have changed folder. Outside a git repository nothing is stored.
+- **While it runs,** the row is `●` and enter opens that terminal.
+- **Resumed later,** it opens as a normal agent console, with the configured
+  Start agent command of that agent and mode, or the plain program if there is
+  none. Other flags the user typed are not kept.
+- **Not seen:** an agent inside tmux in that terminal, over ssh or in a
+  container, and one that ends within 2 seconds.
 
 ## Resuming
 
@@ -155,14 +180,34 @@ Tested on this machine on 2026-12-23, in a scratch repository.
 | Resume | `--resume <id>` | `--resume --session-id=<id>` | `resume <id>` |
 | Resume from another folder | works, remembers | not tested | works, remembers |
 
+For agents typed into a terminal, gg reads what the agent itself publishes.
+Tested by typing each agent into a plain zsh:
+
+| | Claude | Junie | Codex |
+|---|---|---|---|
+| Id | `~/.claude/sessions/<pid>.json`, follows `/clear` | `~/.junie/processes/<pid>-<id>-….json` | first line of the session file: same folder, created after the program started |
+| Title | same file (`name`) | `taskName` in `~/.junie/sessions/index.jsonl` | `thread_name` in `~/.codex/session_index.jsonl` |
+| One-shot run told apart by | `entrypoint` is `sdk-cli` | its `--task` flag (not tested) | `originator` is `codex_exec` |
+
+- These files are **not documented** and may change with an agent update. Then
+  typed sessions stop being resumable; sessions from Start agent keep working,
+  because they use the hooks. This is why both ways exist.
+- **Codex is a match, not a fact.** If two sessions fit (two started in one
+  folder at the same moment), gg stores neither id and never guesses.
+- Claude's `name` still shows the old title right after `/clear`: read it only
+  once `promptedAt` is set.
+- Changing `PATH` or adding shell functions was rejected: shell start-up files
+  put their own folders first (the user's `.zshrc` does), and it would mean
+  editing how the user's shell works.
+
 Findings that bind the implementation:
 
 - **Junie's `cwd` is wrong** (`~/.junie`). Use `project_path`.
 - **Codex hooks are not usable**: an untrusted hook is skipped without a word.
   `notify` needs no trust.
 - **`notify` replaces the user's own.** If the Codex config or the command
-  already sets one, gg does not add its own; those sessions are not resumable
-  and the row says why.
+  already sets one, gg does not add its own and finds the id the way it does
+  for a terminal.
 - **Claude's title resets to `Claude Code`** on start and after `/clear`. That
   default is never stored. The title is saved whenever it changes, not at exit.
 - **Whatever a Claude hook prints goes to the model.** gg's hook prints nothing.
@@ -182,7 +227,9 @@ Not tested yet; the plan must test these before relying on them:
   works in `codex exec`; the interactive run stopped at an update question).
 - Junie resuming from another folder (the removed-worktree case).
 - `notify` for Codex subagents: their ids must not become rows.
-- Everything on Windows, above all quoting of the hook command.
+- Everything on Windows, above all quoting of the hook command, and seeing the
+  programs in a terminal on Windows and macOS (tested on Linux only). Where that
+  is not possible, typed agents are not listed and nothing else changes.
 
 ## How it is built
 
@@ -192,9 +239,15 @@ Not tested yet; the plan must test these before relying on them:
   Record: agent, conversation id, title, name, command template, yolo, main
   checkout path, repository name, worktree, branch, created, last used, and the
   `GG_SESSION_ID` it last ran under.
-- **`domain`** owns it. Recording hangs on `StartAgentSession`, the one place
-  every listed start goes through (TUI, hosted page, standalone gg web,
-  `agent_start`). Frontends never import the store.
+- **`domain`** owns it; frontends never import the store. Recording hangs on
+  `StartAgentSession`, used by the TUI, the hosted page and standalone gg web.
+  `agent_start` uses it too, so the call says whether to record; the default is
+  no. AI tasks go through `startLine` and never reach it.
+- **Terminal watcher:** a per-OS list of a terminal's programs (parent, command
+  line, folder, foreground) in a DAG leaf, and one reader per agent beside its
+  `exttool` entry. It watches sessions made by `StartTerminal` only:
+  `StartToolSession` (a conflict tool in gg web) also sets `Terminal`, and must
+  not count.
 - **`gg __session-hook <agent>`** (hidden, routed like `__mermaid`): reads the
   agent's JSON from stdin (Codex: the last argument), finds the launch by
   `GG_SESSION_ID`, updates the record. It prints nothing, always exits 0, has a
@@ -242,7 +295,8 @@ The window is separate from ctrl+\, which stays the list of what runs now.
 
 1. Store, hook command, recording for Claude, Junie and Codex.
 2. The TUI window, resume, workspaces.
-3. gg web: the same window on alt+r, hosted and standalone.
+3. Agents typed into a gg terminal.
+4. gg web: the same window on alt+r, hosted and standalone.
 
 ## Tests
 
@@ -253,9 +307,13 @@ The window is separate from ctrl+\, which stays the list of what runs now.
   with and without yolo; no first prompt on resume; user flags kept.
 - A stub agent (`sh`) in the e2e harness: start, `/clear`, quit gg, reopen,
   search, resume. Golden screens for both views, a search, and a workspace.
+- Terminal watcher: the captured files of each agent as fixtures; `/clear`; two
+  Codex in one folder gives no id; an unreadable or changed file is ignored.
+- What must stay out: a table over every start path (commit message, review,
+  conflict, rebase, worker, one-shot, conflict tool in gg web) stores nothing.
 - Guards: ctrl+x and the removed-worktree question open on Cancel.
 
 ## Calls made without asking
 
 All reversible in review: the key alt+r; day = last used; opening on all
-repositories; 500 conversations kept; workers listed; the by-day view first.
+repositories; 500 conversations kept; the by-day view first.
