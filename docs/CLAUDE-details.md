@@ -4772,7 +4772,9 @@ a `Conversation` keyed `<agent>/<id>`. Hook files live in
 `session-hooks/<hash of the gg binary>`, so two gg versions never share one. A
 launch is alive while its session runs, plus 15 s before the id is known; a dead
 one without an id is dropped (`sweepLaunches`: at every recorded start and every
-read of the list). No agent settings file is ever written. The switch
+read of the list). No agent settings file is ever written.
+`TestStartedAgentIsRecordedOnEveryOS` runs the hook line on Windows too (cmd and
+Git Bash; built with `GOOS=windows go test -c`). The switch
 (`disable_session_history`, Settings → Agent session history) is read from the
 files by `beginLaunch`, never from a frontend's loaded config, so it counts at
 once in every gg; a resume is recorded regardless, for its claim.
