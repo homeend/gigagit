@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -82,7 +83,7 @@ func TestHistorySwitchCountsAtOnce(t *testing.T) {
 	if ls, cs, _ := st.Load(); len(ls)+len(cs) != 0 {
 		t.Fatalf("recorded while off: %+v %+v", ls, cs)
 	}
-	plan, err := planResume(nil, agenthist.Conversation{Agent: "claude", ID: "c1", Command: bin}, false)
+	plan, err := planResume(nil, storeConv(t, st, bin), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,5 +99,92 @@ func TestHistorySwitchCountsAtOnce(t *testing.T) {
 	start()
 	if ls, _, _ := st.Load(); len(ls) != 2 {
 		t.Fatalf("not recorded after switching on: %+v", ls)
+	}
+}
+
+// An agent gg ends itself did run, though it leaves with an error code: the
+// row keeps the mode it was resumed in.
+func TestClosingAResumedAgentKeepsItsMode(t *testing.T) {
+	st := logStore(t)
+	dir := cleanDir(t)
+	bin := filepath.Join(t.TempDir(), "claude")
+	putFile(t, bin, []byte("#!/bin/sh\ntrap 'exit 143' TERM\necho up\nwhile :; do sleep 0.05; done\n"))
+	if err := os.Chmod(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	row := storeConv(t, st, bin)
+	plan, err := planResume(nil, row, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := Open(dir).ResumeSession(context.Background(), plan, dir, "", 80, 20, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "up", func() bool { return strings.Contains(strings.Join(sess.Screen().Lines, ""), "up") })
+	_ = Sessions().Kill(sess.Info().ID)
+	<-sess.Done()
+	waitSessionLogs()
+	if _, cs, _ := st.Load(); len(cs) != 1 || !cs[0].Yolo {
+		t.Errorf("exit %d: %+v", sess.Info().ExitCode, cs)
+	}
+}
+
+// storeConv lists one ended conversation of command.
+func storeConv(t *testing.T, st *agenthist.FileStore, command string) agenthist.Conversation {
+	t.Helper()
+	if err := st.PutLaunch(agenthist.Launch{ID: "old", Agent: "claude", Label: "Claude", Command: command, Started: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Apply("old", agenthist.Event{Conv: stubConv, Prompt: "why", At: time.Now().Add(-time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DropLaunches(func(agenthist.Launch) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	_, cs, _ := st.Load()
+	return cs[0]
+}
+
+// A session taken off the list meanwhile is not resumed: it would come back
+// as a row without a title.
+func TestResumeOfARemovedRowIsRefused(t *testing.T) {
+	st := logStore(t)
+	dir := cleanDir(t)
+	plan, err := planResume(nil, storeConv(t, st, "claude"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Forget("claude/" + stubConv); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(dir).ResumeSession(context.Background(), plan, dir, "", 80, 20, nil, ""); err == nil {
+		t.Error("resumed")
+	}
+	if ls, cs, _ := st.Load(); len(ls)+len(cs) != 0 {
+		t.Errorf("%+v %+v", ls, cs)
+	}
+}
+
+// Off stays off when a config file cannot be read.
+func TestHistoryOffWithABrokenConfig(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	dir := cleanDir(t)
+	svc, ctx := Open(dir), context.Background()
+	putFile(t, filepath.Join(dir, ".gg.toml"), []byte("[console\n"))
+	if !svc.sessionHistoryOff(ctx) {
+		t.Error("a broken repository file: the user may have said off")
+	}
+	os.Remove(filepath.Join(dir, ".gg.toml"))
+	if svc.sessionHistoryOff(ctx) {
+		t.Error("off without a setting")
+	}
+	if err := config.SetGlobalDisableSessionHistory(config.DefaultGlobalPath(), true); err != nil {
+		t.Fatal(err)
+	}
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	if !Open(t.TempDir()).sessionHistoryOff(gone) {
+		t.Error("the global switch is lost when the worktrees cannot be read")
 	}
 }

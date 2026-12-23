@@ -137,6 +137,7 @@ func TestResumeKeepsFlagsAndRefusesDoubt(t *testing.T) {
 		{"codex", `codex -m x '<prompt>'`, "codex -m x -C . resume " + convID},
 		{"claude", `claude "<prompt:--prompt>"`, "claude --resume " + convID},
 		{"codex", `codex "fix this: <prompt>"`, ""}, {"codex", "codex --task=<prompt>", ""}, // a subcommand cannot stand there
+		{"codex", `codex "a\" <prompt>"`, ""}, {"codex", `codex 'a\' <prompt>`, "codex 'a\\' -C . resume " + convID},
 		{"claude", "claude --continue", ""}, {"claude", "claude -r x", ""},
 		{"claude", "cd x && claude", ""},
 	} {

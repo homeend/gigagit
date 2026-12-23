@@ -254,6 +254,9 @@ func (s *Session) pumpIn() {
 	}
 }
 
+// markKilled notes that gg ends the session, before it does.
+func (s *Session) markKilled() { s.mu.Lock(); s.info.Killed = true; s.mu.Unlock() }
+
 func (s *Session) wait() {
 	err := xpty.WaitProcess(context.Background(), s.cmd)
 	code := 0

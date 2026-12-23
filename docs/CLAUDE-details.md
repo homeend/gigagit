@@ -4777,7 +4777,8 @@ read of the list). No agent settings file is ever written.
 Git Bash; built with `GOOS=windows go test -c`). The switch
 (`disable_session_history`, Settings → Agent session history) is read from the
 files by `beginLaunch`, never from a frontend's loaded config, so it counts at
-once in every gg; a resume is recorded regardless, for its claim.
+once in every gg; a config file that cannot be read counts as off. A resume is
+recorded regardless, for its claim.
 
 **Typed agents** (`sessionlog_typed.go`): a terminal's watcher polls
 `termprocs`, matches the program to a gg agent and finds the conversation in the
@@ -4797,7 +4798,8 @@ mode it cannot set is refused — never the wrong mode. `Approve` is the command
 without the id: one approval per mode and repository. `ClaimResume` holds the
 store lock, so a second enter, or another gg, gets `ErrSessionRunning`; it hands
 back the row before it, and `UndoResume` restores that when the start fails or
-the agent exits with an error of its own within 10 s, unused.
+the agent exits with an error of its own (`Info.Killed` = gg ended it) within
+10 s, unused. A row removed meanwhile is refused (`ErrNoRow`).
 
 **TUI** (`session_log_popup.go`, `session_resume.go`): a member is adopted, any
 other repository goes through `guardedReRoot` with `consoleSwitch.start`, run by

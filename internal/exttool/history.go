@@ -174,9 +174,12 @@ var promptSlot = regexp.MustCompile(`\s*(?:"<prompt(?::[^<>]*)?>"|'<prompt(?::[^
 // wordStart reports that a new shell word can begin at i: behind a blank and
 // outside quotes. loc[0] of a promptSlot match stands before its blanks.
 func wordStart(command string, i int) bool {
-	var quote rune
+	var quote, last rune
 	for _, r := range command[:i] {
+		escaped := last == '\\' && quote != '\''
+		last = r
 		switch {
+		case escaped && r == '"': // part of the word
 		case quote == 0 && (r == '"' || r == '\''):
 			quote = r
 		case r == quote:

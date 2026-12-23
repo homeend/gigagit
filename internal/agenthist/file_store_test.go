@@ -174,6 +174,12 @@ func TestClaimResume(t *testing.T) {
 	a.Conv, b.Conv = idA, idA
 	alive := func(Launch) bool { return true }
 	claim := func(l Launch, alive func(Launch) bool) error { _, err := s.ClaimResume(l, alive); return err }
+	if err := claim(a, alive); !errors.Is(err, ErrNoRow) {
+		t.Fatalf("a row that is not listed: %v", err)
+	}
+	must(t, s.PutLaunch(launch("l0")))
+	must(t, s.Apply("l0", Event{Conv: idA, Prompt: "one", At: t0}))
+	must(t, s.DropLaunches(func(Launch) bool { return true }))
 	must(t, claim(a, alive))
 	if err := claim(b, alive); !errors.Is(err, ErrRunning) {
 		t.Fatalf("the second resume: %v", err)

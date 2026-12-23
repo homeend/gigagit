@@ -304,6 +304,13 @@ func TestSessionMenuRows(t *testing.T) {
 // The approval says that gg adds its hook — only where it does.
 func TestStartAgentApprovalNamesTheHook(t *testing.T) {
 	const says = "gg adds a hook that records this session for alt+r"
+	m := twoCmdModel(t)
+	m.width, m.height = 120, 40
+	m.cfg.Console.DisableSessionHistory = true
+	m = m.pushLayer(&agentStartPopup{stage: stageApprove, resume: &domain.ResumePlan{}, pick: config.ToolCommand{Name: "Claude", Command: "claude", Category: "session"}})
+	if !strings.Contains(m.View(), says) {
+		t.Error("a resume is recorded with the history off, and its approval does not say so")
+	}
 	for _, c := range []struct {
 		command string
 		off     bool

@@ -343,6 +343,16 @@ func TestToggleSessionHistory(t *testing.T) {
 	if m = m.toggleSessionHistory(); !m.cfg.Console.DisableSessionHistory || stored() || !strings.Contains(m.statusMsg, "this repo's settings turn it off") {
 		t.Fatalf("the repo's setting: off=%v %q", m.cfg.Console.DisableSessionHistory, m.statusMsg)
 	}
+	// Not saved: the row keeps what is in effect.
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", file)
+	was := m.cfg.Console.DisableSessionHistory
+	if m = m.toggleSessionHistory(); m.cfg.Console.DisableSessionHistory != was || !strings.Contains(m.statusMsg, "not saved") {
+		t.Fatalf("a failed save: off=%v %q", m.cfg.Console.DisableSessionHistory, m.statusMsg)
+	}
 }
 
 // Another switch before the first one landed: the session asked for with the

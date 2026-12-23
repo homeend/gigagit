@@ -471,11 +471,11 @@ func (m Model) toggleFetchOnStart() Model {
 // sessions listed already stay.
 func (m Model) toggleSessionHistory() Model {
 	off := !m.cfg.Console.DisableSessionHistory
-	m.cfg.Console.DisableSessionHistory = off
 	if err := config.SetGlobalDisableSessionHistory(config.DefaultGlobalPath(), off); err != nil {
-		m.statusMsg = i18n.T("agent session history toggled but not saved: %s", err.Error())
-		return m
+		m.statusMsg = i18n.T("agent session history not saved: %s", err.Error())
+		return m // nothing changed: the files decide, not this model
 	}
+	m.cfg.Console.DisableSessionHistory = off
 	if off {
 		m.statusMsg = i18n.T("agent session history off — new sessions are not recorded, listed ones stay")
 		return m

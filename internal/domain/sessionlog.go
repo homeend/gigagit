@@ -85,6 +85,8 @@ func (l *launchLog) amend(line string) (out string, env []string, ok bool, err e
 		switch {
 		case errors.Is(err, agenthist.ErrRunning):
 			return "", nil, false, ErrSessionRunning
+		case errors.Is(err, agenthist.ErrNoRow):
+			return "", nil, false, errors.New("that session is no longer in the list")
 		case err != nil:
 			return "", nil, false, fmt.Errorf("the session history cannot be written, try again: %w", err)
 		}
@@ -126,8 +128,9 @@ func (l *launchLog) started(sess *AgentSession, err error) {
 		}
 		<-sess.Done()
 		// The shell starts even when the agent does not: a quick failure is
-		// a program that never came up; one ended by a signal (-1) was running.
-		if sess.Info().ExitCode > 0 && time.Since(begun) < resumeFailed {
+		// a program that never came up. One gg ended, or a signal (-1), was
+		// running.
+		if i := sess.Info(); i.ExitCode > 0 && !i.Killed && time.Since(begun) < resumeFailed {
 			l.undo()
 		}
 		_ = l.store.DropLaunches(func(o agenthist.Launch) bool { return o.ID == l.launch.ID })

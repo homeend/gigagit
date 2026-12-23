@@ -43,6 +43,7 @@ func (s *Session) kill() {
 	if !s.running() {
 		return
 	}
+	s.markKilled()
 	if s.job != 0 {
 		_ = windows.TerminateJobObject(windows.Handle(s.job), 1)
 	} else if s.cmd.Process != nil {
