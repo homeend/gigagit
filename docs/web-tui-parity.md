@@ -239,7 +239,7 @@ for history), and `}` / `{` wrap as in the web's diff) ·
 - Drag a Previews row onto another to compare; the ⇄ symmetric two-set view;
   "compare and save…" on link compares.
 - Drag-resizable panes; server-down bar with reconnect; a "switching" overlay;
-  help search; the `?classic` look.
+  help search.
 - A console steps aside on a pane click; an agent's navigate to a review or
   overview closes its own console; activity toasts on every open tab.
 - Notices the TUI has no auto-notice for: `web_graph_off_suggest`,
