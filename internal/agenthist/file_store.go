@@ -1,0 +1,224 @@
+package agenthist
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/pelletier/go-toml/v2"
+
+	"github.com/homeend/gigagit/internal/filelock"
+)
+
+const fileName = "agent-sessions.toml"
+
+// FileStore keeps the history in one TOML file under root, rewritten
+// atomically under a process mutex plus a lock file: every gg process and
+// every agent hook writes it.
+type FileStore struct {
+	root string
+	mu   sync.Mutex
+}
+
+var _ Store = (*FileStore)(nil)
+
+// NewFileStore roots a store at a directory the caller resolved.
+func NewFileStore(root string) *FileStore { return &FileStore{root: root} }
+
+type doc struct {
+	Format        int            `toml:"format"`
+	Launches      []Launch       `toml:"launch"`
+	Conversations []Conversation `toml:"conversation"`
+}
+
+func (s *FileStore) path() string { return filepath.Join(s.root, fileName) }
+
+// read parses the file; missing = empty. A corrupt file is moved aside, so
+// a later write cannot replace it with an empty history unnoticed.
+func (s *FileStore) read() (doc, error) {
+	data, err := os.ReadFile(s.path())
+	if errors.Is(err, fs.ErrNotExist) {
+		return doc{Format: Format}, nil
+	}
+	if err != nil {
+		return doc{}, err
+	}
+	// The format first: a newer file need not fit today's records.
+	var head struct {
+		Format int `toml:"format"`
+	}
+	if err := toml.Unmarshal(data, &head); err == nil && head.Format > Format {
+		return doc{}, ErrNewerFormat
+	}
+	var d doc
+	if err := toml.Unmarshal(data, &d); err != nil {
+		aside := s.path() + ".corrupt-" + time.Now().UTC().Format("20060102-150405")
+		if err := os.Rename(s.path(), aside); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return doc{}, err
+		}
+		return doc{Format: Format}, nil
+	}
+	d.Format = Format
+	return d, nil
+}
+
+func (s *FileStore) write(d doc) error {
+	slices.SortStableFunc(d.Conversations, func(a, b Conversation) int { return b.LastUsed.Compare(a.LastUsed) })
+	if len(d.Conversations) > MaxConversations {
+		d.Conversations = d.Conversations[:MaxConversations]
+	}
+	data, err := toml.Marshal(d)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(s.root, "agent-sessions-*.tmp") // CreateTemp makes it 0600
+	if err != nil {
+		return err
+	}
+	_, werr := tmp.Write(data)
+	if err := errors.Join(werr, tmp.Close()); err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	if err := os.Rename(tmp.Name(), s.path()); err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	return nil
+}
+
+// update runs change over the file as one locked step; change reports
+// whether anything is to be written.
+func (s *FileStore) update(change func(*doc) (bool, error)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	unlock, err := filelock.Acquire(s.path() + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	d, err := s.read()
+	if err != nil {
+		return err
+	}
+	if write, err := change(&d); err != nil || !write {
+		return err
+	}
+	return s.write(d)
+}
+
+// Load reads without the lock: a rename makes every read whole.
+func (s *FileStore) Load() ([]Launch, []Conversation, error) {
+	d, err := s.read()
+	return d.Launches, d.Conversations, err
+}
+
+func (d *doc) launch(id string) *Launch {
+	for i := range d.Launches {
+		if d.Launches[i].ID == id {
+			return &d.Launches[i]
+		}
+	}
+	return nil
+}
+
+func (d *doc) put(l Launch) {
+	if old := d.launch(l.ID); old != nil {
+		if l.Conv == "" {
+			l.Conv = old.Conv
+		}
+		*old = l
+	} else {
+		d.Launches = append(d.Launches, l)
+	}
+	if l.NoResume != "" {
+		d.touch(l, "", l.Started)
+	}
+}
+
+// touch returns the row for a launch's conversation, made when missing, with
+// how and where it runs now.
+func (d *doc) touch(l Launch, id string, at time.Time) *Conversation {
+	k, i := key(l.Agent, id, l.ID), -1
+	for n := range d.Conversations {
+		if d.Conversations[n].Key() == k {
+			i = n
+		}
+	}
+	if i < 0 {
+		d.Conversations = append(d.Conversations, Conversation{Agent: l.Agent, ID: id, Created: at, LastUsed: at})
+		i = len(d.Conversations) - 1
+	}
+	c := &d.Conversations[i]
+	c.Label, c.Command, c.Yolo, c.Typed, c.Place = l.Label, l.Command, l.Yolo, l.Typed, l.Place
+	c.Launch, c.NoResume = l.ID, l.NoResume
+	if l.Name != "" {
+		c.Name = l.Name
+	}
+	return c
+}
+
+func (s *FileStore) PutLaunch(l Launch) error {
+	return s.update(func(d *doc) (bool, error) { d.put(l); return true, nil })
+}
+
+func (s *FileStore) ClaimResume(l Launch, alive func(Launch) bool) error {
+	return s.update(func(d *doc) (bool, error) {
+		for _, o := range d.Launches {
+			if o.ID != l.ID && o.Agent == l.Agent && o.Conv == l.Conv && alive(o) {
+				return false, ErrRunning
+			}
+		}
+		d.put(l)
+		return true, nil
+	})
+}
+
+func (s *FileStore) Apply(launchID string, e Event) error {
+	if e.Conv != "" && !ValidConvID(e.Conv) {
+		return ErrBadID
+	}
+	return s.update(func(d *doc) (bool, error) {
+		l := d.launch(launchID)
+		if l == nil {
+			return false, ErrNoLaunch
+		}
+		if e.Conv != "" {
+			l.Conv = e.Conv
+		}
+		prompt, title := CleanTitle(e.Prompt), CleanTitle(e.Title)
+		if l.Conv == "" || (e.Prompt == "" && title == "") {
+			return e.Conv != "", nil
+		}
+		c := d.touch(*l, l.Conv, e.At)
+		if title != "" {
+			c.Title = title
+		} else if c.Title == "" {
+			c.Title = prompt
+		}
+		if e.Prompt != "" && e.At.After(c.LastUsed) {
+			c.LastUsed = e.At
+		}
+		return true, nil
+	})
+}
+
+func (s *FileStore) DropLaunches(dead func(Launch) bool) error {
+	return s.update(func(d *doc) (bool, error) {
+		n := len(d.Launches)
+		d.Launches = slices.DeleteFunc(d.Launches, dead)
+		return len(d.Launches) != n, nil
+	})
+}
+
+func (s *FileStore) Forget(key string) error {
+	return s.update(func(d *doc) (bool, error) {
+		n := len(d.Conversations)
+		d.Conversations = slices.DeleteFunc(d.Conversations, func(c Conversation) bool { return c.Key() == key })
+		return len(d.Conversations) != n, nil
+	})
+}
