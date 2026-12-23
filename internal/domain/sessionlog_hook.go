@@ -155,9 +155,15 @@ func codexTitle(home, id string) string {
 
 // lastJSONLine is field of the last line of a JSONL file whose key is value.
 func lastJSONLine(path, key, value, field string) string {
+	s, _ := lastJSONObject(path, key, value)[field].(string)
+	return s
+}
+
+// lastJSONObject is that line whole; nil = there is none.
+func lastJSONObject(path, key, value string) map[string]any {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return ""
+		return nil
 	}
 	lines := bytes.Split(data, []byte("\n"))
 	for i := len(lines) - 1; i >= 0; i-- {
@@ -166,9 +172,8 @@ func lastJSONLine(path, key, value, field string) string {
 		}
 		var m map[string]any
 		if json.Unmarshal(lines[i], &m) == nil && m[key] == value {
-			s, _ := m[field].(string)
-			return s
+			return m
 		}
 	}
-	return ""
+	return nil
 }

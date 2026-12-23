@@ -191,7 +191,7 @@ func (s *FileStore) Apply(launchID string, e Event) error {
 			l.Conv = e.Conv
 		}
 		prompt, title := CleanTitle(e.Prompt), CleanTitle(e.Title)
-		if l.Conv == "" || (e.Prompt == "" && title == "") {
+		if l.Conv == "" || (e.Prompt == "" && title == "" && !e.Used) {
 			return e.Conv != "", nil
 		}
 		c := d.touch(*l, l.Conv, e.At)
@@ -200,7 +200,7 @@ func (s *FileStore) Apply(launchID string, e Event) error {
 		} else if c.Title == "" {
 			c.Title = prompt
 		}
-		if e.Prompt != "" && e.At.After(c.LastUsed) {
+		if (e.Prompt != "" || e.Used) && e.At.After(c.LastUsed) {
 			c.LastUsed = e.At
 		}
 		return true, nil

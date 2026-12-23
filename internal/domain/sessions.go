@@ -79,6 +79,7 @@ func UseSessionManager(m *agentsession.Manager) func() {
 	restoreReg := useSpawnRegistry()
 	resetSessionStates() // the state watcher follows the manager
 	return func() {
+		waitSessionLogs() // a test's state directory is about to be removed
 		sessionsMu.Lock()
 		sessionsMgr = prev
 		sessionsMu.Unlock()
@@ -277,12 +278,16 @@ func (s *Service) startLine(ctx context.Context, mgr *agentsession.Manager, labe
 // as for StartSession.
 func (s *Service) StartTerminal(ctx context.Context, shell, worktreeDir, cwd string, cols, rows int, env []string) (*AgentSession, error) {
 	repo := s.sessionRepo(ctx, worktreeDir)
-	return Sessions().Start(agentsession.StartSpec{
+	sess, err := Sessions().Start(agentsession.StartSpec{
 		Label: "Terminal", Terminal: true, Repo: repo, Dir: worktreeDir, Cwd: cwd,
 		Argv: terminalShell(runtime.GOOS, os.Getenv, exec.LookPath, shell), Env: env,
 		Cols: cols, Rows: rows,
 		TracePath: sessionTracePath(os.Getenv("GG_SESSION_TRACE"), "Terminal", time.Now()),
 	})
+	if err == nil {
+		followSession(func() { s.watchTyped(sess) })
+	}
+	return sess, err
 }
 
 // terminalShell picks Open terminal's shell: the configured override first

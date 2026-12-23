@@ -94,6 +94,7 @@ func key(agent, id, launch string) string {
 // launch shows now. Only a Prompt counts as a use.
 type Event struct {
 	Conv, Prompt, Title string
+	Used                bool // prompted at At, the prompt's text unknown
 	At                  time.Time
 }
 

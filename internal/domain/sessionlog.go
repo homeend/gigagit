@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/pelletier/go-toml/v2"
 
@@ -81,6 +83,43 @@ func (l *launchLog) started(sess *AgentSession, err error) {
 	l.launch.Session = FullSessionID(sess.Info().ID)
 	_ = l.store.PutLaunch(l.launch)
 	titles.bind(sess.Info().ID, l.launch.ID)
+	followSession(func() {
+		<-sess.Done()
+		_ = l.store.DropLaunches(func(o agenthist.Launch) bool { return o.ID == l.launch.ID })
+	})
+}
+
+// followers counts the goroutines that write the history when a session ends.
+var followers atomic.Int32
+
+func followSession(f func()) {
+	followers.Add(1)
+	go func() {
+		defer followers.Add(-1)
+		f()
+	}()
+}
+
+// waitSessionLogs waits, briefly, until ended sessions are written down.
+func waitSessionLogs() {
+	for i := 0; i < 200 && followers.Load() > 0; i++ {
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// launchGrace: how long a launch counts as alive before its session is known
+// — a start in progress, or another gg that has not published it yet.
+const launchGrace = 15 * time.Second
+
+// launchAlive reports a launch whose session still runs, here or in another
+// gg on this machine.
+func launchAlive(l agenthist.Launch) bool { return launchAliveIn(l, readLive(SessionRegistryDir())) }
+
+func launchAliveIn(l agenthist.Launch, lv liveView) bool {
+	if l.Session != "" && !sessionDead(l.Session, lv) {
+		return true
+	}
+	return localID(l.Session) == "" && clock.Now().Sub(l.Started) < launchGrace
 }
 
 func newLaunchID() string {
@@ -164,6 +203,10 @@ func agentTitle(agent, raw string) string {
 	case "junie":
 		if raw = strings.TrimSpace(raw); raw != "Junie" {
 			return raw
+		}
+	case "codex": // "<name> | <folder>"; the folder alone before it has a name
+		if i := strings.LastIndex(raw, " | "); i > 0 {
+			return raw[:i]
 		}
 	}
 	return ""

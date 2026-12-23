@@ -104,6 +104,20 @@ func TestStartAgentIsRecorded(t *testing.T) {
 	}
 }
 
+func TestLaunchEndsWithItsSession(t *testing.T) {
+	st := logStore(t)
+	dir := cleanDir(t)
+	sess, _, err := Open(dir).StartAgentSession(context.Background(), sessionTool("sleep 30"), dir, "", 80, 20, nil, "", SpawnRecord{Record: true}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ls, _, _ := st.Load(); len(ls) != 1 {
+		t.Fatalf("%+v", ls)
+	}
+	_ = Sessions().Kill(sess.Info().ID)
+	eventually(t, "the launch is gone, the row stays", func() bool { ls, cs, _ := st.Load(); return len(ls) == 0 && len(cs) == 1 })
+}
+
 func TestStartSurvivesBrokenStore(t *testing.T) {
 	logStore(t)
 	blocked := filepath.Join(t.TempDir(), "file")
@@ -186,7 +200,7 @@ func TestAgentTitle(t *testing.T) {
 		{"claude", "✳ Race gate", "Race gate"}, {"claude", "⠐ Race gate", "Race gate"},
 		{"claude", "✳ Claude Code", ""}, {"claude", "", ""}, {"claude", "~/repo", ""},
 		{"junie", "Calculate the Product", "Calculate the Product"}, {"junie", "Junie", ""},
-		{"codex", "repo", ""}, {"", "vim", ""},
+		{"codex", "repo", ""}, {"codex", "Reply with pear | repo", "Reply with pear"}, {"", "vim", ""},
 	} {
 		if got := agentTitle(c.agent, c.raw); got != c.want {
 			t.Errorf("%s %q → %q, want %q", c.agent, c.raw, got, c.want)
