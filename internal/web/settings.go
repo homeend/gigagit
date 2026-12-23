@@ -42,7 +42,8 @@ type settingsPayload struct {
 	CommitSort         string         `json:"commit_sort"`  // "date-order" | "plain"
 	AutoRefresh        bool           `json:"auto_refresh"` // [refresh] enabled (TUI background lane)
 	RemoteTagsAuto     bool           `json:"remote_tags_auto"`
-	FetchOnStart       bool           `json:"fetch_on_start"` // ![refresh] disable_fetch_on_start
+	FetchOnStart       bool           `json:"fetch_on_start"`  // ![refresh] disable_fetch_on_start
+	SessionHistory     bool           `json:"session_history"` // ![console] disable_session_history
 	OpLog              bool           `json:"op_log"`
 	OpLogPath          string         `json:"op_log_path,omitempty"`
 	OpLogHere          bool           `json:"op_log_here"` // this server writes the log (standalone); else its TUI does
@@ -104,6 +105,7 @@ func (s *Server) handleSettingsGet(w http.ResponseWriter, r *http.Request) {
 		AutoRefresh:        cfg.Refresh.Enabled,
 		RemoteTagsAuto:     !cfg.Refresh.DisableRemoteTagsAuto,
 		FetchOnStart:       !cfg.Refresh.DisableFetchOnStart,
+		SessionHistory:     !cfg.Console.DisableSessionHistory,
 		RenderedDiff:       cfg.UI.RenderedDiff,
 		OpLog:              cfg.Debug.LogOperations,
 		OpLogPath:          webOpLogPath(),
@@ -211,6 +213,7 @@ type settingsWriteRequest struct {
 	RemoteTagsAuto     *bool              `json:"remote_tags_auto"`
 	FetchOnStart       *bool              `json:"fetch_on_start"`
 	RenderedDiff       *bool              `json:"rendered_diff"`
+	SessionHistory     *bool              `json:"session_history"`
 	OpLog              *bool              `json:"op_log"`
 	VersionsEnabled    *bool              `json:"versions_enabled"`
 	VersionsMaxAgeDays *int               `json:"versions_max_age_days"` // -1 = keep forever, else > 0
@@ -331,7 +334,7 @@ func (s *Server) handleSettingsSet(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if req.ShowGraph == "" && req.CommitSort == "" && req.AutoRefresh == nil && req.RemoteTagsAuto == nil && req.FetchOnStart == nil && req.RenderedDiff == nil &&
-		req.OpLog == nil && req.VersionsEnabled == nil && req.VersionsMaxAgeDays == nil && req.FileWidth == nil &&
+		req.SessionHistory == nil && req.OpLog == nil && req.VersionsEnabled == nil && req.VersionsMaxAgeDays == nil && req.FileWidth == nil &&
 		len(req.Refresh) == 0 && len(req.RefreshWatch) == 0 && req.Hook == nil && len(req.BranchFilters) == 0 && req.Toolbar == nil {
 		writeErr(w, http.StatusBadRequest, errors.New("nothing to set"))
 		return
@@ -442,6 +445,12 @@ func (s *Server) handleSettingsSet(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.FetchOnStart != nil {
 		if err := config.SetGlobalDisableFetchOnStart(gp, !*req.FetchOnStart); err != nil {
+			fail(err)
+			return
+		}
+	}
+	if req.SessionHistory != nil {
+		if err := config.SetGlobalDisableSessionHistory(gp, !*req.SessionHistory); err != nil {
 			fail(err)
 			return
 		}

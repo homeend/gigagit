@@ -45,6 +45,13 @@ func SetGlobalDisableFetchOnStart(path string, disabled bool) error {
 	return setScalarLine(path, "refresh", "disable_fetch_on_start", strconv.FormatBool(disabled))
 }
 
+// SetGlobalDisableSessionHistory persists `[console] disable_session_history`
+// to the global config file (preserving comments), backing the Settings
+// "Agent session history" toggle.
+func SetGlobalDisableSessionHistory(path string, disabled bool) error {
+	return setScalarLine(path, "console", "disable_session_history", strconv.FormatBool(disabled))
+}
+
 // SetCommitSort persists `[ui] commit_sort` to the given config file (the repo
 // .gg.toml), preserving comments, backing the Settings "Commit sort" cycle. The
 // value is a quoted string ("plain"|"date-order"). Per-repo on purpose: ordering

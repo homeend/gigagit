@@ -193,7 +193,7 @@ func (s *Server) startSessionHere(svc *domain.Service, cfg config.Config, req do
 		}
 		return sess.Info().ID, nil
 	}
-	sess, _, err := svc.StartAgentSession(ctx, req.Command, req.Worktree, cwd, req.Cols, req.Rows, env, "", domain.SpawnRecord{Name: req.Name, Record: !cfg.Console.DisableSessionHistory}, "")
+	sess, _, err := svc.StartAgentSession(ctx, req.Command, req.Worktree, cwd, req.Cols, req.Rows, env, "", domain.SpawnRecord{Name: req.Name, Record: true}, "")
 	if err != nil {
 		return "", err
 	}

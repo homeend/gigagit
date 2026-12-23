@@ -47,13 +47,17 @@ func RecordsConversation(tc config.ToolCommand) bool { return exttool.CanResume(
 type launchLog struct {
 	store  *agenthist.FileStore
 	launch agenthist.Launch
-	follow bool // no hook, but gg finds the conversation itself (codex)
+	follow bool                    // no hook, but gg finds the conversation itself (codex)
+	was    *agenthist.Conversation // a resume: the row before it
 }
 
 // beginLaunch records the launch of tc in worktree dir; nil = not recorded.
+// The switch is read here, from the files: it counts from the next start on,
+// whichever window or gg turned it. A resume is always written down, or a
+// second agent could open the same conversation.
 func (s *Service) beginLaunch(ctx context.Context, tc config.ToolCommand, dir string, rec SpawnRecord) *launchLog {
 	store := sessionLogStore()
-	if store == nil {
+	if store == nil || rec.resume == nil && s.sessionHistoryOff(ctx) {
 		return nil
 	}
 	agent := ToolAgentID(tc)
@@ -76,7 +80,9 @@ func (l *launchLog) amend(line string) (out string, env []string, ok bool, err e
 	out, hooked := instrumentLaunch(l.launch.Agent, line)
 	env = []string{LaunchIDEnv + "=" + l.launch.ID}
 	if l.launch.Conv != "" {
-		switch err := l.store.ClaimResume(l.launch, launchAlive); {
+		was, err := l.store.ClaimResume(l.launch, launchAlive)
+		l.was = was
+		switch {
 		case errors.Is(err, agenthist.ErrRunning):
 			return "", nil, false, ErrSessionRunning
 		case err != nil:
@@ -104,18 +110,57 @@ func (l *launchLog) started(sess *AgentSession, err error) {
 	if err != nil {
 		_ = l.store.DropLaunches(func(o agenthist.Launch) bool { return o.ID == l.launch.ID })
 		_ = l.store.Forget("launch/" + l.launch.ID)
+		l.undo()
 		return
 	}
 	l.launch.Session = FullSessionID(sess.Info().ID)
 	_ = l.store.PutLaunch(l.launch)
 	titles.bind(sess.Info().ID, l.launch.ID)
+	begun := time.Now()
 	followSession(func() {
+		if launches, _, err := l.store.Load(); err == nil {
+			sweepLaunches(l.store, launches, readLive(SessionRegistryDir()))
+		}
 		if l.follow {
 			l.followCodex(sess)
 		}
 		<-sess.Done()
+		// The shell starts even when the agent does not: a quick failure is
+		// a program that never came up; one ended by a signal (-1) was running.
+		if sess.Info().ExitCode > 0 && time.Since(begun) < resumeFailed {
+			l.undo()
+		}
 		_ = l.store.DropLaunches(func(o agenthist.Launch) bool { return o.ID == l.launch.ID })
 	})
+}
+
+// resumeFailed: how soon a resumed agent that ends with an error counts as
+// one that did not start. A conversation used meanwhile is never put back.
+const resumeFailed = 10 * time.Second
+
+// undo gives a resumed conversation its row back.
+func (l *launchLog) undo() {
+	if l.was != nil {
+		_ = l.store.UndoResume(l.launch.ID, *l.was)
+	}
+}
+
+// sweepLaunches drops the launches whose session is gone and returns the
+// others: a gg that was killed leaves its own behind.
+func sweepLaunches(store *agenthist.FileStore, launches []agenthist.Launch, lv liveView) []agenthist.Launch {
+	dead := map[string]bool{}
+	live := launches[:0:0]
+	for _, l := range launches {
+		if launchAliveIn(l, lv) {
+			live = append(live, l)
+		} else {
+			dead[l.ID] = true
+		}
+	}
+	if len(dead) > 0 {
+		_ = store.DropLaunches(func(l agenthist.Launch) bool { return dead[l.ID] })
+	}
+	return live
 }
 
 // followCodex finds the conversation of a Codex that has the user's own
@@ -338,6 +383,8 @@ type SessionLogRow struct {
 	LastUsed                                 time.Time
 	Run                                      SessionRun
 	Live                                     SessionID // the console or terminal it runs in, SessionHere only
+
+	conv agenthist.Conversation // for PlanResume
 }
 
 // The reasons a SessionLogRow gives in NoResume.
@@ -369,27 +416,21 @@ func SessionLogIn(ctx context.Context, dir string) ([]SessionLogRow, error) {
 	if err != nil {
 		return nil, err
 	}
-	lv := readLive(SessionRegistryDir())
 	running := map[string]agenthist.Launch{}
-	dead := map[string]bool{}
-	for _, l := range launches {
+	for _, l := range sweepLaunches(store, launches, readLive(SessionRegistryDir())) {
 		switch {
-		case !launchAliveIn(l, lv):
-			dead[l.ID] = true
 		case l.NoResume != "":
 			running["launch/"+l.ID] = l
 		case l.Conv != "":
 			running[l.Agent+"/"+l.Conv] = l
 		}
 	}
-	if len(dead) > 0 {
-		_ = store.DropLaunches(func(l agenthist.Launch) bool { return dead[l.ID] })
-	}
 	rows := make([]SessionLogRow, 0, len(convs))
 	for _, c := range convs {
 		r := SessionLogRow{
 			Key: c.Key(), Agent: c.Agent, Title: c.Title, Label: c.Label, Name: c.Name, NoResume: c.NoResume,
 			Yolo: c.Yolo, Typed: c.Typed, Repo: c.RepoName, RepoPath: c.RepoPath, Worktree: c.Worktree, Branch: c.Branch, LastUsed: c.LastUsed,
+			conv: c,
 		}
 		if l, ok := running[r.Key]; ok {
 			r.Run = SessionElsewhere

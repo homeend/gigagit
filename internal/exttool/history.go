@@ -167,7 +167,24 @@ func instrumentFor(agentID, command string, h HookSpec, goos string) (string, ma
 	return out, map[string]string{file: string(data) + "\n"}, true
 }
 
-var promptSlot = regexp.MustCompile(`\s*<prompt(?::[^<>]*)?>`)
+// promptSlot is the prompt's place, with the quotes a hand-edited command may
+// have around it.
+var promptSlot = regexp.MustCompile(`\s*(?:"<prompt(?::[^<>]*)?>"|'<prompt(?::[^<>]*)?>'|<prompt(?::[^<>]*)?>)`)
+
+// wordStart reports that a new shell word can begin at i: behind a blank and
+// outside quotes. loc[0] of a promptSlot match stands before its blanks.
+func wordStart(command string, i int) bool {
+	var quote rune
+	for _, r := range command[:i] {
+		switch {
+		case quote == 0 && (r == '"' || r == '\''):
+			quote = r
+		case r == quote:
+			quote = 0
+		}
+	}
+	return quote == 0 && strings.ContainsAny(command[i:i+1], " \t\r\n")
+}
 
 // Resume turns a session command into the one that reopens conversation id:
 // no prompt, the user's other flags kept. The caller has validated id.
@@ -189,6 +206,9 @@ func Resume(agentID, command, id string) (string, bool) {
 	}
 	const sub = " -C . resume "
 	if loc := promptSlot.FindStringIndex(command); loc != nil {
+		if !wordStart(command, loc[0]) {
+			return command, false // inside another argument
+		}
 		return bare[:loc[0]] + sub + id + bare[loc[0]:], true
 	}
 	if strings.ContainsAny(command, "|&;<>\n") {

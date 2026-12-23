@@ -166,16 +166,34 @@ func (s *FileStore) PutLaunch(l Launch) error {
 	return s.update(func(d *doc) (bool, error) { d.put(l); return true, nil })
 }
 
-func (s *FileStore) ClaimResume(l Launch, alive func(Launch) bool) error {
-	return s.update(func(d *doc) (bool, error) {
+func (s *FileStore) ClaimResume(l Launch, alive func(Launch) bool) (was *Conversation, err error) {
+	err = s.update(func(d *doc) (bool, error) {
 		for _, o := range d.Launches {
 			if o.ID != l.ID && o.Agent == l.Agent && o.Conv == l.Conv && alive(o) {
 				return false, ErrRunning
 			}
 		}
+		for _, c := range d.Conversations {
+			if c.Agent == l.Agent && c.ID == l.Conv {
+				was = &c
+			}
+		}
 		d.put(l)
 		d.touch(l, l.Conv, l.Started) // the row has the new mode and place at once
 		return true, nil
+	})
+	return was, err
+}
+
+func (s *FileStore) UndoResume(launchID string, was Conversation) error {
+	return s.update(func(d *doc) (bool, error) {
+		for i, c := range d.Conversations {
+			if c.Launch == launchID && c.Key() == was.Key() && c.LastUsed.Equal(was.LastUsed) {
+				d.Conversations[i] = was
+				return true, nil
+			}
+		}
+		return false, nil
 	})
 }
 

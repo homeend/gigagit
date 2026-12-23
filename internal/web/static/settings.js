@@ -96,7 +96,16 @@ async function setOpt(patch) {
   } catch {}
   renderSettings();
   renderedDiffNote(patch);
+  sessionHistoryNote(patch);
   applyToPage(patch);
+}
+
+// sessionHistoryNote is renderedDiffNote's twin for a switch whose stored key
+// is the "off" one: a repository's own settings may keep it off.
+function sessionHistoryNote(patch) {
+  if (patch.session_history !== true || !state.settings || state.settings.session_history) return;
+  const note = $("settings-box").querySelector(".serr");
+  if (note) note.textContent = "agent session history saved on globally; this repo's settings turn it off";
 }
 
 // renderedDiffNote says why the rendered-diffs row still reads "on" after it
@@ -272,6 +281,7 @@ async function saveSettings() {
   // The field shows the width in effect: a repo's own [ui] file_width wins
   // over the global one just written — say so, or the save looks ignored.
   renderedDiffNote(patch);
+  sessionHistoryNote(patch);
   if ("file_width" in patch && state.settings && state.settings.file_width !== patch.file_width) {
     const note = box.querySelector(".serr");
     if (note) note.textContent = `file width saved globally; this repo's settings set ${state.settings.file_width}`;
@@ -514,6 +524,7 @@ function renderSettings(opts = {}) {
     <h3>history &amp; logs${sectionRepo(d, "history")}</h3>
     <div class="srow"><span class="slbl">operations history</span>${toggleBtn("versions_enabled", d.versions_enabled)}<span class="snote">pre-operation branch snapshots (per repo)</span></div>
     <div class="srow"><span class="slbl">history retention</span><input type="text" inputmode="numeric" id="s-retention" value="${d.versions_max_age_days}"><span class="snote">days; -1 = keep forever</span></div>
+    <div class="srow"><span class="slbl">agent session history</span>${toggleBtn("session_history", d.session_history)}<span class="snote">record the agent sessions you start, for alt+r; off: new ones are not recorded, listed ones stay; also the TUI's (global)</span></div>
     <div class="srow"><span class="slbl">operation log${d.op_log_here ? "" : ` <span class="stui">(TUI)</span>`}</span>${toggleBtn("op_log", d.op_log)}<span class="snote">${esc(d.op_log_path || "")}</span></div>
     ${bfSection(d)}
     <h3>repo${sectionRepo(d, "repo")}</h3>

@@ -12,6 +12,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/homeend/gigagit/internal/agentsession"
+	"github.com/homeend/gigagit/internal/config"
 	"github.com/homeend/gigagit/internal/domain"
 	"github.com/homeend/gigagit/internal/gittest"
 	"github.com/homeend/gigagit/internal/promptstate"
@@ -297,7 +298,11 @@ func TestWebResumeStartsInTheTerminal(t *testing.T) {
 	m := resumeModel(t, loadedModel(t)).ensureWeb()
 	root := m.worktrees[0].Path
 	r.store(t, stored{id: "c1", agent: "claude", command: r.bin + " <prompt>", repo: root, worktree: root, branch: "main"})
-	plan, err := domain.PlanResume(m.cfg, "web", "claude/c1", true)
+	rows, err := domain.SessionLog(t.Context())
+	if err != nil || len(rows) != 1 {
+		t.Fatal(rows, err)
+	}
+	plan, err := domain.PlanResume(m.cfg, "web", rows[0], true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,6 +314,34 @@ func TestWebResumeStartsInTheTerminal(t *testing.T) {
 	_, _ = m.onWebSessionStarted(leaf().(webSessionStartedMsg))
 	if got := <-reply; got.err != nil || r.argv(t) != "--resume c1 --dangerously-skip-permissions" {
 		t.Errorf("%+v argv %q", got, r.argv(t))
+	}
+}
+
+// The Settings row writes the global file and says when a repository's own
+// settings keep the history off.
+func TestToggleSessionHistory(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	m := footerModel()
+	m.repoConfigPath = filepath.Join(t.TempDir(), ".gg.toml")
+	stored := func() bool {
+		c, err := config.Load(config.DefaultGlobalPath(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Console.DisableSessionHistory
+	}
+	if m = m.toggleSessionHistory(); !m.cfg.Console.DisableSessionHistory || !stored() {
+		t.Fatalf("not off: %q", m.statusMsg)
+	}
+	if m = m.toggleSessionHistory(); m.cfg.Console.DisableSessionHistory || stored() || !strings.Contains(m.statusMsg, "alt+r") {
+		t.Fatalf("not on: %q", m.statusMsg)
+	}
+	m = m.toggleSessionHistory()
+	if err := os.WriteFile(m.repoConfigPath, []byte("[console]\ndisable_session_history = true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if m = m.toggleSessionHistory(); !m.cfg.Console.DisableSessionHistory || stored() || !strings.Contains(m.statusMsg, "this repo's settings turn it off") {
+		t.Fatalf("the repo's setting: off=%v %q", m.cfg.Console.DisableSessionHistory, m.statusMsg)
 	}
 }
 

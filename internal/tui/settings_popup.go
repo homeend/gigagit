@@ -61,6 +61,7 @@ const (
 	settingsMenuAutoRefresh   = "Auto-refresh"
 	settingsMenuRemoteTags    = "Auto remote-tag refresh"
 	settingsMenuFetchOnStart  = "Fetch on start"
+	settingsMenuSessionLog    = "Agent session history"
 	settingsMenuRates         = "Refresh rates"
 	settingsMenuOpsHist       = "Operations history"
 	settingsMenuWeb           = "Web page"
@@ -76,7 +77,7 @@ const (
 )
 
 // settingsMenu is the top-level menu order.
-var settingsMenu = []string{settingsMenuTools, settingsMenuIdentity, settingsMenuPrefixes, settingsMenuBranchFilters, settingsMenuHook, settingsMenuOpLog, settingsMenuErrors, settingsMenuAutoRefresh, settingsMenuRemoteTags, settingsMenuFetchOnStart, settingsMenuRates, settingsMenuOpsHist, settingsMenuWeb, settingsMenuCommitSort, settingsMenuShowGraph, settingsMenuFileWidth, settingsMenuRenderedDiff, settingsMenuLanguage, settingsMenuTheme, settingsMenuThemeColours, settingsMenuRepoLoc, settingsMenuCommitGraph}
+var settingsMenu = []string{settingsMenuTools, settingsMenuIdentity, settingsMenuPrefixes, settingsMenuBranchFilters, settingsMenuHook, settingsMenuOpLog, settingsMenuErrors, settingsMenuAutoRefresh, settingsMenuRemoteTags, settingsMenuFetchOnStart, settingsMenuSessionLog, settingsMenuRates, settingsMenuOpsHist, settingsMenuWeb, settingsMenuCommitSort, settingsMenuShowGraph, settingsMenuFileWidth, settingsMenuRenderedDiff, settingsMenuLanguage, settingsMenuTheme, settingsMenuThemeColours, settingsMenuRepoLoc, settingsMenuCommitGraph}
 
 // commitSortModes is the cycle order for the "Commit sort" menu toggle:
 // date-order (default; git --date-order, perfect lanes) → plain (fast, git's
@@ -109,6 +110,8 @@ func settingsMenuTitle(entry string) string {
 		return i18n.T("Auto remote-tag refresh")
 	case settingsMenuFetchOnStart:
 		return i18n.T("Fetch on start")
+	case settingsMenuSessionLog:
+		return i18n.T("Agent session history")
 	case settingsMenuRenderedDiff:
 		return i18n.T("Rendered diffs")
 	case settingsMenuRates:
@@ -199,6 +202,8 @@ func settingsMenuLabel(m Model, i int) string {
 		return title + ": " + onOff(!m.cfg.Refresh.DisableRemoteTagsAuto)
 	case settingsMenuFetchOnStart:
 		return title + ": " + onOff(!m.cfg.Refresh.DisableFetchOnStart)
+	case settingsMenuSessionLog:
+		return title + ": " + onOff(!m.cfg.Console.DisableSessionHistory)
 	case settingsMenuCommitSort:
 		return title + ": " + m.commitSort()
 	case settingsMenuShowGraph:
@@ -461,6 +466,30 @@ func (m Model) toggleFetchOnStart() Model {
 	return m
 }
 
+// toggleSessionHistory flips the recording of agent sessions (inverted flag),
+// persisting to the global config; the next session started follows it. The
+// sessions listed already stay.
+func (m Model) toggleSessionHistory() Model {
+	off := !m.cfg.Console.DisableSessionHistory
+	m.cfg.Console.DisableSessionHistory = off
+	if err := config.SetGlobalDisableSessionHistory(config.DefaultGlobalPath(), off); err != nil {
+		m.statusMsg = i18n.T("agent session history toggled but not saved: %s", err.Error())
+		return m
+	}
+	if off {
+		m.statusMsg = i18n.T("agent session history off — new sessions are not recorded, listed ones stay")
+		return m
+	}
+	// A true in any layer wins, so a repository's own settings may keep it off.
+	if cfg, err := config.Load(config.DefaultGlobalPath(), m.repoConfigPath); err == nil && cfg.Console.DisableSessionHistory {
+		m.cfg.Console.DisableSessionHistory = true
+		m.statusMsg = i18n.T("agent session history saved on globally; this repo's settings turn it off")
+		return m
+	}
+	m.statusMsg = i18n.T("agent session history on (%s lists the sessions)", m.historyKey())
+	return m
+}
+
 // toggleAutoRemoteTags flips the auto remote-tag refresh switch (inverted flag),
 // persisting to the global config so it survives restarts (mirrors toggleAutoRefresh).
 func (m Model) toggleAutoRemoteTags() Model {
@@ -676,6 +705,8 @@ func (p *settingsPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 				return m.toggleAutoRemoteTags(), nil // stays open so the flip is visible
 			case settingsMenuFetchOnStart:
 				return m.toggleFetchOnStart(), nil // stays open so the flip is visible
+			case settingsMenuSessionLog:
+				return m.toggleSessionHistory(), nil // stays open so the flip is visible
 			case settingsMenuRenderedDiff:
 				return m.toggleRenderedDiff(), nil // stays open so the flip is visible
 			case settingsMenuCommitSort:

@@ -109,8 +109,12 @@ type Store interface {
 	// conversation becomes a row at its first prompt or title.
 	Apply(launchID string, e Event) error
 	// ClaimResume is PutLaunch for a resume: refused with ErrRunning when a
-	// launch alive reports shows l's conversation already.
-	ClaimResume(l Launch, alive func(Launch) bool) error
+	// launch alive reports shows l's conversation already. was is the row
+	// before it (nil = there was none), for UndoResume.
+	ClaimResume(l Launch, alive func(Launch) bool) (was *Conversation, err error)
+	// UndoResume puts the row back when the resumed program did not come up.
+	// A row used since, or resumed by another launch, stays.
+	UndoResume(launchID string, was Conversation) error
 	DropLaunches(dead func(Launch) bool) error
 	Forget(key string) error
 }

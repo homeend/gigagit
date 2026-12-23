@@ -4771,7 +4771,11 @@ program, Junie `--config-location=<file>`. The hook runs
 a `Conversation` keyed `<agent>/<id>`. Hook files live in
 `session-hooks/<hash of the gg binary>`, so two gg versions never share one. A
 launch is alive while its session runs, plus 15 s before the id is known; a dead
-one without an id is dropped. No agent settings file is ever written.
+one without an id is dropped (`sweepLaunches`: at every recorded start and every
+read of the list). No agent settings file is ever written. The switch
+(`disable_session_history`, Settings → Agent session history) is read from the
+files by `beginLaunch`, never from a frontend's loaded config, so it counts at
+once in every gg; a resume is recorded regardless, for its claim.
 
 **Typed agents** (`sessionlog_typed.go`): a terminal's watcher polls
 `termprocs`, matches the program to a gg agent and finds the conversation in the
@@ -4786,10 +4790,12 @@ written, since nearly any word fits a long path letter by letter.
 
 **Resume** (`sessionlog_resume.go`): `PlanResume` takes the stored command (a
 typed one: the configured command of that agent and mode, else the plain
-program), sets the mode, drops the prompt and puts the id in. A wrapper whose
+program) from the row itself, no file read, sets the mode, drops the prompt and puts the id in. A wrapper whose
 mode it cannot set is refused — never the wrong mode. `Approve` is the command
 without the id: one approval per mode and repository. `ClaimResume` holds the
-store lock, so a second enter, or another gg, gets `ErrSessionRunning`.
+store lock, so a second enter, or another gg, gets `ErrSessionRunning`; it hands
+back the row before it, and `UndoResume` restores that when the start fails or
+the agent exits with an error of its own within 10 s, unused.
 
 **TUI** (`session_log_popup.go`, `session_resume.go`): a member is adopted, any
 other repository goes through `guardedReRoot` with `consoleSwitch.start`, run by

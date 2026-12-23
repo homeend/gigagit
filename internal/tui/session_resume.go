@@ -15,8 +15,9 @@ import (
 // resumeStart is a listed session on its way back: where it starts and in
 // which mode. A switch to another repository carries it (consoleSwitch).
 type resumeStart struct {
-	key, dir, branch string
-	yolo             bool
+	row         domain.SessionLogRow
+	dir, branch string
+	yolo        bool
 }
 
 // resume opens or resumes the row under the cursor; other asks for the mode
@@ -39,7 +40,7 @@ func (p *sessionLogPopup) resume(m Model, other bool) (Model, tea.Cmd) {
 		p.note = noResumeText(r)
 		return m, nil
 	}
-	rs := resumeStart{key: r.Key, dir: r.Worktree, branch: r.Branch, yolo: r.Yolo != other}
+	rs := resumeStart{row: *r, dir: r.Worktree, branch: r.Branch, yolo: r.Yolo != other}
 	if _, _, why := sessionPlace(r.Worktree); why == "" {
 		return p.leave(m).resumeSession(rs)
 	}
@@ -104,7 +105,7 @@ func (m Model) resumeSession(rs resumeStart) (Model, tea.Cmd) {
 // startResume asks for the command's approval when this repository has not
 // given it, then starts the session.
 func (m Model) startResume(rs resumeStart) (Model, tea.Cmd) {
-	plan, err := domain.PlanResume(m.cfg, "tui", rs.key, rs.yolo)
+	plan, err := domain.PlanResume(m.cfg, "tui", rs.row, rs.yolo)
 	if err != nil {
 		m.statusMsg = i18n.T("cannot resume: %s", err.Error())
 		return m, nil

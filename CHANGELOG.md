@@ -29,8 +29,18 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   cannot be resumed.
 - gg records the session with a hook on the agent's own command line, for that
   run only; no agent's settings file is changed, and the approval says so.
-  `[console] history_key` changes the key, `disable_session_history = true`
-  stops the recording.
+  `[console] history_key` changes the key. **Settings → "Agent session
+  history"**, in the terminal and in gg web, turns the recording on or off
+  (`[console] disable_session_history`): it counts from the next session
+  started, and the listed ones stay.
+
+### Fixed
+- A resume whose agent does not come up leaves the row in the mode and worktree
+  it had.
+- A Codex command with quotes around its prompt slot (`codex "<prompt>"`)
+  resumes its conversation; it opened a new one.
+- Leftovers of a gg that was killed are cleaned when the next agent starts, not
+  only when the window is opened, and resuming reads no file on the UI thread.
 
 ## Branch filters in a workspace
 

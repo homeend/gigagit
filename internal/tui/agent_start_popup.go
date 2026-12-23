@@ -167,7 +167,6 @@ func (p *agentStartPopup) start(m Model, name string) (tea.Model, tea.Cmd) {
 	g := m.layout()
 	cols, rows := consoleInner(g.rightW, g.boxH[panelCommits])
 	svc, tc, dir, env, inbox, url := m.svc, p.pick, p.worktree, m.childEnv(), m.childInboxDir(), m.agentURL()
-	record := !m.cfg.Console.DisableSessionHistory
 	cwd, note, _ := sessionPlace(dir)
 	note = startNote(note, tc)
 	if note == "" {
@@ -183,7 +182,7 @@ func (p *agentStartPopup) start(m Model, name string) (tea.Model, tea.Cmd) {
 			}
 			return agentStartedMsg{id: s.Info().ID, name: title, inbox: inbox, note: note}
 		}
-		s, _, err := svc.StartAgentSession(context.Background(), tc, dir, cwd, cols, rows, env, url, domain.SpawnRecord{Name: name, Record: record}, "")
+		s, _, err := svc.StartAgentSession(context.Background(), tc, dir, cwd, cols, rows, env, url, domain.SpawnRecord{Name: name, Record: true}, "")
 		if err != nil {
 			return agentStartedMsg{name: title, err: err}
 		}
