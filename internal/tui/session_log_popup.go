@@ -34,6 +34,7 @@ type sessionLogPopup struct {
 	sel   int    // index into lines, always a session line; -1 = none
 	key   string // the session under the cursor: a reload keeps it
 	note  string // why the last key did nothing
+	dir   string // the store's directory, "" = the machine's own (headless runs)
 }
 
 const sessionLogReload = 2 * time.Second
@@ -51,7 +52,7 @@ type sessionLogTickMsg struct{ p *sessionLogPopup }
 
 // openSessionLog opens the window over whatever is on screen.
 func (m Model) openSessionLog() (Model, tea.Cmd) {
-	p := &sessionLogPopup{input: newTextField(""), sel: -1}
+	p := &sessionLogPopup{input: newTextField(""), sel: -1, dir: m.sessionLogDir}
 	if m.promptStore != nil && m.promptStore.SessionLogByRepo() {
 		p.view = domain.SessionLogByRepo
 	}
@@ -77,7 +78,7 @@ func (m Model) sessionLogKey(key string) (Model, tea.Cmd, bool) {
 
 func (p *sessionLogPopup) load() tea.Cmd {
 	return func() tea.Msg {
-		rows, err := domain.SessionLog(context.Background())
+		rows, err := domain.SessionLogIn(context.Background(), p.dir)
 		msg := sessionLogMsg{p: p, rows: rows, err: err, gone: map[string]bool{}}
 		for _, r := range rows {
 			if _, seen := msg.gone[r.Worktree]; !seen {
@@ -256,7 +257,7 @@ func (p *sessionLogPopup) forget(m Model) (Model, tea.Cmd) {
 				return m, nil
 			}
 			return m, func() tea.Msg {
-				if err := domain.ForgetSession(key); err != nil {
+				if err := domain.ForgetSessionIn(p.dir, key); err != nil {
 					return sessionLogMsg{p: p, err: err}
 				}
 				return p.load()()

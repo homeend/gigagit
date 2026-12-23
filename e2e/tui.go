@@ -38,7 +38,17 @@ func runTUI(t *testing.T, sb *Sandbox, sc *Scenario, file string) {
 			t.Fatal(err)
 		}
 	}
-	hd, err := tui.NewHeadless(svc, tui.HeadlessOptions{Width: w, Height: h, StatePath: statePath, Workspace: sc.TUI.Workspace, WebActive: sc.TUI.WebActive})
+	logDir := filepath.Join(sb.Root, "state", "gg") // never the suite's shared one
+	if err := os.MkdirAll(logDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if sc.TUI.SessionLog != "" {
+		text := strings.ReplaceAll(sc.TUI.SessionLog, "{{root}}", filepath.ToSlash(sb.Root))
+		if err := os.WriteFile(filepath.Join(logDir, "agent-sessions.toml"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hd, err := tui.NewHeadless(svc, tui.HeadlessOptions{Width: w, Height: h, StatePath: statePath, Workspace: sc.TUI.Workspace, SessionLogDir: logDir, WebActive: sc.TUI.WebActive})
 	if err != nil {
 		t.Fatalf("tui start: %v", err)
 	}

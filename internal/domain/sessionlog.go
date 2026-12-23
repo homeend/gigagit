@@ -318,8 +318,20 @@ const (
 
 // SessionLog reads every recorded conversation, last used first, and which
 // of them run now.
-func SessionLog(ctx context.Context) ([]SessionLogRow, error) {
-	store := sessionLogStore()
+func SessionLog(ctx context.Context) ([]SessionLogRow, error) { return SessionLogIn(ctx, "") }
+
+// sessionLogStoreIn is the store in dir, "" = the machine's own. Only a
+// headless test run names a directory.
+func sessionLogStoreIn(dir string) *agenthist.FileStore {
+	if dir == "" {
+		return sessionLogStore()
+	}
+	return agenthist.NewFileStore(dir)
+}
+
+// SessionLogIn is SessionLog over the store in dir ("" = the machine's own).
+func SessionLogIn(ctx context.Context, dir string) ([]SessionLogRow, error) {
+	store := sessionLogStoreIn(dir)
 	if store == nil {
 		return nil, nil
 	}
@@ -361,8 +373,11 @@ func SessionLog(ctx context.Context) ([]SessionLogRow, error) {
 }
 
 // ForgetSession takes a conversation off the list; the agent keeps it.
-func ForgetSession(key string) error {
-	store := sessionLogStore()
+func ForgetSession(key string) error { return ForgetSessionIn("", key) }
+
+// ForgetSessionIn is ForgetSession over the store in dir ("" = the machine's own).
+func ForgetSessionIn(dir, key string) error {
+	store := sessionLogStoreIn(dir)
 	if store == nil {
 		return nil
 	}

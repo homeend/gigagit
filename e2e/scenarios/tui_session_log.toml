@@ -1,0 +1,119 @@
+name = "tui: alt+r lists every agent session by day and by repository, searches, asks before it forgets"
+
+[input]
+steps = [{ write = "a.txt", content = "a\n" }, { commit = "one" }]
+
+[tui]
+size = "140x40"
+session_log = """
+format = 1
+
+[[conversation]]
+agent = "claude"
+id = "a1"
+title = "Fix the login redirect"
+label = "Claude"
+command = "claude <prompt>"
+yolo = false
+repo_path = "{{root}}/local"
+repo_name = "local"
+worktree = "{{root}}/local"
+branch = "main"
+created = 2026-01-01T23:00:00Z
+last_used = 2026-01-02T00:00:00Z
+
+[[conversation]]
+agent = "claude"
+id = "a2"
+title = "Rename the config keys"
+label = "Claude (yolo)"
+command = "claude --dangerously-skip-permissions <prompt>"
+yolo = true
+repo_path = "{{root}}/local"
+repo_name = "local"
+worktree = "{{root}}/local"
+branch = "main"
+created = 2026-01-01T21:00:00Z
+last_used = 2026-01-01T22:00:00Z
+
+[[conversation]]
+agent = "claude"
+id = "a3"
+title = "Draft the release notes"
+label = "Claude"
+command = "claude <prompt>"
+yolo = false
+repo_path = "{{root}}/local"
+repo_name = "local"
+worktree = "{{root}}/gone"
+branch = "feat/notes"
+created = 2025-12-31T21:00:00Z
+last_used = 2025-12-31T22:00:00Z
+
+[[conversation]]
+agent = "junie"
+id = "a4"
+title = "Tidy the build script"
+label = "Junie"
+command = "junie"
+yolo = false
+repo_path = "{{root}}/other"
+repo_name = "other"
+worktree = "{{root}}/other"
+branch = "main"
+created = 2025-12-30T21:00:00Z
+last_used = 2025-12-30T22:00:00Z
+"""
+
+[[tui.step]]
+name = "by-day"
+keys = ["M-r"]
+screen_contains = ["Agent sessions ─ by day · all repositories", "Today", "Yesterday", "[local]", "[other]", "(worktree removed)", "Fix the login redirect"]
+
+[[tui.step]]
+name = "by-repository"
+keys = ["tab"]
+screen_contains = ["Agent sessions ─ by repository"]
+
+# yolo is a word of the row, so it finds the sessions that ran that way.
+[[tui.step]]
+name = "search-yolo"
+keys = ["y", "o", "l", "o"]
+screen_contains = ["Rename the config keys"]
+screen_excludes = ["Fix the login redirect", "Tidy the build script"]
+
+# The question opens on cancel: enter keeps the row.
+[[tui.step]]
+name = "forget-asks"
+keys = ["C-x"]
+screen_contains = ["Remove this session from the list?", "cancel"]
+
+[[tui.step]]
+keys = ["enter"]
+screen_contains = ["Rename the config keys"]
+screen_excludes = ["Remove this session from the list?"]
+
+[[tui.step]]
+name = "forgotten"
+keys = ["C-x", "down", "enter"]
+screen_contains = ["(no match)"]
+
+# Its worktree is gone: it asks, and cancel comes back to the list.
+[[tui.step]]
+name = "worktree-removed"
+keys = ["esc", "n", "o", "t", "e", "s", "enter"]
+screen_contains = ["is gone. Resume this session in the main checkout"]
+
+[[tui.step]]
+keys = ["enter"]
+screen_contains = ["Agent sessions ─", "Draft the release notes"]
+
+# A repository that is no longer there is only said.
+[[tui.step]]
+name = "repository-removed"
+keys = ["esc", "t", "i", "d", "y", "enter"]
+screen_contains = ["not reachable from here"]
+
+[[tui.step]]
+keys = ["esc", "esc"]
+screen_excludes = ["Agent sessions ─"]
