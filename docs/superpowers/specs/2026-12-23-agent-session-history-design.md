@@ -160,7 +160,7 @@ while a gg terminal runs, gg looks every 2 seconds at the programs in it.
      command, so it asks the first time.
    - If the worktree is on another branch now, the status line says so.
 4. **Worktree removed:** gg asks "Cancel" (default) or "Resume in the main
-   checkout". This will be common, as worktrees are removed after a merge.
+   checkout". Junie cannot do that; gg says so instead. This will be common, as worktrees are removed after a merge.
 5. **Repository gone or unreachable:** refused with the path.
 6. **The agent no longer has the conversation:** the agent says so in the
    console and exits. The row stays until the user forgets it.
@@ -175,10 +175,12 @@ Tested on this machine on 2026-12-23, in a scratch repository.
 | When | start, `/clear`, each prompt | start, each prompt | after each finished turn |
 | Needs the user's config changed | no | no | no |
 | `GG_SESSION_ID` reaches it | yes | yes | yes |
-| Agent's own title | terminal title (`✳ Binary search tree`) | none (`Junie`) | none (directory name) |
+| Agent's own title | terminal title (`✳ Binary search tree`) | terminal title, after the first prompt | `thread_name` in `~/.codex/session_index.jsonl` |
 | First prompt | in the hook | in the hook | in the notification |
 | Resume | `--resume <id>` | `--resume --session-id=<id>` | `resume <id>` |
-| Resume from another folder | works, remembers | not tested | works, remembers |
+| Conversation on screen after a resume | yes | yes | yes |
+| Resume when its folder was deleted | works | **refused by Junie** | works |
+| Folder it works in after a resume | where it is started | always its original one | its last one, unless `-C <folder>` |
 
 For agents typed into a terminal, gg reads what the agent itself publishes.
 Tested by typing each agent into a plain zsh:
@@ -187,7 +189,7 @@ Tested by typing each agent into a plain zsh:
 |---|---|---|---|
 | Id | `~/.claude/sessions/<pid>.json`, follows `/clear` | `~/.junie/processes/<pid>-<id>-….json` | first line of the session file: same folder, created after the program started |
 | Title | same file (`name`) | `taskName` in `~/.junie/sessions/index.jsonl` | `thread_name` in `~/.codex/session_index.jsonl` |
-| One-shot run told apart by | `entrypoint` is `sdk-cli` | its `--task` flag (not tested) | `originator` is `codex_exec` |
+| One-shot run told apart by | `entrypoint` is `sdk-cli` | its `--task` flag | `originator` is `codex_exec` |
 
 - These files are **not documented** and may change with an agent update. Then
   typed sessions stop being resumable; sessions from Start agent keep working,
@@ -205,11 +207,19 @@ Findings that bind the implementation:
 - **Junie's `cwd` is wrong** (`~/.junie`). Use `project_path`.
 - **Codex hooks are not usable**: an untrusted hook is skipped without a word.
   `notify` needs no trust.
+- **Codex `notify` also fires for its own helpers**: a thread that writes the
+  title, before the real one, and every subagent. An event counts only if a
+  session file for its id exists and that file's `thread_source` is not
+  `subagent`.
+- **Codex goes back to the folder the conversation was last used in**, so a
+  resume always passes `-C <folder>`.
+- **Junie cannot be resumed once its folder is gone**; `--project` does not
+  help. For Junie the removed-worktree case is refused, with that reason.
 - **`notify` replaces the user's own.** If the Codex config or the command
   already sets one, gg does not add its own and finds the id the way it does
   for a terminal.
 - **Claude's title resets to `Claude Code`** on start and after `/clear`. That
-  default is never stored. The title is saved whenever it changes, not at exit.
+  default is never stored, nor is Junie's `Junie`. The title is saved whenever it changes, not at exit.
 - **Whatever a Claude hook prints goes to the model.** gg's hook prints nothing.
 - An unknown id makes Claude print "No conversation found" and exit 1.
 
@@ -221,12 +231,6 @@ the launch, because gg never sees a conversation id or a prompt.
 
 Not tested yet; the plan must test these before relying on them:
 
-- Junie showing the earlier conversation after a resume (id and `--brave` were
-  accepted; no finished conversation was resumed).
-- Codex drawing the resumed conversation in its interactive screen (resume
-  works in `codex exec`; the interactive run stopped at an update question).
-- Junie resuming from another folder (the removed-worktree case).
-- `notify` for Codex subagents: their ids must not become rows.
 - Everything on Windows, above all quoting of the hook command, and seeing the
   programs in a terminal on Windows and macOS (tested on Linux only). Where that
   is not possible, typed agents are not listed and nothing else changes.

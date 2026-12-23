@@ -59,7 +59,7 @@
 
 Run in a scratch repository, in own named tmux sessions (`claude-<task>`), one per agent, in parallel. Read the screen before every key; answer Codex's update question with Skip.
 
-- [ ] **Step 1:** Junie: run one prompt to completion, then `junie --resume --session-id=<id>`. Record whether the earlier conversation is on screen. Repeat from another folder.
+- [x] **Step 1:** Junie: run one prompt to completion, then `junie --resume --session-id=<id>`. Record whether the earlier conversation is on screen. Repeat from another folder.
 - [ ] **Step 2:** Codex: `codex resume <id>` interactively; same check. Then a prompt that spawns a subagent: does `notify` fire with another `thread-id`, and what in the JSON tells it apart?
 - [ ] **Step 3:** Codex: `/new` in a running session: does the next `notify` carry the new id?
 - [ ] **Step 4:** Junie `--task`: what its process file holds, and whether its flag is visible in the process arguments.
@@ -138,14 +138,15 @@ func SetYolo(agentID, command string, on bool) string  // adds after the program
 // Instrument adds the agent's hook argument after the program. ok=false returns command unchanged.
 func Instrument(agentID, command string, h HookSpec) (out string, files map[string]string, ok bool)
 // Resume turns a launch template into the one that reopens id: prompt slot gone, resume argument in.
-func Resume(agentID, command, id string) (string, bool)
+func Resume(agentID, command, id, dir string) (string, bool)
+func ResumesElsewhere(agentID string) bool // claude, codex; junie needs its original folder
 func PlainCommand(agentID string) string               // the catalog's safe session template
 ```
 
 - Program position: the first word (or double-quoted first word), as `domain.SessionProgram`, and only when its base name is one of the agent's `Bins`. Any other shape: `ok=false`.
 - `Instrument` is refused when the command already has `--settings` (claude), `--config-location` (junie) or `notify` (codex). The codex config's own `notify` is checked by the caller in Task 5.
 - Claude and Junie: `files` holds `claude-hooks.json` / `junie-hooks.json`, the events `SessionStart` and `UserPromptSubmit`, `"timeout": 5`, command `<quoted exe> __session-hook <agent>`. Codex: `-c 'notify=["<exe>","__session-hook","codex"]'`. Quote with `template.QuoteArg`.
-- Resume: claude `--resume <id>` and junie `--resume --session-id=<id>` after the program; codex ` resume <id>` at the end, where the prompt slot was.
+- Resume: claude `--resume <id>` and junie `--resume --session-id=<id>` after the program; codex ` -C <dir> resume <id>` at the end, where the prompt slot was (`Resume` takes the folder too).
 
 - [ ] **Step 1:** Failing table tests over **every** `CatSession` template in `Builtins()` for the three agents: `TestInstrument`, `TestResume` (result contains the id once and no `<prompt`), `TestSetYoloRoundTrip` (on then off = the normal template), `TestYoloFlagsMatchCatalog` (`HasYolo` == `OptIn` for each session row, so a new flag cannot be forgotten), `TestInstrumentLeavesUnknownShapesAlone` (`cd x && claude`, `env A=1 claude`, `my-wrapper`, `claude --settings x` → unchanged, false), `TestQuotedWindowsPath` (`"C:\Program Files\x\claude.exe" <prompt>`), `TestExtraFlagsKept` (`claude --model opus <prompt>` → resume keeps `--model opus`).
 - [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** `go test ./internal/exttool/` → ok, `catalog_versions.golden` untouched.
@@ -162,7 +163,7 @@ func ParseHook(agentID string, data []byte) (agenthist.Event, bool)
 func SessionHook(args []string, stdin io.Reader, getenv func(string) string) int // always 0
 ```
 
-Claude: `session_id`, `prompt`. Junie: `session_id`, `prompt` (its `cwd` is ignored). Codex: JSON in the last argument, `thread-id`, first of `input-messages`; subagent ids dropped as Task 1 found.
+Claude: `session_id`, `prompt`. Junie: `session_id`, `prompt` (its `cwd` is ignored). Codex: JSON in the last argument, `thread-id`, first of `input-messages`; dropped unless `~/.codex/sessions/**/rollout-*-<id>.jsonl` exists and its first line's `thread_source` is not `subagent`; `Title` from `session_index.jsonl`.
 
 - [ ] **Step 1:** Failing tests on the `testdata/sessionlog` fixtures: `TestParseHook` (table, exact id and prompt), `TestSessionHookIsSilent` (bad JSON, bad id, no `GG_LAUNCH_ID`, unknown launch, lock held → returns 0, nothing on stdout or stderr), `TestSessionHookReturnsWithin5s` (stdin that never closes).
 - [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → ok; `go build ./cmd/gg && echo x | ./gg __session-hook claude; echo $?` → only `0`.
@@ -184,7 +185,7 @@ ConsoleConfig.DisableSessionHistory bool  `toml:"disable_session_history"`
 
 `StartAgentSession` with `rec.Record`: mint the launch id, `PutLaunch`, `Instrument` the template, write the hook files if their content differs, add `GG_LAUNCH_ID` to the environment, start, then set `Session`. The launch exists before the program starts, so an early hook finds it. Any failure on the way: start the original command. Codex: no `notify` when `$CODEX_HOME/config.toml` (default `~/.codex`) sets one; the reader of Task 7 finds the id instead. Agents that cannot resume (kimi, antigravity, custom) get a conversation at once with `ID ""`, `NoResume "agent"`.
 
-Title: the session-state watcher already reads the terminal title. For claude, when it changes, strip the leading glyph and space and `Apply` it as `Title`; ignore `Claude Code` and an empty one.
+Title: the session-state watcher already reads the terminal title. For claude and junie, when it changes, strip the leading glyph and space and `Apply` it as `Title`; ignore `Claude Code`, `Junie` and an empty one.
 
 - [ ] **Step 1:** Failing tests with a stub agent named `claude` (an `sh` script on a temp `PATH` that reads its `--settings` file and runs the hook): `TestStartAgentIsRecorded`; `TestStartSurvivesBrokenStore` (state directory read-only → session runs, original command); `TestOriginalCommandWhenDisabled` (argv has no `--settings`); `TestDefaultTitleIgnored`; and `TestOnlyStartAgentIsRecorded`, a table over worker (`agent_start`), commit message, review, conflict, conflict-complete, interactive task, `StartToolSession`, plain terminal → store empty.
 - [ ] **Step 2:** Run → FAIL. **Step 3:** Implement, with `settingDocs` entries. The approval box (TUI and page) gains the line `gg adds a hook that records this session for alt+r`.
@@ -293,7 +294,7 @@ func (m Model) resumeSession(row domain.SessionLogRow, yolo bool) (Model, tea.Cm
 
 - The template is the saved one; for a typed row the first configured session command of that agent and mode, else `exttool.PlainCommand`. `SetYolo` to the asked mode, then `Resume`, then `Instrument`.
 - Approval is keyed on the template before the id is added, so each mode is asked once per repository.
-- Order: here → `openSessionAnywhere`; elsewhere → refuse; worktree there → same repository starts at once, a member adopts then starts, another repository goes through `guardedReRoot` and starts when its snapshot lands; worktree gone → modal `cancel` / `resume in main checkout`; repository gone → refuse with the path.
+- Order: here → `openSessionAnywhere`; elsewhere → refuse; worktree there → same repository starts at once, a member adopts then starts, another repository goes through `guardedReRoot` and starts when its snapshot lands; worktree gone → modal `cancel` / `resume in main checkout` (refused with the reason unless `ResumesElsewhere`); repository gone → refuse with the path.
 - Liveness is read again right before the start, under the store lock, and the new launch written with `Conv` set: the second of two resumes sees it and is refused.
 
 - [ ] **Step 1:** Failing tests: `TestResumeKeepsMode`, `TestCtrlYSwitchesModeAndAsksApproval`, `TestResumeNeverSendsPrompt` (argv of the stub), `TestResumeInMemberStaysInWorkspace`, `TestResumeElsewhereSwitchesThenStarts`, `TestSwitchRefusedStartsNothing`, `TestRemovedWorktreeOpensOnCancel`, `TestResumeRunningOpensConsole`, `TestTypedRunningOpensTerminal`, `TestResumeTwiceStartsOnce`, `TestBranchChangedIsSaid`.
