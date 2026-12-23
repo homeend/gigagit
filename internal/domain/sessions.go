@@ -176,7 +176,10 @@ func (s *Service) startSessionPrompt(ctx context.Context, tc config.ToolCommand,
 		return nil, err
 	}
 	if log != nil {
-		line, more, ok := log.amend(resolved)
+		line, more, ok, err := log.amend(resolved)
+		if err != nil {
+			return nil, err
+		}
 		if ok {
 			resolved, env = line, append(append([]string(nil), env...), more...)
 		} else {

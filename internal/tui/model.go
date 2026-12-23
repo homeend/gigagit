@@ -835,6 +835,10 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(clipCmd, waitSessionCmd(m.console, msg.id, msg.gen))
 	case sessionsChangedMsg:
 		return m.onSessionsChanged()
+	case sessionLogMsg:
+		return m.onSessionLog(msg)
+	case sessionLogTickMsg:
+		return m.onSessionLogTick(msg)
 	case sessionActivityMsg:
 		return m.onSessionActivity()
 	case webStartedMsg:

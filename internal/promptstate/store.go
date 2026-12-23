@@ -50,6 +50,11 @@ type Store interface {
 	RepoGrouped() bool
 	// SetRepoGrouped persists it.
 	SetRepoGrouped(on bool) error
+	// SessionLogByRepo reports whether the agent sessions window opens
+	// grouped by repository.
+	SessionLogByRepo() bool
+	// SetSessionLogByRepo persists it.
+	SetSessionLogByRepo(on bool) error
 	// TaskLaunchChoice returns the AI-task launch dialog's last choice for kind.
 	TaskLaunchChoice(kind string) (TaskLaunch, bool)
 	// SetTaskLaunchChoice persists it.

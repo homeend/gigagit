@@ -91,6 +91,10 @@ func TestSearchKeepsGroups(t *testing.T) {
 	t.Parallel()
 	wantLog(t, SessionLogQuery{Text: "anchors"}, sampleLog(), "junie/a", "Dec 23", " [gg-notes]", "  main @/work/gg-notes", "   junie/a")
 	wantLog(t, SessionLogQuery{Text: "gg-notes junie"}, sampleLog(), "junie/a", "Dec 23", " [gg-notes]", "  main @/work/gg-notes", "   junie/a")
+	// "gack" is scattered over every /work/gigagit/.claude/worktrees path: no
+	// match there.
+	wantLog(t, SessionLogQuery{Text: "gack"}, sampleLog(), "")
+	wantLog(t, SessionLogQuery{Text: "worktrees/wf"}, sampleLog(), "claude/filters", "Dec 22", " [gigagit]", "  fix/workspace-filter @/work/gigagit/.claude/worktrees/wf", "   claude/filters")
 	wantLog(t, SessionLogQuery{Text: "zzzz"}, sampleLog(), "")
 	wantLog(t, SessionLogQuery{}, nil, "")
 }

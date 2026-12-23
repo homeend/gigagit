@@ -174,6 +174,7 @@ func (s *FileStore) ClaimResume(l Launch, alive func(Launch) bool) error {
 			}
 		}
 		d.put(l)
+		d.touch(l, l.Conv, l.Started) // the row has the new mode and place at once
 		return true, nil
 	})
 }

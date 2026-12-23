@@ -1045,6 +1045,9 @@ func (m Model) updateConsoleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd, bool) {
 		nm, cmd := m.openSessionsPopup(false)
 		return nm, cmd, true
 	}
+	if nm, cmd, ok := m.sessionLogKey(key); ok {
+		return nm, cmd, true
+	}
 	if m.console == nil {
 		return m, nil, false
 	}

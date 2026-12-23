@@ -299,6 +299,7 @@ func globalBindings() []footerBinding {
 		{"reload", "r", i18n.T("[r] reload"), func(m Model) bool { return !m.running && !m.loading }, scopeGlobal},
 		{"help", "?", i18n.T("[?] help"), func(Model) bool { return true }, scopeGlobal},
 		{"quit", "q", i18n.T("[q] quit"), func(Model) bool { return true }, scopeGlobal},
+		{"session-history", "alt+r", i18n.T("[alt+r] all sessions"), Model.opsIdle, scopeGlobal},
 	}
 }
 

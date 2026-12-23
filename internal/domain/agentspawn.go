@@ -27,6 +27,7 @@ type SpawnRecord struct {
 	// asks for it: every other start is somebody's helper, not the user's
 	// own conversation.
 	Record bool
+	resume *ResumePlan // set by ResumeSession
 }
 
 // spawnRegistry is process-global, like Sessions(): it survives reRoot.

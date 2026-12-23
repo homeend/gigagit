@@ -32,6 +32,8 @@ type records struct {
 	MdDiff MdDiff `toml:"tui_md_diff,omitempty"`
 	// RepoGrouped is the TUI repo switcher's ctrl+g grouping (see repogrouped.go).
 	RepoGrouped bool `toml:"tui_repo_grouped,omitempty"`
+	// SessionLogByRepo is the agent sessions window's grouping (see sessionlog.go).
+	SessionLogByRepo bool `toml:"session_log_by_repo,omitempty"`
 	// TaskLaunch is the AI-task launch dialog's last choice per kind.
 	TaskLaunch map[string]TaskLaunch `toml:"task_launch,omitempty"`
 	// DeclinedToolUpdates holds ToolUpdateID values answered "Keep mine".

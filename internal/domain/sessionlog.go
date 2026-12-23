@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"hash/fnv"
 	"os"
 	"path/filepath"
@@ -56,21 +57,36 @@ func (s *Service) beginLaunch(ctx context.Context, tc config.ToolCommand, dir st
 		ID: newLaunchID(), Agent: agent, Label: tc.Name, Name: rec.Name, Command: tc.Command,
 		Yolo: exttool.HasYolo(agent, tc.Command), Place: s.sessionPlaceOf(ctx, dir), Started: clock.Now(),
 	}}
+	if p := rec.resume; p != nil {
+		l.launch.Agent, l.launch.Conv, l.launch.Command, l.launch.Yolo = p.agent, p.conv, p.Approve, p.yolo
+	}
 	return l
 }
 
 // amend is the command line and environment the program starts with: the
 // agent's hook added where gg knows how, else the line as it is and the
-// launch itself as the row. nil = the launch could not be stored.
-func (l *launchLog) amend(line string) (string, []string, bool) {
-	out, ok := instrumentLaunch(l.launch.Agent, line)
-	if !ok {
-		out, l.launch.NoResume = line, agenthist.NoResumeAgent
+// launch itself as the row. ok=false: the launch could not be stored, the
+// program starts without it. An error refuses the start: the conversation to
+// resume is open in another session.
+func (l *launchLog) amend(line string) (out string, env []string, ok bool, err error) {
+	out, hooked := instrumentLaunch(l.launch.Agent, line)
+	env = []string{LaunchIDEnv + "=" + l.launch.ID}
+	if l.launch.Conv != "" {
+		switch err := l.store.ClaimResume(l.launch, launchAlive); {
+		case errors.Is(err, agenthist.ErrRunning):
+			return "", nil, false, ErrSessionRunning
+		case err != nil:
+			return line, nil, false, nil
+		}
+		return out, env, true, nil
+	}
+	if !hooked {
+		l.launch.NoResume = agenthist.NoResumeAgent
 	}
 	if l.store.PutLaunch(l.launch) != nil {
-		return line, nil, false
+		return line, nil, false, nil
 	}
-	return out, []string{LaunchIDEnv + "=" + l.launch.ID}, true
+	return out, env, true, nil
 }
 
 // started binds the launch to its session; a failed start is forgotten.

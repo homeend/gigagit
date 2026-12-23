@@ -50,7 +50,7 @@ type SessionLogLine struct {
 // fields are the texts a search looks in, each on its own: a word scattered
 // over a title and a path is no match.
 func (r *SessionLogRow) fields() []string {
-	f := []string{r.Title, r.Name, r.Agent, r.Label, r.Branch, r.Repo, r.Worktree}
+	f := []string{r.Title, r.Name, r.Agent, r.Label, r.Branch, r.Repo}
 	if r.Yolo {
 		f = append(f, "yolo")
 	}
@@ -61,6 +61,7 @@ func (r *SessionLogRow) fields() []string {
 type searchWord struct {
 	text    string
 	negated bool
+	fuzzy   bool
 }
 
 // scoreRow: every term matches some field; a !term matches none.
@@ -68,13 +69,22 @@ func scoreRow(words []searchWord, r *SessionLogRow) (int, bool) {
 	total := 0
 	for _, w := range words {
 		best, hits, fields := 0, 0, r.fields()
+		// A path is long enough to hold nearly any word's letters in order:
+		// there the word must stand as written.
+		path := w.text
+		if w.fuzzy {
+			path = "'" + path
+		}
+		if s, ok := fuzzy.Score(path, r.Worktree); ok {
+			best, hits = s, 1
+		}
 		for _, f := range fields {
 			if s, ok := fuzzy.Score(w.text, f); ok {
 				best = max(best, s)
 				hits++
 			}
 		}
-		if hits == 0 || (w.negated && hits < len(fields)) {
+		if hits == 0 || (w.negated && hits < len(fields)+1) {
 			return 0, false
 		}
 		total += best
@@ -92,7 +102,7 @@ func SessionLogTree(rows []SessionLogRow, q SessionLogQuery) (lines []SessionLog
 	var words []searchWord
 	for _, w := range strings.Fields(q.Text) {
 		if ts := fuzzy.Parse(w).Terms; len(ts) == 1 {
-			words = append(words, searchWord{w, ts[0].Negate})
+			words = append(words, searchWord{w, ts[0].Negate, ts[0].Kind == fuzzy.Fuzzy})
 		}
 	}
 	type hit struct {
