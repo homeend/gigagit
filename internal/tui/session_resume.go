@@ -74,6 +74,7 @@ func (p *sessionLogPopup) resume(m Model, other bool) (Model, tea.Cmd) {
 // the one on screen, after the adopt in a workspace member, and once the
 // switch has loaded in any other.
 func (m Model) resumeSession(rs resumeStart) (Model, tea.Cmd) {
+	m = m.learnWorktree(rs.dir) // else guardedReRoot learns it: a swap, with no load for the start to wait on
 	if r, member := m.memberAt(rs.dir); member {
 		if r == m.liveRepo() {
 			return m.startResume(rs)
@@ -114,6 +115,9 @@ func (m Model) startResume(rs resumeStart) (Model, tea.Cmd) {
 	for _, w := range m.worktrees {
 		if domain.SameCheckout(w.Path, rs.dir) && rs.branch != "" && w.HeldBranch() != rs.branch {
 			now := w.HeldBranch()
+			if now == "" && !w.Detached {
+				continue // its HEAD is not known yet
+			}
 			if now == "" {
 				now = i18n.T("(detached HEAD)")
 			}

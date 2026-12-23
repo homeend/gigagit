@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Agent sessions: the first enter resumes
+
+### Fixed
+- **In a workspace, `enter` in the `alt+r` window resumes the session the first
+  time.** For a session in a linked worktree of the repository on screen, the
+  first `enter` only switched there and added a false `(detached) <worktree>` row
+  to the Branches tab; the second one started the session. Now it starts at once,
+  under its branch, and no row is added.
+- The same for a worktree gg has not listed yet (made a moment ago, or in a
+  repository of the workspace still being read), for `ctrl+\` on a session there,
+  and for tours and pasted `gg://` links. Such a worktree now shows its real
+  branch at once, and gg reads the lists again.
+
+## Slow git no longer freezes the screen after a switch
+
+### Fixed
+- **The feature checks behind the notices run in the background.** They used to
+  run git on every notice rebuild and each time the `.` menu or the command
+  palette opened, and the screen waited: with a slow `git worktree list`, gg
+  froze for seconds after a first switch to a repository of a workspace. An
+  "unavailable in this repository" notice now appears when its check is done.
+- **Starting or resuming an agent, and opening a terminal, no longer wait for a
+  worktree list.** gg read it up to four times first, for the repository's name
+  and the branch; in a repository with many worktrees or a slow disk the agent
+  came up seconds late.
+
 ## The cursor stays on its session
 
 ### Fixed

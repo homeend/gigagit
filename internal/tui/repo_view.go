@@ -12,6 +12,7 @@ import (
 	"github.com/homeend/gigagit/internal/gitwatch"
 	"github.com/homeend/gigagit/internal/i18n"
 	"github.com/homeend/gigagit/internal/model"
+	"github.com/homeend/gigagit/internal/preflight"
 	"github.com/homeend/gigagit/internal/workspace"
 )
 
@@ -95,6 +96,8 @@ type repoView struct {
 	noticeSessionDismissed map[string]bool
 	repoHealth             model.RepoHealth
 	repoHealthKnown        bool
+	featureVerdicts        []preflight.Verdict
+	verdictsDue            bool
 	toolStatuses           []domain.ToolTemplateStatus
 
 	forgeShown       bool
@@ -202,6 +205,16 @@ func (m Model) homeView() *worktreeView {
 	return nil
 }
 
+// memberWorktrees is r's worktree list: the live member's is the Model's own
+// (its slot's copy is written only when it leaves the screen, saveRepo), a
+// sleeping one's is in its slot.
+func (m Model) memberWorktrees(r *repoView) []model.Worktree {
+	if r == m.liveRepo() {
+		return m.worktrees
+	}
+	return r.worktrees
+}
+
 // memberAt is the member a path belongs to: a worktree its list names, a
 // slot it has, its main path, or (before its list landed) a path under its
 // main checkout. (nil, false) when no workspace is open or nobody owns it.
@@ -215,14 +228,14 @@ func (m Model) memberAt(path string) (*repoView, bool) {
 		if r.key == key || r.views[key] != nil {
 			return r, true
 		}
-		for _, w := range r.worktrees {
+		for _, w := range m.memberWorktrees(r) {
 			if model.KeyOf(w.Path) == key {
 				return r, true
 			}
 		}
 	}
 	for _, r := range m.ws.members {
-		if len(r.worktrees) == 0 && strings.HasPrefix(clean, r.mainPath+string(filepath.Separator)) {
+		if len(m.memberWorktrees(r)) == 0 && strings.HasPrefix(clean, r.mainPath+string(filepath.Separator)) {
 			return r, true
 		}
 	}
@@ -364,6 +377,7 @@ func (m Model) dropLiveReads() Model {
 	m.loading = m.anySourceLoading()
 	m.loadGen++
 	m.noticeGen++
+	m = m.dropVerdictsRead()
 	m.prsGen++
 	m.prsInflight = false // the list read in flight answers into the old generation: it must not hold the slot
 	m.forgeGen++          // a PR read or a send planned for the leaving member must not land in the arriving one
@@ -423,9 +437,11 @@ func (r *repoView) bareMain(path string) bool {
 // learnWorktree adds path to the list of the member it belongs to when it
 // is a linked worktree of that member the list does not hold yet (made a
 // moment ago, moved, not reloaded): the `.git` FILE of a linked worktree
-// names its per-worktree git dir under the member's common dir — one file
-// read, no git. The next list read replaces the provisional entry (no
-// branch yet). Anything else is left alone.
+// names its per-worktree git dir under the member's common dir — file reads,
+// no git. The entry holds what the files say of its HEAD, and the member's
+// lists are read again (Model.learned), which replaces it. Anything else is
+// left alone. A caller that asks memberAt or inRepo where a path belongs
+// before it switches there learns it first.
 func (m Model) learnWorktree(path string) Model {
 	if m.ws == nil {
 		return m
@@ -449,7 +465,8 @@ func (m Model) learnWorktree(path string) Model {
 		if model.KeyOf(cd) != key {
 			continue
 		}
-		w := model.Worktree{Path: filepath.Clean(path)}
+		w := domain.WorktreeAt(path)
+		m.learned = r
 		if r == m.liveRepo() {
 			m.worktrees = append(m.worktrees, w)
 			m.bfMemo.invalidate()
@@ -576,6 +593,7 @@ func (m Model) saveRepo() Model {
 	r.bfSlotUnsaved = m.bfSlotUnsaved
 	r.notices, r.driftNotices, r.noticesUnread, r.noticeSessionDismissed = m.notices, m.driftNotices, m.noticesUnread, m.noticeSessionDismissed
 	r.repoHealth, r.repoHealthKnown, r.toolStatuses = m.repoHealth, m.repoHealthKnown, m.toolStatuses
+	r.featureVerdicts, r.verdictsDue = m.featureVerdicts, m.verdictsDue
 	if m.gitCommonDir != "" {
 		r.commonDir = m.gitCommonDir
 	}
@@ -627,6 +645,7 @@ func (m Model) loadRepo(r *repoView) Model {
 		m.noticeSessionDismissed = map[string]bool{}
 	}
 	m.repoHealth, m.repoHealthKnown, m.toolStatuses = r.repoHealth, r.repoHealthKnown, r.toolStatuses
+	m.featureVerdicts, m.verdictsDue = r.featureVerdicts, r.verdictsDue
 	m.gitCommonDir = r.commonDir
 	m.forgeShown, m.forgeProvider, m.forgeProbeKicked = r.forgeShown, r.forgeProvider, r.forgeProbeKicked
 	m.interrupted, m.keptSendBody = r.interrupted, r.keptSendBody

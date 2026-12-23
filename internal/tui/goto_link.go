@@ -154,6 +154,7 @@ func (m Model) switchToLink(p *gotoCommitPopup, sw gotoLinkSwitch) (Model, tea.C
 	// A worktree of this repository is a slot swap (guardedReRoot's fast
 	// path): the repo's previews are loaded already, so --at needs no
 	// previews read; another repository reloads and waits for its first.
+	m = m.learnWorktree(sw.checkout) // one the lists do not hold yet is a swap too
 	fast := m.home != "" && (m.isRepoWorktree(sw.checkout) || m.isMemberWorktree(sw.checkout))
 	nm, cmd := m.guardedReRoot(sw.checkout, false, true)
 	m = nm.(Model)

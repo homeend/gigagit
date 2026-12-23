@@ -110,6 +110,7 @@ func paletteCommands() []paletteCommand {
 
 // openCommandPalette pushes the palette onto the layer stack.
 func (m Model) openCommandPalette() (Model, tea.Cmd) {
+	m = m.recheckDisabledFeatures()
 	return m.pushLayer(&commandPalette{cmds: m.availablePaletteCommands()}), nil
 }
 

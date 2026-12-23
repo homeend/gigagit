@@ -91,11 +91,12 @@ func (e brEntry) detached() bool { return e.wt != "" && !e.sub() }
 
 // detachedWorktrees are the worktrees no branch row stands for: not bare,
 // and holding no branch (HeldBranch — a paused rebase of a branch keeps that
-// branch's row). In worktree-list order.
+// branch's row). One whose HEAD is not known yet (domain.WorktreeAt) is not
+// called detached. In worktree-list order.
 func (m Model) detachedWorktrees() []model.Worktree {
 	var out []model.Worktree
 	for _, w := range m.worktrees {
-		if !w.Bare && w.HeldBranch() == "" {
+		if !w.Bare && w.HeldBranch() == "" && (w.Detached || w.Head != "") {
 			out = append(out, w)
 		}
 	}

@@ -152,6 +152,7 @@ func (m Model) applyRepoHealth(msg repoHealthMsg) (Model, tea.Cmd) {
 	}
 	m.repoHealth = msg.health
 	m.repoHealthKnown = true
+	m.verdictsDue = true // read apart (feature_verdicts.go): their git may be slow, and nothing here waits for it
 	// The common dir is the branch-filter promptstate key, and this is where it
 	// first resolves — the load that normally sticks (bfSlotsLoaded keeps later
 	// probes from re-reading and clobbering an alt+N made since).
@@ -268,7 +269,7 @@ func (m Model) rebuildHealthNotices() []notice {
 	if n := wslInteropNotice(m.clipAvail, m.repoHealth.GitCommonDir); n != nil && !dismissed[n.id] && !m.noticeSessionDismissed[n.id] {
 		next = append(next, *n)
 	}
-	for _, n := range featureDisabledNotices(m.svc, m.repoHealth.GitCommonDir) {
+	for _, n := range noticesForVerdicts(m.featureVerdicts, m.repoHealth.GitCommonDir) {
 		if !dismissed[n.id] && !m.noticeSessionDismissed[n.id] {
 			next = append(next, n)
 		}
@@ -281,25 +282,13 @@ func (m Model) rebuildHealthNotices() []notice {
 // per feature, so fixing one feature never silences another's notice.
 const noticeFeatureDisabledPrefix = "feature_disabled_"
 
-// featureDisabledNotices returns one standing notice per feature whose
-// preflight verdict is not Satisfied. A Required-Unsatisfiable feature never
-// reaches here — Preflight (internal/tui/preflight.go) refuses to launch the
-// UI at all in that case — so what shows up is an Optional feature gg quietly
-// ran without (Unsatisfiable), or one the user chose to Skip at the migration
-// prompt (Repairable). svc.Preflight re-validates its cache against the repo
-// on every call (one cheap for-each-ref for the store markers), so this call
-// shells out but stays cheap on every rebuild.
-func featureDisabledNotices(svc *domain.Service, repoKey string) []notice {
-	vs, err := svc.Preflight(context.Background())
-	if err != nil {
-		return nil // best-effort, like every other health-derived notice
-	}
-	return noticesForVerdicts(vs, repoKey)
-}
-
-// noticesForVerdicts is the pure half of featureDisabledNotices. A Silent
-// feature never raises a notice: its absence (no forge CLI on this box) is
-// the normal case, not a problem to report.
+// noticesForVerdicts returns one standing notice per feature whose preflight
+// verdict is not Satisfied. A Required-Unsatisfiable feature never reaches
+// here — Preflight (internal/tui/preflight.go) refuses to launch the UI at all
+// in that case — so what shows up is an Optional feature gg quietly ran
+// without (Unsatisfiable), or one the user chose to Skip at the migration
+// prompt (Repairable). A Silent feature never raises a notice: its absence (no
+// forge CLI on this box) is the normal case, not a problem to report.
 func noticesForVerdicts(vs []preflight.Verdict, repoKey string) []notice {
 	var out []notice
 	for _, v := range vs {

@@ -4815,11 +4815,43 @@ other repository goes through `guardedReRoot` with `consoleSwitch.start`, run by
 `settleConsole`; approval comes after the switch. The question about a removed
 worktree opens on cancel.
 
+**A resume or a console across a switch** starts at once when the switch is a
+slot swap and waits for the load when it is a reRoot (`consoleSwitch`), so
+whoever asks `memberAt` / `inRepo` first must get `guardedReRoot`'s answer:
+`memberAt` reads the live member's list from the Model (`memberWorktrees`; the
+slot's copy is written only by `saveRepo`), and the caller runs `learnWorktree`
+before asking. A learned entry holds the HEAD its files name
+(`domain.WorktreeAt`), and `Model.learned` makes the Update tail read that
+member's lists again; one whose HEAD is unknown gets no detached row.
+
 **gg web** (`sessionlog_http.go`, `static/sessionlog.js`): the page names a
 session by its key only. A 409 carries a `reason`; `switch` makes the page go to
 the worktree and repeat the request, over a reload through `switchCarry` →
 `gg-resume`. A click repaints the rows, so a double click is read from
 `click.detail`, never `dblclick`.
+
+### The main checkout without a worktree list (2026-12-24)
+
+`Service.mainPath` is the first entry of `git worktree list` from the common git
+dir alone: a `.git` directory's parent is what git prints. Any other common dir
+(bare, submodule, separate git dir) falls back to the list, which looks into
+every worktree. `MainCheckoutName`, `RepoConfigPaths` and `sessionHistoryOff` use
+it, and `sessionPlaceOf` takes the branch from the checkout's files
+(`WorktreeAt`), so a session start reads no list. `RepoMainPath` differs on
+purpose: for a submodule it is the checkout, where git's list names the git dir.
+
+### Feature verdicts in the TUI (2026-12-24)
+
+`domain.Preflight` runs git and holds `preflightMu` while it does, so the UI
+thread never calls it or `FeatureEnabled`: both wait for a read in flight.
+`feature_verdicts.go` keeps the last verdicts on the Model (per member in
+`repoView`). A landed health read sets `verdictsDue`, the Update tail reads them
+(`readDueVerdicts`), and `applyFeatureVerdicts` rebuilds the notices. The `.`
+menu, the palette and the notices window make them due again while one keeps a
+feature away (another gg may have migrated; `recheckDisabledFeatures`). A read
+dropped by a member switch is due again. An unknown verdict reads as available;
+the query behind the entry point asks domain itself. The pre-launch gate
+(`tui.Preflight`) runs before the UI and is unchanged.
 
 ### Agent console: UTF-8 in OSC payloads (fix, 2026-09-24)
 

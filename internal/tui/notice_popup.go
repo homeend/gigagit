@@ -31,6 +31,7 @@ func (p *noticePopup) noteSaved(path string) { p.saved = path }
 // tick stops re-arming on its next fire).
 func (m Model) openNoticeCenter() (Model, tea.Cmd) {
 	m.noticesUnread = false
+	m = m.recheckDisabledFeatures()                        // …and so does a feature another gg repaired
 	return m.pushLayer(&noticePopup{}), m.lockRecheckCmd() // a lock gone since its notice retracts while the dialog is open
 
 }

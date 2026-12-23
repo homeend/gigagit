@@ -25,6 +25,7 @@ import (
 	"github.com/homeend/gigagit/internal/hunkpick"
 	"github.com/homeend/gigagit/internal/i18n"
 	"github.com/homeend/gigagit/internal/model"
+	"github.com/homeend/gigagit/internal/preflight"
 	"github.com/homeend/gigagit/internal/promptstate"
 	"github.com/homeend/gigagit/internal/rebaseplan"
 	"github.com/homeend/gigagit/internal/repogate"
@@ -114,9 +115,10 @@ type Model struct {
 	wsCfg           config.Config // the process-wide config source: the workspace's settings repository, else the repo's own
 	viewed          model.CheckoutKey
 	home            model.CheckoutKey
-	viewKick        bool // switchView ran; the Update tail launches viewKickCmd once
-	memberWatchKick bool // a member went to sleep or loaded; the Update tail starts the member watchers it lacks (member_watch.go)
-	memberFirstLive bool // a member is on screen for the first time; the Update tail reads its whole repository
+	viewKick        bool      // switchView ran; the Update tail launches viewKickCmd once
+	memberWatchKick bool      // a member went to sleep or loaded; the Update tail starts the member watchers it lacks (member_watch.go)
+	learned         *repoView // learnWorktree added an entry to this member's list; the Update tail reads its lists again
+	memberFirstLive bool      // a member is on screen for the first time; the Update tail reads its whole repository
 	// walkGroupSeq numbers the window groups alt+q's plain stop creates
 	// (windowState.group); monotonic for the process.
 	walkGroupSeq int
@@ -139,9 +141,13 @@ type Model struct {
 	noticeSessionDismissed map[string]bool         // "Not now" ids; cleared on reRoot (re-evaluated next load)
 	repoHealth             model.RepoHealth        // last health snapshot (Settings Commit-graph row)
 	repoHealthKnown        bool                    // false until the first repoHealthMsg lands
-	clipAvail              clipboard.Availability  // cached probe result; rebuildNotices reuses it on a language switch
-	pendingNoticeConfig    *engine.SetGitConfig    // chained after WriteCommitGraph succeeds
-	refreshHealthAfterOp   bool                    // re-read repo health once the op (incl. its chain) finishes
+	featureVerdicts        []preflight.Verdict     // the repository's feature verdicts, nil until read (feature_verdicts.go)
+	verdictsDue            bool                    // they are to be read (again): the Update tail does
+	verdictsInflight       bool
+	verdictsGen            int
+	clipAvail              clipboard.Availability // cached probe result; rebuildNotices reuses it on a language switch
+	pendingNoticeConfig    *engine.SetGitConfig   // chained after WriteCommitGraph succeeds
+	refreshHealthAfterOp   bool                   // re-read repo health once the op (incl. its chain) finishes
 
 	cfg         config.Config
 	opLog       *opLog            // operation-log file + span-sink lifecycle; the , Settings toggle
@@ -713,6 +719,24 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		next.memberWatchKick = false
 		cmd = tea.Batch(cmd, next.unreadMemberLoads(), next.memberWatchStarts()) // sleeping members get their own watchers (member_watch.go)
 	}
+	if next.verdictsDue && !next.webActive { // blocked: as viewKick
+		var read tea.Cmd
+		next, read = next.readDueVerdicts()
+		cmd = tea.Batch(cmd, read)
+	}
+	if r := next.learned; r != nil && !next.webActive { // blocked: as viewKick
+		next.learned = nil
+		switch {
+		case r != next.liveRepo():
+			if r.svc != nil && !r.missing {
+				cmd = tea.Batch(cmd, memberLoadCmd(r))
+			}
+		case !next.memberFirstLive: // else the full read below
+			var lists tea.Cmd
+			next, lists = next.reloadSourcesCmd([]sourceKey{srcBranches, srcWorktrees}, reloadOpts{})
+			cmd = tea.Batch(cmd, lists)
+		}
+	}
 	if next.memberFirstLive && !next.webActive { // blocked: as viewKick
 		// A member on screen for the first time: everything the single
 		// repository reads at start — every source, the health probe (the
@@ -1061,6 +1085,8 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cleared
 	case repoHealthMsg:
 		return m.applyRepoHealth(msg)
+	case featureVerdictsMsg:
+		return m.applyFeatureVerdicts(msg)
 	case lockRecheckMsg:
 		return m.applyLockRecheck(msg), nil
 	case toolStatusesMsg:
@@ -5582,7 +5608,9 @@ func (m Model) reRoot(path string) (tea.Model, tea.Cmd) {
 	m.versionsGen++  // drop any in-flight branch-versions popup read from the old repo
 	m.noticeSessionDismissed = map[string]bool{}
 	m.repoHealthKnown = false
-	m.toolStatuses = nil // re-read for the new repo's config (batched below)
+	m = m.dropVerdictsRead()
+	m.featureVerdicts, m.verdictsDue = nil, false // the new repo's health asks for its own
+	m.toolStatuses = nil                          // re-read for the new repo's config (batched below)
 	m.pendingNoticeConfig = nil
 	m.refreshHealthAfterOp = false
 	m.previews = nil // the old repo's saved previews must not linger in the new one

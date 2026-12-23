@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"path/filepath"
-
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/homeend/gigagit/internal/domain"
@@ -28,13 +26,7 @@ func (m Model) inRepo(info domain.SessionInfo) bool {
 		_, ok := m.memberAt(info.Dir) // any member's worktree: the workspace is one repository to the walks
 		return ok
 	}
-	dir := filepath.Clean(info.Dir)
-	for _, w := range m.worktrees {
-		if filepath.Clean(w.Path) == dir {
-			return true
-		}
-	}
-	return false
+	return m.isRepoWorktree(info.Dir) // guardedReRoot's rule: the two must agree on what is a switch
 }
 
 // repoSessions keeps the sessions of this repository.
@@ -64,6 +56,7 @@ func (m Model) openSessionAnywhere(id domain.SessionID) (Model, tea.Cmd) {
 	if !ok {
 		return m.openConsole(id) // a gone session says so there
 	}
+	m = m.learnWorktree(s.Info().Dir) // else guardedReRoot learns it: a swap, with no load for the console to wait on
 	if r, member := m.memberAt(s.Info().Dir); member && r != m.liveRepo() {
 		// Another member's session: an ADOPT into that member (spec §4 —
 		// ctrl+\ moves home, as R and a link do), then its console.

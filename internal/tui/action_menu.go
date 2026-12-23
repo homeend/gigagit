@@ -929,6 +929,7 @@ func (a *actionMenu) move(d int) {
 // openActionMenu builds the menu from the available actions, narrowed by the
 // menu_actions allowlist when set.
 func (m Model) openActionMenu() Model {
+	m = m.recheckDisabledFeatures()
 	rows := availableActions(m)
 	if ids := m.cfg.UI.MenuActions; len(ids) > 0 {
 		byID := make(map[string]actionRow, len(rows))
