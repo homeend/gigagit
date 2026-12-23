@@ -19,6 +19,15 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   and for tours and pasted `gg://` links. Such a worktree now shows its real
   branch at once, and gg reads the lists again.
 
+## Slow git no longer freezes the screen after a switch
+
+### Fixed
+- **The feature checks behind the notices run in the background.** They used to
+  run git on every notice rebuild and each time the `.` menu or the command
+  palette opened, and the screen waited: with a slow `git worktree list`, gg
+  froze for seconds after a first switch to a repository of a workspace. An
+  "unavailable in this repository" notice now appears when its check is done.
+
 ## The cursor stays on its session
 
 ### Fixed

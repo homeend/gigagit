@@ -42,17 +42,10 @@ const (
 // this repository. The spec's frontend table says a disabled feature's keys
 // are INERT — a menu row that opens a popup only to print ErrFeatureDisabled
 // is not inert — so every versions entry point consults this, mirroring what
-// the web frontend already does in sidebar.js/palette.js. Fails OPEN on a nil
-// service (bare test Models) and on a probe failure (domain.FeatureEnabled's
-// own contract), so a transient git error never hides the feature.
-//
-// Cheap after the first call: domain caches the verdicts for the Service's
-// lifetime, so this costs at most one preflight probe per repo root.
+// the web frontend already does in sidebar.js/palette.js. Answered from the
+// verdicts read last (featureEnabled): menus ask on the UI thread.
 func (m Model) versionsFeatureEnabled() bool {
-	if m.svc == nil {
-		return true
-	}
-	return m.svc.FeatureEnabled(context.Background(), domain.FeatureVersions)
+	return m.featureEnabled(domain.FeatureVersions)
 }
 
 // versionsLoadedMsg carries a branch's recorded versions (both the initial

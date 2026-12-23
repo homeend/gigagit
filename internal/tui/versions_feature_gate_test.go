@@ -15,6 +15,17 @@ import (
 // feature Unsatisfiable, which is the state the spec says must leave the
 // feature's TUI entry points INERT.
 func versionsGateService(markerFormat int) *domain.Service {
+	return domain.New(&git.Repo{Runner: versionsGateRunner(markerFormat)})
+}
+
+// gated is m with that service and its verdicts landed.
+func gated(m Model, markerFormat int) Model {
+	m.svc = versionsGateService(markerFormat)
+	nm, _ := m.Update(m.featureVerdictsCmd()())
+	return nm.(Model)
+}
+
+func versionsGateRunner(markerFormat int) *gitexec.FakeRunner {
 	f := gitexec.NewFakeRunner()
 	f.SetResponse("git version", gitexec.Result{Stdout: "git version 2.45.0\n"})
 	out := ""
@@ -22,7 +33,7 @@ func versionsGateService(markerFormat int) *domain.Service {
 		out = git.MetaRef(domain.StoreVersions, markerFormat) + "\x00deadbeef\x00\n"
 	}
 	f.SetResponse("git for-each-ref (gg)", gitexec.Result{Stdout: out})
-	return domain.New(&git.Repo{Runner: f})
+	return f
 }
 
 // TestBranchVersionsRowAbsentWhenTheFeatureIsDisabled is the inertness guard.
@@ -34,9 +45,7 @@ func TestBranchVersionsRowAbsentWhenTheFeatureIsDisabled(t *testing.T) {
 	t.Parallel()
 
 	newModel := func(markerFormat int) Model {
-		m := branchMergeModel()
-		m.svc = versionsGateService(markerFormat)
-		return m
+		return gated(branchMergeModel(), markerFormat)
 	}
 
 	// Control: a readable store keeps the row, so the assertion below is about
@@ -69,13 +78,12 @@ func TestVersionsPaletteEntryAbsentWhenTheFeatureIsDisabled(t *testing.T) {
 		t.Fatal("no palette entry declares the versions feature — the filter has gone blind")
 	}
 
-	m := branchMergeModel()
-	m.svc = versionsGateService(0)
+	m := gated(branchMergeModel(), 0)
 	if !has(m.availablePaletteCommands()) {
 		t.Error("an enabled versions feature must keep its palette entry")
 	}
 
-	m.svc = versionsGateService(domain.VersionsFormat + 1)
+	m = gated(m, domain.VersionsFormat+1)
 	if has(m.availablePaletteCommands()) {
 		t.Error("a disabled versions feature still offers its palette entry")
 	}
@@ -86,8 +94,7 @@ func TestVersionsPaletteEntryAbsentWhenTheFeatureIsDisabled(t *testing.T) {
 // cannot open a popup that can only fail.
 func TestOpenVersionsIsInertWhenTheFeatureIsDisabled(t *testing.T) {
 	t.Parallel()
-	m := branchMergeModel()
-	m.svc = versionsGateService(domain.VersionsFormat + 1)
+	m := gated(branchMergeModel(), domain.VersionsFormat+1)
 
 	if got, cmd := m.openBranchVersions("main", false, false); cmd != nil || layerOf[*versionsPopup](got) != nil {
 		t.Error("openBranchVersions must be inert when the feature is disabled")

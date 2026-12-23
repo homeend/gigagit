@@ -12,6 +12,7 @@ import (
 	"github.com/homeend/gigagit/internal/gitwatch"
 	"github.com/homeend/gigagit/internal/i18n"
 	"github.com/homeend/gigagit/internal/model"
+	"github.com/homeend/gigagit/internal/preflight"
 	"github.com/homeend/gigagit/internal/workspace"
 )
 
@@ -95,6 +96,8 @@ type repoView struct {
 	noticeSessionDismissed map[string]bool
 	repoHealth             model.RepoHealth
 	repoHealthKnown        bool
+	featureVerdicts        []preflight.Verdict
+	verdictsDue            bool
 	toolStatuses           []domain.ToolTemplateStatus
 
 	forgeShown       bool
@@ -374,6 +377,7 @@ func (m Model) dropLiveReads() Model {
 	m.loading = m.anySourceLoading()
 	m.loadGen++
 	m.noticeGen++
+	m = m.dropVerdictsRead()
 	m.prsGen++
 	m.prsInflight = false // the list read in flight answers into the old generation: it must not hold the slot
 	m.forgeGen++          // a PR read or a send planned for the leaving member must not land in the arriving one
@@ -589,6 +593,7 @@ func (m Model) saveRepo() Model {
 	r.bfSlotUnsaved = m.bfSlotUnsaved
 	r.notices, r.driftNotices, r.noticesUnread, r.noticeSessionDismissed = m.notices, m.driftNotices, m.noticesUnread, m.noticeSessionDismissed
 	r.repoHealth, r.repoHealthKnown, r.toolStatuses = m.repoHealth, m.repoHealthKnown, m.toolStatuses
+	r.featureVerdicts, r.verdictsDue = m.featureVerdicts, m.verdictsDue
 	if m.gitCommonDir != "" {
 		r.commonDir = m.gitCommonDir
 	}
@@ -640,6 +645,7 @@ func (m Model) loadRepo(r *repoView) Model {
 		m.noticeSessionDismissed = map[string]bool{}
 	}
 	m.repoHealth, m.repoHealthKnown, m.toolStatuses = r.repoHealth, r.repoHealthKnown, r.toolStatuses
+	m.featureVerdicts, m.verdictsDue = r.featureVerdicts, r.verdictsDue
 	m.gitCommonDir = r.commonDir
 	m.forgeShown, m.forgeProvider, m.forgeProbeKicked = r.forgeShown, r.forgeProvider, r.forgeProbeKicked
 	m.interrupted, m.keptSendBody = r.interrupted, r.keptSendBody

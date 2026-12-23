@@ -4830,6 +4830,19 @@ the worktree and repeat the request, over a reload through `switchCarry` →
 `gg-resume`. A click repaints the rows, so a double click is read from
 `click.detail`, never `dblclick`.
 
+### Feature verdicts in the TUI (2026-12-24)
+
+`domain.Preflight` runs git and holds `preflightMu` while it does, so the UI
+thread never calls it or `FeatureEnabled`: both wait for a read in flight.
+`feature_verdicts.go` keeps the last verdicts on the Model (per member in
+`repoView`). A landed health read sets `verdictsDue`, the Update tail reads them
+(`readDueVerdicts`), and `applyFeatureVerdicts` rebuilds the notices. The `.`
+menu, the palette and the notices window make them due again while one keeps a
+feature away (another gg may have migrated; `recheckDisabledFeatures`). A read
+dropped by a member switch is due again. An unknown verdict reads as available;
+the query behind the entry point asks domain itself. The pre-launch gate
+(`tui.Preflight`) runs before the UI and is unchanged.
+
 ### Agent console: UTF-8 in OSC payloads (fix, 2026-09-24)
 
 `x/ansi`'s transition table (`parser/transition_table.go`, Osc_string and
