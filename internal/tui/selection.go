@@ -203,5 +203,14 @@ func (m Model) rowMembers(p panel) func(u int) int {
 			return ents[u].member
 		}
 	}
+	if m.groupedPanel(p) && p == panelWorktrees {
+		ents := m.worktreeEntries()
+		return func(u int) int {
+			if u < 0 || u >= len(ents) {
+				return -1
+			}
+			return ents[u].member
+		}
+	}
 	return func(int) int { return 0 }
 }

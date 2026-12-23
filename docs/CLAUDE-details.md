@@ -4295,6 +4295,15 @@ a full-screen console docks first — it would cover the Branches tab and
 snap focus back — then `activateTab(panelBranches)` +
 `selectSessionRow`); all three are in
 `consolePassthrough`/`consoleFullPassthrough`.
+The session and ◆ task sub-rows are read live from process-global lists
+that change BETWEEN messages, while a tab's cursor (`m.sel`) is a row
+number. `syncSubRows` (`session_cursor.go`) runs before each message, right
+after its dispatch and at the end: when the rows differ from the ones the
+cursors were set against, it rebuilds the old rows (`subRowsAsOf`) and moves
+each cursor to its row. Anchoring in `onSessionsChanged` would be too late —
+any message may come first, and the reload it fires would anchor on the
+already shifted list. A removed session's cursor stays under its parent
+(`subRowAnchor`; gg web: `sideFind` in `panefocus.js`).
 Every walk ends in `selectSessionRow(id)`: the Branches tab comes
 forward and its cursor lands on the session's sub-row (`branchEntry.sess`)
 without moving focus — and `renderPanel` draws that cursor DIMMED

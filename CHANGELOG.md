@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## The cursor stays on its session
+
+### Fixed
+- **A session that leaves or joins the list no longer moves the cursor.** With
+  three sessions under one branch, `X` on the middle one and the cursor moved to
+  the last, the cursor jumped to the next branch — in a workspace, to the next
+  repository — once the killed session was gone. It now stays on its row, on the
+  Branches and the Worktrees tab, also when a session starts, a headless AI task
+  ends, or a review or overview row appears above it.
+- When the cursor's own session is removed, the cursor stays under that branch:
+  on the next session there, or on the row above when it was the last one. The
+  same in gg web, where a cursor in the Worktrees section also no longer jumps to
+  the session's row under Branches.
+
 ## gg web: one look
 
 ### Removed

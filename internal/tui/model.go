@@ -210,6 +210,8 @@ type Model struct {
 	agentHost      *agentHostState                          // the agent MCP channel (agenthost.go); pointer: survives the value copy
 	quitConfirmed  bool                                     // the quit-mode sessions popup confirmed "kill all and quit"; quitFilter lets the QuitMsg through
 	sessionStates  map[domain.SessionID]domain.SessionState // last seen state per session, for exit notices
+	subRows        *subRowLists                             // the session/task sub-rows the tabs' cursors were set against (session_cursor.go)
+	subRowsAsOf    *subRowLists                             // set only on syncSubRows' copy: build the rows from these lists, not the live ones
 
 	conflict              domain.ConflictState // source of the current conflict (merge/rebase parties), for the notice
 	resumePromptShown     bool                 // one-shot: the continue/abort prompt fired for the current paused-op instance; re-arms when the state clears (maybeResumePrompt)
@@ -591,8 +593,9 @@ func (m Model) Init() tea.Cmd {
 // start link the moment startAtReady() holds (see the inline rationale
 // below).
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	nm, cmd := m.update(msg)
+	nm, cmd := m.syncSubRows().update(msg)
 	if mm, ok := nm.(Model); ok {
+		mm = mm.syncSubRows()
 		mm.syncDiffWidths()
 		mm, paused := mm.syncPausedNotices()
 		if paused != nil {
@@ -684,6 +687,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return nm, cmd
 	}
+	next = next.syncSubRows() // before anything below reads a cursor (a removed row's lands on a heading, session_cursor.go)
 	// --at fires the moment EVERY startAtReady precondition has landed —
 	// checked centrally HERE, after every dispatch, rather than at each
 	// precondition's own handler: applySteer refuses any navigate while
@@ -2466,7 +2470,11 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case srcIdentity:
 			m.identity = msg.value.(model.Identity)
 		case srcNotes:
+			was := m.subRowAnchor(panelBranches) // a branch's review and overview rows come and go with the counts
 			m.noteCounts = msg.value.(domain.NoteCounts)
+			if len(was.keys) > 0 {
+				m = m.restoreRowAnchor(panelBranches, was)
+			}
 			m = m.dropGoneOverviews(m.noteCounts)          // a deleted open overview closes (spec §9)
 			m = m.setPreviewReviews(m.filesPreviewReviews) // a PR view's Overviews block follows the counts
 			m = m.setCommitOverviews()                     // …and so does a commit's

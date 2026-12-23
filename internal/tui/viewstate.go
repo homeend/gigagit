@@ -376,6 +376,9 @@ func (l worktreeList) Key(i int) string {
 	if s := l.ents[i].sess; s != "" {
 		k += "\x00" + string(s)
 	}
+	if t := l.ents[i].task; t != "" {
+		k += "\x00" + string(t)
+	}
 	return k
 }
 
