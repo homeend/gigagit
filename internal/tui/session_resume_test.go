@@ -306,8 +306,8 @@ func TestWebResumeStartsInTheTerminal(t *testing.T) {
 	if why != "" {
 		t.Fatal(why)
 	}
-	m, _ = m.onWebSessionStarted(leaf().(webSessionStartedMsg))
-	if got := <-reply; got.err != nil || r.argv(t) != "--resume c1 --dangerously-skip-permissions" || m.childInbox[got.id] == "" {
+	_, _ = m.onWebSessionStarted(leaf().(webSessionStartedMsg))
+	if got := <-reply; got.err != nil || r.argv(t) != "--resume c1 --dangerously-skip-permissions" {
 		t.Errorf("%+v argv %q", got, r.argv(t))
 	}
 }

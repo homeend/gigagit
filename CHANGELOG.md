@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Agent sessions window
+
+### Added
+- **`alt+r` lists every agent session ever started in gg** — with Start agent,
+  or typed into a gg terminal (Claude Code, Codex, Junie) — and resumes any of
+  them after gg was closed. Rows look like the Branches tab's: repository,
+  branch and worktree, sessions, with title, time and a `yolo` mark; `tab`
+  groups by day or by repository (remembered). Typing searches titles, agents,
+  names, branches, repositories, paths and `yolo`. `ctrl+s` keeps the open
+  repository, or the open workspace, whose members come first otherwise.
+- `enter` opens a running session and resumes an ended one in its own worktree,
+  in the mode it ran in, going to its repository first when needed; `ctrl+y`
+  resumes it in the other mode (yolo ↔ not). When the worktree is gone it
+  offers the main checkout, for agents that can resume there. A session that
+  runs in another gg is not opened twice. `ctrl+x` removes a row; the agent
+  keeps its conversation.
+- gg web has the same window: `alt+r`, ☰ or the palette.
+- Not listed: commit messages, reviews, conflict and rebase helpers, and
+  one-shot runs such as `claude -p`. Other agents' sessions (Kimi,
+  Antigravity, your own commands) are listed when started with Start agent, but
+  cannot be resumed.
+- gg records the session with a hook on the agent's own command line, for that
+  run only; no agent's settings file is changed, and the approval says so.
+  `[console] history_key` changes the key, `disable_session_history = true`
+  stops the recording.
+
 ## Branch filters in a workspace
 
 ### Fixed
