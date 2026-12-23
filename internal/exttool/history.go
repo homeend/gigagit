@@ -133,6 +133,9 @@ func instrumentFor(agentID, command string, h HookSpec, goos string) (string, ma
 		}
 		arg = "--settings " + quote(h.Dir+sep+file)
 	case "junie":
+		if strings.Contains(command, "--config-location") {
+			return command, nil, false // the user's own settings
+		}
 		arg = "--config-location=" + quote(h.Dir+sep+file)
 	case "codex":
 		if strings.Contains(command, "notify") || strings.Contains(h.Exe, "'") {

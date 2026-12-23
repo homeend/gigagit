@@ -84,7 +84,7 @@ func TestInstrumentLeavesUnknownShapesAlone(t *testing.T) {
 	t.Parallel()
 	for _, c := range [][2]string{
 		{"claude", "cd x && claude"}, {"claude", "env A=1 claude"}, {"claude", "my-wrapper"}, {"claude", ""},
-		{"claude", "claude --settings x"}, {"claude", "claude --settings=x"}, {"codex", `codex -c 'notify=["x"]'`},
+		{"claude", "claude --settings x"}, {"claude", "claude --settings=x"}, {"junie", "junie --config-location=/my/cfg"}, {"junie", "junie --config-location /my/cfg"}, {"codex", `codex -c 'notify=["x"]'`},
 		{"", "claude"}, {"kimi", "kimi"},
 	} {
 		if out, files, ok := instrumentFor(c[0], c[1], hook, "linux"); ok || out != c[1] || files != nil {

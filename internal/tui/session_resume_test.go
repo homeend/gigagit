@@ -311,3 +311,21 @@ func TestWebResumeStartsInTheTerminal(t *testing.T) {
 		t.Errorf("%+v argv %q", got, r.argv(t))
 	}
 }
+
+// Another switch before the first one landed: the session asked for with the
+// first is not started in the second's repository.
+func TestSecondSwitchDropsThePendingResume(t *testing.T) {
+	r := newResumeRig(t)
+	m := resumeModel(t, loadedModel(t))
+	b, c := gittest.BasicRepo(t, "b\n"), gittest.BasicRepo(t, "c\n")
+	r.store(t, stored{id: "c1", agent: "claude", command: r.bin, repo: b, worktree: b, branch: "main"})
+	m, _ = openLog(t, m)
+	m, _ = pressAll(t, m, "enter")
+	if m.consoleSwitch.start == nil {
+		t.Fatal("no resume pending")
+	}
+	m = switchAndLoad(t, m, c)
+	if p, ok := m.topLayer().(*agentStartPopup); ok {
+		t.Errorf("asks to start %q in the wrong repository", p.pick.Command)
+	}
+}

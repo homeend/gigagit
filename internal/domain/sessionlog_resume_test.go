@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -88,5 +89,39 @@ func TestResumeNeverSendsPromptAndStartsOnce(t *testing.T) {
 	}
 	if rows, _ := SessionLog(ctx); len(rows) != 1 {
 		t.Errorf("resuming added a row: %+v", rows)
+	}
+}
+
+// A history gg cannot write cannot keep a second agent off the conversation:
+// no resume then. Serial: process-global session manager and state directory.
+func TestResumeWithoutTheClaimStartsNothing(t *testing.T) {
+	logStore(t)
+	dir := cleanDir(t)
+	plan, err := planResume(nil, agenthist.Conversation{Agent: "claude", ID: "c1", Command: "claude"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	putFile(t, filepath.Join(sessionLogRoot(os.Getenv), "agent-sessions.toml"), []byte("format = 99\n"))
+	if _, err := Open(dir).ResumeSession(context.Background(), plan, dir, "", 80, 20, nil, ""); err == nil || len(Sessions().List()) != 0 {
+		t.Errorf("started unguarded: %v, %d sessions", err, len(Sessions().List()))
+	}
+}
+
+// Quitting waits for the history: a lock left behind would block the next gg.
+func TestEndSessionsWaitsForTheHistory(t *testing.T) {
+	st := logStore(t)
+	bin, _ := stubClaude(t)
+	dir := cleanDir(t)
+	for range 4 {
+		if _, _, err := Open(dir).StartAgentSession(context.Background(), sessionTool(bin), dir, "", 80, 20, nil, "", SpawnRecord{Record: true}, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	EndSessions(context.Background())
+	if n := followers.Load(); n != 0 {
+		t.Errorf("%d writers still at work", n)
+	}
+	if ls, _, _ := st.Load(); len(ls) != 0 {
+		t.Errorf("%d launches left", len(ls))
 	}
 }

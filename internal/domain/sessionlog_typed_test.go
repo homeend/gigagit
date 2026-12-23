@@ -351,3 +351,54 @@ sleep 30
 	_ = Sessions().Kill(term.Info().ID)
 	eventually(t, "it ends with its terminal", func() bool { ls, _, _ := st.Load(); return len(ls) == 0 })
 }
+
+// A user with a notify of their own in Codex's settings: gg adds nothing and
+// finds the conversation as it does for a typed one. Serial.
+func TestStartedCodexWithItsOwnNotify(t *testing.T) {
+	st := logStore(t)
+	h, dir := typedHome(t), cleanDir(t)
+	t.Setenv("CODEX_HOME", h.codex)
+	putFile(t, filepath.Join(h.codex, "config.toml"), []byte("notify = [\"mine\"]\n"))
+	defer func(d time.Duration) { typedPoll = d }(typedPoll)
+	typedPoll = 20 * time.Millisecond
+	bin := filepath.Join(t.TempDir(), "codex")
+	putFile(t, bin, []byte("#!/bin/sh\nexec sleep 20\n"))
+	if err := os.Chmod(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tc := sessionTool(bin + " <prompt>")
+	tc.Name = "My Codex"
+	if _, _, err := Open(dir).StartAgentSession(context.Background(), tc, dir, "", 80, 20, nil, "", SpawnRecord{Name: "gate", Record: true}, ""); err != nil {
+		t.Fatal(err)
+	}
+	codexRollout(t, h, "mine", dir, time.Now())
+	eventually(t, "the conversation is found", func() bool { _, cs, _ := st.Load(); return len(cs) == 1 && cs[0].ID == "mine" })
+	_, cs, _ := st.Load()
+	if c := cs[0]; c.NoResume != "" || c.Label != "My Codex" || c.Name != "gate" || c.Command != tc.Command {
+		t.Errorf("%+v", c)
+	}
+	EndSessions(context.Background())
+}
+
+// A started Codex gg cannot follow at all keeps a typed one from guessing,
+// not from being listed.
+func TestTypedCodexBesideAnUnfollowedOne(t *testing.T) {
+	t.Parallel()
+	h, dir, st := typedHome(t), cleanDir(t), newHist(t)
+	r := newTypedRig(t, st, h, "p/s1")
+	r.ps = []termprocs.Proc{typedProc(dir, "codex")}
+	r.step()
+	ls, _ := r.load(t)
+	if err := st.PutLaunch(agenthist.Launch{ID: "w", Session: "p/s2", Agent: "codex", NoResume: agenthist.NoResumeAgent, Place: ls[0].Place, Started: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	codexRollout(t, h, "whose", dir, time.Now())
+	r.step()
+	_, cs := r.load(t)
+	for _, c := range cs {
+		if c.NoResume == agenthist.NoResumeAmbiguous {
+			return
+		}
+	}
+	t.Errorf("not listed: %+v", cs)
+}

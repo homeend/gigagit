@@ -5,10 +5,12 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"hash/fnv"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +23,7 @@ import (
 	"github.com/homeend/gigagit/internal/clock"
 	"github.com/homeend/gigagit/internal/config"
 	"github.com/homeend/gigagit/internal/exttool"
+	"github.com/homeend/gigagit/internal/termprocs"
 )
 
 // The history of agent sessions (alt+r; spec 2026-12-23-agent-session-
@@ -44,6 +47,7 @@ func RecordsConversation(tc config.ToolCommand) bool { return exttool.CanResume(
 type launchLog struct {
 	store  *agenthist.FileStore
 	launch agenthist.Launch
+	follow bool // no hook, but gg finds the conversation itself (codex)
 }
 
 // beginLaunch records the launch of tc in worktree dir; nil = not recorded.
@@ -67,7 +71,7 @@ func (s *Service) beginLaunch(ctx context.Context, tc config.ToolCommand, dir st
 // agent's hook added where gg knows how, else the line as it is and the
 // launch itself as the row. ok=false: the launch could not be stored, the
 // program starts without it. An error refuses the start: the conversation to
-// resume is open in another session.
+// resume is open in another session, or gg cannot make sure that it is not.
 func (l *launchLog) amend(line string) (out string, env []string, ok bool, err error) {
 	out, hooked := instrumentLaunch(l.launch.Agent, line)
 	env = []string{LaunchIDEnv + "=" + l.launch.ID}
@@ -76,11 +80,17 @@ func (l *launchLog) amend(line string) (out string, env []string, ok bool, err e
 		case errors.Is(err, agenthist.ErrRunning):
 			return "", nil, false, ErrSessionRunning
 		case err != nil:
-			return line, nil, false, nil
+			return "", nil, false, fmt.Errorf("the session history cannot be written, try again: %w", err)
 		}
 		return out, env, true, nil
 	}
-	if !hooked {
+	switch {
+	case hooked:
+	case l.launch.Agent == "codex" && !slices.ContainsFunc(strings.Fields(line), func(f string) bool {
+		return slices.Contains([]string{"resume", "fork", "exec", "e", "review"}, f)
+	}):
+		l.follow, l.launch.Typed = true, true // found as a typed one's is
+	default:
 		l.launch.NoResume = agenthist.NoResumeAgent
 	}
 	if l.store.PutLaunch(l.launch) != nil {
@@ -100,9 +110,21 @@ func (l *launchLog) started(sess *AgentSession, err error) {
 	_ = l.store.PutLaunch(l.launch)
 	titles.bind(sess.Info().ID, l.launch.ID)
 	followSession(func() {
+		if l.follow {
+			l.followCodex(sess)
+		}
 		<-sess.Done()
 		_ = l.store.DropLaunches(func(o agenthist.Launch) bool { return o.ID == l.launch.ID })
 	})
+}
+
+// followCodex finds the conversation of a Codex that has the user's own
+// notify: by its folder and start time. gg started it, so it knows both.
+func (l *launchLog) followCodex(sess *AgentSession) {
+	p := termprocs.Proc{PID: sess.PID(), Args: []string{"codex"}, Cwd: l.launch.Worktree, Started: l.launch.Started, Foreground: true}
+	w := &typedWatch{store: l.store, homes: currentAgentHomes(), own: &l.launch, alive: launchAlive,
+		list: func() ([]termprocs.Proc, error) { return []termprocs.Proc{p}, nil }}
+	w.follow(sess)
 }
 
 // followers counts the goroutines that write the history when a session ends.
@@ -116,9 +138,17 @@ func followSession(f func()) {
 	}()
 }
 
+// EndSessions ends every session and waits until their ends are written down.
+// gg quits through it: a process gone in the middle of a write leaves the
+// history locked for the next one.
+func EndSessions(ctx context.Context) {
+	Sessions().KillAll(ctx)
+	waitSessionLogs()
+}
+
 // waitSessionLogs waits, briefly, until ended sessions are written down.
 func waitSessionLogs() {
-	for i := 0; i < 200 && followers.Load() > 0; i++ {
+	for i := 0; i < 600 && followers.Load() > 0; i++ {
 		time.Sleep(5 * time.Millisecond)
 	}
 }

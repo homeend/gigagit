@@ -289,11 +289,16 @@ async function switchThenResume(req, dir) {
   doReroot(dir, { resume: JSON.stringify(next) });
 }
 
-// openPendingResume: the session a switch was made for, once the page is up.
-function openPendingResume() {
+// takePendingResume: the request a switch's reload carried, read once.
+function takePendingResume() {
   const raw = ssGet("gg-resume");
+  if (raw) ssSet("gg-resume", "");
+  return raw;
+}
+
+// openPendingResume resumes it once the page is up.
+function openPendingResume(raw) {
   if (!raw) return;
-  ssSet("gg-resume", "");
   try {
     resume(JSON.parse(raw));
   } catch {
@@ -320,4 +325,4 @@ registerHelp({
     "<b>enter</b> (or a double click) opens a running session and resumes an ended one in its worktree, in the mode it had; <b>ctrl+y</b> resumes it in the other mode, with or without yolo. <b>ctrl+x</b> removes it from the list — the agent keeps its conversation.",
 });
 
-export { openPendingResume, openSessionLog, sessionLogKey };
+export { openPendingResume, openSessionLog, sessionLogKey, takePendingResume };

@@ -4775,7 +4775,8 @@ one without an id is dropped. No agent settings file is ever written.
 
 **Typed agents** (`sessionlog_typed.go`): a terminal's watcher polls
 `termprocs`, matches the program to a gg agent and finds the conversation in the
-agent's own files. One-shot flags (`-p`, `exec`) are skipped. Codex does not
+agent's own files. A Codex started with Start agent whose settings hold the user's own
+`notify` gets nothing added and is found the same way (`followCodex`). One-shot flags (`-p`, `exec`) are skipped. Codex does not
 keep its file open, so it is matched by folder and start time; two that fit are
 `NoResumeAmbiguous`.
 

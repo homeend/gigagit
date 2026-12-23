@@ -58,7 +58,7 @@ func defaultQuitGuard(srv *Server) *quitGuard {
 // the TUI's killAllAndQuitCmd and its run.go safety net.
 func killAllWork(ctx context.Context) {
 	domain.Tasks().KillAll(ctx)
-	domain.Sessions().KillAll(ctx)
+	domain.EndSessions(ctx)
 }
 
 // run waits for a quit and returns once it may proceed (the work ended when

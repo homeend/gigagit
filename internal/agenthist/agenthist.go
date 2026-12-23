@@ -56,7 +56,7 @@ type Launch struct {
 	Name    string `toml:"name"`
 	Command string `toml:"command"` // the command template as launched; "" = typed in a terminal
 	Yolo    bool   `toml:"yolo"`
-	Typed   bool   `toml:"typed"`
+	Typed   bool   `toml:"typed"` // no hook of gg's: it finds the conversation itself
 	Place
 	Started  time.Time `toml:"started"`
 	Conv     string    `toml:"conv"`      // the conversation it shows now

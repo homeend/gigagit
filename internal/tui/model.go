@@ -5544,6 +5544,7 @@ func (m Model) reRoot(path string) (tea.Model, tea.Cmd) {
 	m.consoleSwitch.armed = true                 // the console keeps only a session the new repo owns
 	m.consoleSwitch.gen++                        // a new switch (openTour tells it from one in flight)
 	m.consoleSwitch.open = ""                    // a console asked for across an earlier switch is moot
+	m.consoleSwitch.start = nil                  // …so is a session to resume there
 	m.tour = ""                                  // …and so is a tour
 	m.pendingHint = nil                          // ditto: its navigate referred to the old repo
 	m.attention = map[attentionKey][]steerMark{} // the marks referred to the old repo's files

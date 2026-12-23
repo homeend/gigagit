@@ -242,6 +242,7 @@ type typedWatch struct {
 	place   func(cwd string) (agenthist.Place, bool)
 	alive   func(agenthist.Launch) bool
 	run     *typedRun
+	own     *agenthist.Launch // a session gg started itself: its launch, stored already
 }
 
 // typedRun is one agent program.
@@ -284,6 +285,10 @@ func (w *typedWatch) end() {
 
 func (w *typedWatch) begin(agent string, p termprocs.Proc) {
 	w.run = &typedRun{prog: p, agent: agent}
+	if w.own != nil {
+		w.run.launch = *w.own
+		return
+	}
 	place, ok := w.place(p.Cwd)
 	if st, known := readTyped(agent, w.homes, p); !ok || (known && st.OneShot) {
 		w.run.ignore = true
@@ -356,7 +361,7 @@ func (w *typedWatch) codexState() (typedState, bool) {
 			if l.Conv != "" {
 				delete(found, l.Conv)
 			} else if SameCheckout(l.Worktree, r.launch.Worktree) {
-				if !l.Typed {
+				if !l.Typed && l.NoResume == "" {
 					return typedState{}, false // its hook will name it: wait
 				}
 				rival = true
@@ -402,6 +407,11 @@ func (s *Service) watchTyped(sess *AgentSession) {
 		place: func(cwd string) (agenthist.Place, bool) { return typedPlace(context.Background(), cwd) },
 		alive: launchAlive,
 	}
+	w.follow(sess)
+}
+
+// follow looks at the session until it ends.
+func (w *typedWatch) follow(sess *AgentSession) {
 	defer w.end()
 	tick := time.NewTicker(typedPoll)
 	defer tick.Stop()
