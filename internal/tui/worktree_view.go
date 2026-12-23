@@ -1065,6 +1065,7 @@ func (m Model) closeWindows() Model {
 // session whose row is not listed (a filter hides its branch, a detached
 // worktree) leaves the cursor alone.
 func (m Model) selectSessionRow(id domain.SessionID) Model {
+	m = m.syncSubRows() // the row is looked up in the live list: the cursors must stand against it too
 	m.activeLeftTab, m.lastLeftPanel = panelBranches, panelBranches
 	if m.leftMaxed && slices.Contains(m.leftTabs(), m.leftMax) {
 		m.leftMax = panelBranches // activateTab's re-pin: a `t`-maximised top-slot tab stays maximised as the shown one

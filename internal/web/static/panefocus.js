@@ -38,6 +38,20 @@ function sideTarget(key, cur, n, page) {
   }
   return -1;
 }
+
+// sideFind is where the remembered row (its key, place and whether it was a
+// session or task sub-row) is among the rows now on screen ([{key, sub}]):
+// at its place, else by its key; one that is gone gives way to the row at its
+// place — but a removed sub-row's cursor stays under its parent: on the next
+// sub-row there, or for the last one the row above. -1: nothing remembered.
+function sideFind(rows, was) {
+  if (was.idx < 0 || !rows.length) return -1;
+  if (rows[was.idx] && rows[was.idx].key === was.key) return was.idx;
+  const same = rows.findIndex((r) => r.key === was.key);
+  if (same >= 0) return same;
+  if (was.sub && was.idx > 0 && !(rows[was.idx] && rows[was.idx].sub)) return Math.min(was.idx, rows.length) - 1;
+  return Math.min(was.idx, rows.length - 1);
+}
 // --- end pane focus ---
 
 const shown = (id) => $(id).getClientRects().length > 0;
@@ -173,12 +187,18 @@ function pageButtonKey(e) {
 // remembered by what it names, so a live refresh keeps the cursor on it.
 let sideKeyOf = "";
 let sideIdx = -1;
+let sideSub = false; // it was a session or task row under a branch or worktree
 
 function sideRows() {
   return [...$("branches-pane").querySelectorAll(".side-header, li")].filter((el) => el.getClientRects().length);
 }
 
-const rowKey = (el) => el.id || JSON.stringify({ ...el.dataset }) + el.className.replace(/\bkbcur\b/, "").trim() + (Object.keys(el.dataset).length ? "" : el.textContent);
+// The section is part of the key: a session has a row under its branch and one
+// under its worktree. The passing marks (cursor, landing, attention) are not.
+const rowKey = (el) =>
+  el.id ||
+  sideSectionOf(el) + JSON.stringify({ ...el.dataset }) + el.className.replace(/\b(kbcur|landed|attn)\b/g, "").replace(/\s+/g, " ").trim() + (Object.keys(el.dataset).length ? "" : el.textContent);
+const isSubRow = (el) => el.classList.contains("wsess");
 
 // sideRowBeforePress is the cursor's Branches row as the last press found it: the press
 // itself moves the cursor, and a shift+click runs from where it was. null
@@ -204,6 +224,7 @@ function onBranchRowKey(fn) {
 function setSideRow(row) {
   sideKeyOf = rowKey(row);
   sideIdx = sideRows().indexOf(row);
+  sideSub = isSubRow(row);
 }
 
 // sideRow finds the cursor's row, re-finding it after a repaint; a sidebar
@@ -211,12 +232,9 @@ function setSideRow(row) {
 function sideRow() {
   const rows = sideRows();
   if (!rows.length) return null;
-  // The row at the remembered place first: a session's row shows twice (under
-  // Branches and Worktrees), so the name alone could jump back to the other one.
-  if (sideIdx >= 0 && rows[sideIdx] && rowKey(rows[sideIdx]) === sideKeyOf) return rows[sideIdx];
-  const same = sideKeyOf ? rows.find((r) => rowKey(r) === sideKeyOf) : null;
-  if (same) return same;
-  if (sideIdx >= 0) return rows[Math.min(sideIdx, rows.length - 1)];
+  if (sideIdx >= 0 && rows[sideIdx] && rowKey(rows[sideIdx]) === sideKeyOf) return rows[sideIdx]; // unmoved: no other row's key is built
+  const at = sideFind(rows.map((r) => ({ key: rowKey(r), sub: isSubRow(r) })), { key: sideKeyOf, idx: sideIdx, sub: sideSub });
+  if (at >= 0) return rows[at];
   return rows.find((r) => r.matches("#branches-list li.head")) || rows[0];
 }
 

@@ -30,10 +30,10 @@ func (m Model) worktreeEntries() []wtEntry {
 		return ents
 	}
 	byDir := map[string][]domain.SessionInfo{}
-	for _, info := range domain.Sessions().List() {
+	for _, info := range m.rowSessions() {
 		byDir[filepath.Clean(info.Dir)] = append(byDir[filepath.Clean(info.Dir)], info)
 	}
-	tasks := domain.Tasks().List()
+	tasks := m.rowTasks()
 	out := make([]wtEntry, 0, len(m.worktrees))
 	for i, w := range m.worktrees {
 		out = append(out, wtEntry{wt: i})
@@ -41,7 +41,7 @@ func (m Model) worktreeEntries() []wtEntry {
 			out = append(out, wtEntry{wt: i, sess: info.ID})
 		}
 		for _, info := range tasks {
-			if info.Mode == domain.TaskHeadless && info.State.Live() && domain.SameCheckout(info.Worktree, w.Path) {
+			if taskHasRow(info) && domain.SameCheckout(info.Worktree, w.Path) {
 				out = append(out, wtEntry{wt: i, task: info.ID})
 			}
 		}
@@ -113,7 +113,7 @@ func (m Model) branchEntries() []brEntry {
 		return ents
 	}
 	byDir := map[string][]domain.SessionInfo{}
-	for _, info := range domain.Sessions().List() {
+	for _, info := range m.rowSessions() {
 		byDir[filepath.Clean(info.Dir)] = append(byDir[filepath.Clean(info.Dir)], info)
 	}
 	out := make([]brEntry, 0, len(m.branches))

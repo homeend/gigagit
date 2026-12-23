@@ -28,6 +28,30 @@ console.log([
 	}
 }
 
+// A session leaving the list keeps the sidebar's cursor on its own row — in
+// its own section, though the session has a row in two — and a cursor whose
+// session went stays under that branch, not on the next repository's heading.
+func TestSideFindAfterASessionLeavesJS(t *testing.T) {
+	t.Parallel()
+	out := runPureJS(t, "panefocus.js", paneFocusPureStart, paneFocusPureEnd, `
+const rows = (s) => s.split(" ").map((key) => ({ key, sub: key.includes("s") }));
+const was = (key, idx) => ({ key, idx, sub: key.includes("s") });
+console.log([
+  sideFind(rows("H1 b1 b:s1 b:s3 H2 b2"), was("b:s3", 4)),           // one above it went
+  sideFind(rows("H1 b1 b:s1 b:s3 W w1 w:s1 w:s3"), was("w:s3", 9)),  // the same, in the second section
+  sideFind(rows("H1 b1 b:s1 b:s3 H2 b2"), was("b:s2", 3)),           // its own: the next one of the branch
+  sideFind(rows("H1 b1 b:s1 b:s2 H2 b2"), was("b:s3", 4)),           // its own, the last: the row above
+  sideFind(rows("H1 b1 H2 b2"), was("b:s1", 2)),                     // the only one: the branch
+  sideFind(rows("W w1"), was("w:s1", 2)),                            // …at the end of the sidebar
+  sideFind(rows("H1 b1 b3"), was("b2", 2)),                          // a branch: the row at its place
+  sideFind(rows("H1 b1"), was("", -1)),
+].join("|"));
+`)
+	if want := "3|7|3|3|1|1|2|-1"; out != want {
+		t.Fatalf("got  %s\nwant %s", out, want)
+	}
+}
+
 // ↑ on a context menu's first row goes to its last, ↓ on the last to the first.
 func TestMenuStepWrapsJS(t *testing.T) {
 	t.Parallel()

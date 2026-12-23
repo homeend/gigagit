@@ -1159,8 +1159,8 @@ func (m Model) branchRowsFor(ents []brEntry) []string {
 			continue
 		}
 		if e.sess != "" {
-			if s, ok := domain.Sessions().Get(e.sess); ok {
-				out = append(out, indent+sessionRowBody(s.Info()))
+			if info, ok := m.rowSession(e.sess); ok {
+				out = append(out, indent+sessionRowBody(info))
 			} else {
 				out = append(out, indent+"└ ?")
 			}
@@ -1343,7 +1343,7 @@ func (m Model) worktreeRows(ents []wtEntry) []string {
 	out := make([]string, 0, len(ents))
 	for _, e := range ents {
 		if e.task != "" {
-			if info, ok := domain.Tasks().Get(e.task); ok {
+			if info, ok := m.rowTask(e.task); ok {
 				out = append(out, taskSubRowText(info))
 			} else {
 				out = append(out, "  └ ?")
@@ -1351,8 +1351,8 @@ func (m Model) worktreeRows(ents []wtEntry) []string {
 			continue
 		}
 		if e.sess != "" {
-			if s, ok := domain.Sessions().Get(e.sess); ok {
-				out = append(out, sessionRowText(s.Info()))
+			if info, ok := m.rowSession(e.sess); ok {
+				out = append(out, sessionRowText(info))
 			} else {
 				out = append(out, "  └ ?")
 			}
