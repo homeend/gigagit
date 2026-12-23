@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/homeend/gigagit/internal/model"
 )
 
 // HeadAt reports what HEAD points to in the working tree at dir, read from
@@ -35,6 +37,34 @@ func HeadAt(dir string) string {
 		head = head[:7]
 	}
 	return head
+}
+
+// WorktreeAt is the entry `git worktree list` has for the linked worktree at
+// dir, read from the files alone: its branch, or a detached HEAD's commit and
+// the branch a paused rebase rewrites. Only the path is set when HEAD does not
+// say (unreadable, or a reftable repository's placeholder). Its paused
+// operation is left to the list.
+func WorktreeAt(dir string) model.Worktree {
+	w := model.Worktree{Path: filepath.Clean(dir)}
+	gitDir := GitDirAt(dir)
+	if gitDir == "" {
+		return w
+	}
+	raw, err := os.ReadFile(filepath.Join(gitDir, "HEAD"))
+	if err != nil {
+		return w
+	}
+	head := strings.TrimSpace(string(raw))
+	if ref, ok := strings.CutPrefix(head, "ref:"); ok {
+		if b, ok := strings.CutPrefix(strings.TrimSpace(ref), "refs/heads/"); ok && b != ".invalid" {
+			w.Branch = b
+		}
+		return w
+	}
+	if head != "" {
+		w.Head, w.Detached, w.Rebasing = head, true, RebasingBranchIn(gitDir)
+	}
+	return w
 }
 
 // GitDirAt is the git directory of the working tree at dir, read from the

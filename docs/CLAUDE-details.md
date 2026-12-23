@@ -4815,6 +4815,15 @@ other repository goes through `guardedReRoot` with `consoleSwitch.start`, run by
 `settleConsole`; approval comes after the switch. The question about a removed
 worktree opens on cancel.
 
+**A resume or a console across a switch** starts at once when the switch is a
+slot swap and waits for the load when it is a reRoot (`consoleSwitch`), so
+whoever asks `memberAt` / `inRepo` first must get `guardedReRoot`'s answer:
+`memberAt` reads the live member's list from the Model (`memberWorktrees`; the
+slot's copy is written only by `saveRepo`), and the caller runs `learnWorktree`
+before asking. A learned entry holds the HEAD its files name
+(`domain.WorktreeAt`), and `Model.learned` makes the Update tail read that
+member's lists again; one whose HEAD is unknown gets no detached row.
+
 **gg web** (`sessionlog_http.go`, `static/sessionlog.js`): the page names a
 session by its key only. A 409 carries a `reason`; `switch` makes the page go to
 the worktree and repeat the request, over a reload through `switchCarry` →

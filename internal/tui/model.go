@@ -114,9 +114,10 @@ type Model struct {
 	wsCfg           config.Config // the process-wide config source: the workspace's settings repository, else the repo's own
 	viewed          model.CheckoutKey
 	home            model.CheckoutKey
-	viewKick        bool // switchView ran; the Update tail launches viewKickCmd once
-	memberWatchKick bool // a member went to sleep or loaded; the Update tail starts the member watchers it lacks (member_watch.go)
-	memberFirstLive bool // a member is on screen for the first time; the Update tail reads its whole repository
+	viewKick        bool      // switchView ran; the Update tail launches viewKickCmd once
+	memberWatchKick bool      // a member went to sleep or loaded; the Update tail starts the member watchers it lacks (member_watch.go)
+	learned         *repoView // learnWorktree added an entry to this member's list; the Update tail reads its lists again
+	memberFirstLive bool      // a member is on screen for the first time; the Update tail reads its whole repository
 	// walkGroupSeq numbers the window groups alt+q's plain stop creates
 	// (windowState.group); monotonic for the process.
 	walkGroupSeq int
@@ -712,6 +713,19 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if next.memberWatchKick {
 		next.memberWatchKick = false
 		cmd = tea.Batch(cmd, next.unreadMemberLoads(), next.memberWatchStarts()) // sleeping members get their own watchers (member_watch.go)
+	}
+	if r := next.learned; r != nil && !next.webActive { // blocked: as viewKick
+		next.learned = nil
+		switch {
+		case r != next.liveRepo():
+			if r.svc != nil && !r.missing {
+				cmd = tea.Batch(cmd, memberLoadCmd(r))
+			}
+		case !next.memberFirstLive: // else the full read below
+			var lists tea.Cmd
+			next, lists = next.reloadSourcesCmd([]sourceKey{srcBranches, srcWorktrees}, reloadOpts{})
+			cmd = tea.Batch(cmd, lists)
+		}
 	}
 	if next.memberFirstLive && !next.webActive { // blocked: as viewKick
 		// A member on screen for the first time: everything the single
