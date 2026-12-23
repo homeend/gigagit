@@ -274,3 +274,81 @@ func (t *titleLog) drain() {
 		}
 	}
 }
+
+// SessionRun says whether a listed session runs.
+type SessionRun int
+
+const (
+	SessionNotRunning SessionRun = iota
+	SessionHere                  // in this gg
+	SessionElsewhere             // in another gg on this machine
+)
+
+// SessionLogRow is one conversation of the history.
+type SessionLogRow struct {
+	Key, Agent, Title, Label, Name, NoResume string // NoResume: why it cannot be resumed ("" = it can)
+	Yolo, Typed                              bool
+	Repo, RepoPath, Worktree, Branch         string
+	LastUsed                                 time.Time
+	Run                                      SessionRun
+	Live                                     SessionID // the console or terminal it runs in, SessionHere only
+}
+
+// The reasons a SessionLogRow gives in NoResume.
+const (
+	NoResumeAgent     = agenthist.NoResumeAgent
+	NoResumeAmbiguous = agenthist.NoResumeAmbiguous
+)
+
+// SessionLog reads every recorded conversation, last used first, and which
+// of them run now.
+func SessionLog(ctx context.Context) ([]SessionLogRow, error) {
+	store := sessionLogStore()
+	if store == nil {
+		return nil, nil
+	}
+	launches, convs, err := store.Load()
+	if err != nil {
+		return nil, err
+	}
+	lv := readLive(SessionRegistryDir())
+	running := map[string]agenthist.Launch{}
+	dead := map[string]bool{}
+	for _, l := range launches {
+		switch {
+		case !launchAliveIn(l, lv):
+			dead[l.ID] = true
+		case l.NoResume != "":
+			running["launch/"+l.ID] = l
+		case l.Conv != "":
+			running[l.Agent+"/"+l.Conv] = l
+		}
+	}
+	if len(dead) > 0 {
+		_ = store.DropLaunches(func(l agenthist.Launch) bool { return dead[l.ID] })
+	}
+	rows := make([]SessionLogRow, 0, len(convs))
+	for _, c := range convs {
+		r := SessionLogRow{
+			Key: c.Key(), Agent: c.Agent, Title: c.Title, Label: c.Label, Name: c.Name, NoResume: c.NoResume,
+			Yolo: c.Yolo, Typed: c.Typed, Repo: c.RepoName, RepoPath: c.RepoPath, Worktree: c.Worktree, Branch: c.Branch, LastUsed: c.LastUsed,
+		}
+		if l, ok := running[r.Key]; ok {
+			r.Run = SessionElsewhere
+			if id := localID(l.Session); id != "" {
+				r.Run, r.Live = SessionHere, id
+			}
+		}
+		rows = append(rows, r)
+	}
+	return rows, ctx.Err()
+}
+
+// ForgetSession takes a conversation off the list; the agent keeps it.
+func ForgetSession(key string) error {
+	store := sessionLogStore()
+	if store == nil {
+		return nil
+	}
+	return store.Forget(key)
+}
