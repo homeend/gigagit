@@ -18,6 +18,7 @@ func (s *Session) kill() {
 	if s.cmd.Process == nil || !s.running() {
 		return
 	}
+	s.markKilled()
 	pid := s.cmd.Process.Pid
 	_ = syscall.Kill(-pid, syscall.SIGTERM)
 	go func() {

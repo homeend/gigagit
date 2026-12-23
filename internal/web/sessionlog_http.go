@@ -303,7 +303,7 @@ func (s *Server) handleSessionResume(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err)
 		return
 	}
-	plan, err := domain.PlanResume(cfg, "web", row.Key, q.Yolo)
+	plan, err := domain.PlanResume(cfg, "web", row, q.Yolo)
 	if err != nil {
 		refuseResume(w, "no_resume", "cannot resume: "+err.Error(), nil)
 		return

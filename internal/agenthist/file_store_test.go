@@ -173,11 +173,48 @@ func TestClaimResume(t *testing.T) {
 	a, b := launch("l1"), launch("l2")
 	a.Conv, b.Conv = idA, idA
 	alive := func(Launch) bool { return true }
-	must(t, s.ClaimResume(a, alive))
-	if err := s.ClaimResume(b, alive); !errors.Is(err, ErrRunning) {
+	claim := func(l Launch, alive func(Launch) bool) error { _, err := s.ClaimResume(l, alive); return err }
+	if err := claim(a, alive); !errors.Is(err, ErrNoRow) {
+		t.Fatalf("a row that is not listed: %v", err)
+	}
+	must(t, s.PutLaunch(launch("l0")))
+	must(t, s.Apply("l0", Event{Conv: idA, Prompt: "one", At: t0}))
+	must(t, s.DropLaunches(func(Launch) bool { return true }))
+	must(t, claim(a, alive))
+	if err := claim(b, alive); !errors.Is(err, ErrRunning) {
 		t.Fatalf("the second resume: %v", err)
 	}
-	must(t, s.ClaimResume(b, func(Launch) bool { return false }))
+	must(t, claim(b, func(Launch) bool { return false }))
+}
+
+func TestUndoResume(t *testing.T) {
+	t.Parallel()
+	s := NewFileStore(t.TempDir())
+	must(t, s.PutLaunch(launch("l1")))
+	must(t, s.Apply("l1", Event{Conv: idA, Prompt: "one", At: t0}))
+	_, before := load(t, s)
+	l2 := launch("l2")
+	l2.Conv, l2.Yolo, l2.Started = idA, true, t0.Add(time.Hour)
+	dead := func(Launch) bool { return false }
+	was, err := s.ClaimResume(l2, dead)
+	if _, cs := load(t, s); err != nil || was == nil || !cs[0].Yolo {
+		t.Fatalf("%v %v %+v", was, err, cs)
+	}
+	must(t, s.UndoResume("another", *was))
+	if _, cs := load(t, s); !cs[0].Yolo {
+		t.Error("undone for another launch")
+	}
+	must(t, s.UndoResume("l2", *was))
+	if _, cs := load(t, s); cs[0] != before[0] {
+		t.Errorf("\n got %+v\nwant %+v", cs[0], before[0])
+	}
+	_, err = s.ClaimResume(l2, dead)
+	must(t, err)
+	must(t, s.Apply("l2", Event{Conv: idA, Prompt: "two", At: t0.Add(2 * time.Hour)}))
+	must(t, s.UndoResume("l2", *was))
+	if _, cs := load(t, s); !cs[0].Yolo {
+		t.Error("a conversation used since was put back")
+	}
 }
 
 func TestDropAndForget(t *testing.T) {
@@ -262,7 +299,7 @@ func TestNewerFormatIsReadOnly(t *testing.T) {
 		"Apply":        s.Apply("l1", Event{Conv: idA, Prompt: "x", At: t0}),
 		"DropLaunches": s.DropLaunches(func(Launch) bool { return true }),
 		"Forget":       s.Forget("x"),
-		"ClaimResume":  s.ClaimResume(launch("l1"), func(Launch) bool { return false }),
+		"ClaimResume":  func() error { _, err := s.ClaimResume(launch("l1"), func(Launch) bool { return false }); return err }(),
 	} {
 		if !errors.Is(err, ErrNewerFormat) {
 			t.Errorf("%s: %v", name, err)

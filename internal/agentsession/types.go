@@ -31,6 +31,9 @@ type Info struct {
 	Terminal bool // an interactive shell (Open terminal), not an agent
 	State    State
 	ExitCode int // valid when State == Exited; -1 = killed by a signal / unknown
+	// Killed: gg ended it (Kill, KillAll). Its exit code is then whatever a
+	// stopped program leaves with, not an error of its own.
+	Killed bool
 }
 
 // StartSpec describes the program to run.

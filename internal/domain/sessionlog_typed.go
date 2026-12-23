@@ -427,12 +427,15 @@ func (w *typedWatch) follow(sess *AgentSession) {
 	}
 }
 
+// sessionHistoryOff reads the switch from the config files. A file gg cannot
+// read counts as off: the user may have said so in it, and a session without
+// a history starts all the same.
 func (s *Service) sessionHistoryOff(ctx context.Context) bool {
-	wts, err := s.Worktrees(ctx)
-	if err != nil || len(wts) == 0 {
-		return false
+	repo := ""
+	if wts, err := s.Worktrees(ctx); err == nil && len(wts) > 0 {
+		main := wts[0].Path
+		repo = config.ActiveRepoConfigPath(filepath.Join(main, ".gg.toml"), config.PrivateRepoPath(main))
 	}
-	main := wts[0].Path
-	cfg, err := config.Load(config.DefaultGlobalPath(), config.ActiveRepoConfigPath(filepath.Join(main, ".gg.toml"), config.PrivateRepoPath(main)))
-	return err == nil && cfg.Console.DisableSessionHistory
+	cfg, err := config.Load(config.DefaultGlobalPath(), repo)
+	return err != nil || cfg.Console.DisableSessionHistory
 }

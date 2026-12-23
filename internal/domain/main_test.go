@@ -15,6 +15,9 @@ func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "__session-hook" {
 		os.Exit(SessionHook(os.Args[2:], os.Stdin, os.Getenv))
 	}
+	if os.Getenv("GG_TEST_STUB_AGENT") != "" {
+		stubAgentMain() // …or, copied under an agent's name, for the agent
+	}
 	dir, err := os.MkdirTemp("", "gg-domain-xdg")
 	if err != nil {
 		panic(err)
