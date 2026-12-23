@@ -33,7 +33,7 @@ console.log(JSON.stringify({
 }));
 `
 
-// The row just clicked is under the pointer: its mark must beat polish.css's
+// The row just clicked is under the pointer: its mark must beat the plain hover,
 // #files-list li:hover:not(.sel):not(.sect), or the click looks like nothing.
 func TestMarkedFileRowBeatsHover(t *testing.T) {
 	t.Parallel()

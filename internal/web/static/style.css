@@ -15,17 +15,27 @@
   --sb-w: 230px; --files-w: 320px; --rs-w: 5px;
   /* Nerd Font icons a shell prompt draws: the console grid's last fallbacks */
   --nerd-fonts: "MesloLGS NF", "MesloLGS Nerd Font", "JetBrainsMono Nerd Font", "JetBrainsMono NF", "CaskaydiaCove Nerd Font", "CaskaydiaCove NF", "FiraCode Nerd Font", "Hack Nerd Font", "Symbols Nerd Font Mono", "Symbols Nerd Font";
+  /* type, elevation, focus, scrollbars, motion */
+  --ui-font: system-ui, -apple-system, "Segoe UI", Ubuntu, "Noto Sans", Roboto, sans-serif;
+  --mono-font: "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  --hover: rgba(255, 255, 255, .045);
+  --radius-s: 4px; --radius-m: 6px; --radius-l: 10px;
+  --shadow-m: 0 4px 16px rgba(0, 0, 0, .45), 0 0 0 1px rgba(0, 0, 0, .25);
+  --shadow-l: 0 12px 40px rgba(0, 0, 0, .55), 0 0 0 1px rgba(0, 0, 0, .3);
+  --focus: color-mix(in srgb, var(--accent) 80%, transparent);
+  --scroll-thumb: rgba(122, 130, 142, .35);
+  --scroll-thumb-hover: rgba(122, 130, 142, .6);
+  --dur: 100ms;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; }
 body {
   display: flex; flex-direction: column; background: var(--bg); color: var(--fg);
-  font: 13px/1.5 "JetBrains Mono", "Cascadia Code", Consolas, monospace;
 }
-#top { padding: 6px 12px; border-bottom: 1px solid var(--border); background: var(--bg-alt); }
-#repo-name { font-weight: bold; color: var(--accent); }
+#top { border-bottom: 1px solid var(--border); background: var(--bg-alt); }
+#repo-name { color: var(--accent); }
 #repo-branch::before { content: " \2387  "; color: var(--dim); }
-#repo-worktree { float: right; color: var(--dim); }
+#repo-worktree { color: var(--dim); }
 /* Staged drill-in layout (the GitKraken flow): "solo" = the full-width
    commit list; "files" = commit clicked — the commits pane shrinks to the
    flexible column and the FILE LIST takes a fixed column on the RIGHT, no
@@ -65,8 +75,7 @@ body {
 #panes.files #files-pane, #panes.detail #files-pane { border-left: 1px solid #3a4150; }
 /* The handle is its own grid column, so dragging never overlaps a pane's
    content and the hit area does not depend on hovering a 1px border. */
-.resizer { cursor: col-resize; background: var(--bg); touch-action: none; }
-.resizer:hover, .resizer.dragging { background: var(--accent); }
+.resizer { cursor: col-resize; touch-action: none; }
 body.resizing { cursor: col-resize; user-select: none; }
 .pane { overflow: auto; border-right: 1px solid var(--border); min-width: 0; }
 /* The control that takes the keys (panefocus.js paints it over .focused): its
@@ -103,7 +112,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 #files-list li { padding: 2px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #files-list li.sel { background: var(--sel); }
 /* batch-marked rows: unmistakable on their own, under the pointer (the row just
-   clicked: the :hover form beats polish.css's hover) and with .sel */
+   clicked: the :hover form beats the plain hover's) and with .sel */
 #files-list li.marked, #files-list li.marked:hover:not(.sel):not(.sect) { box-shadow: inset 3px 0 0 var(--accent); background: color-mix(in srgb, var(--accent) 38%, transparent); color: #fff; font-weight: 600; }
 #files-list li.marked.sel { background: color-mix(in srgb, var(--accent) 55%, var(--sel)); }
 /* the cursor on a row outside the selection: no selection colour, or a row just
@@ -261,7 +270,7 @@ body:not(.lm-scroll) table.diff td.side > .pan { transform: none !important; }
    (mountThumb): overlay scrollbars (Firefox, macOS) only show on hover */
 .hbars .hbar-wrap { position: relative; flex: 1 1 0; min-width: 0; height: 14px; cursor: pointer; }
 .hbars .hbar-wrap:first-child:not(:last-child) { border-right: 1px solid var(--border); }
-.hbars .hbar { overflow-x: auto; overflow-y: hidden; height: 14px; scrollbar-width: none; }
+.hbars .hbar { overflow-x: auto; overflow-y: hidden; height: 14px; }
 .hbars .hbar::-webkit-scrollbar { display: none; }
 .hbars .hbar > div { height: 1px; }
 .hbars .hthumb { position: absolute; top: 3px; height: 8px; border-radius: 4px; background: var(--dim); opacity: 0.6; touch-action: none; }
@@ -300,14 +309,12 @@ mark.r { background: var(--span-add); color: inherit; }
 table.diff .hit, #blame-body .hit, #help-body .hit, #wtf-body .hit { background: var(--hit-bg); color: inherit; }
 table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.cur { background: var(--hit-cur-bg); outline: 1px solid var(--accent); outline-offset: -1px; }
 .notice { padding: 12px; color: var(--dim); }
-#foot { display: flex; gap: 14px; padding: 4px 12px; color: var(--dim); border-top: 1px solid var(--border); background: var(--bg-alt); white-space: nowrap; overflow: hidden; }
+#foot { display: flex; color: var(--dim); border-top: 1px solid var(--border); background: var(--bg-alt); white-space: nowrap; overflow: hidden; }
 #foot button { background: none; border: none; color: inherit; font: inherit; padding: 0; cursor: pointer; }
-#foot button:hover { color: var(--accent); }
 #files-actions { padding: 3px 8px; display: flex; gap: 8px; border-bottom: 1px solid var(--border); }
 #files-actions.hidden { display: none; }
 #files-actions button {
-  background: var(--bg-alt); color: var(--fg); border: 1px solid var(--border);
-  border-radius: 3px; padding: 1px 8px; font: inherit; cursor: pointer;
+  background: var(--bg-alt); color: var(--fg); border: 1px solid var(--border); padding: 1px 8px; font: inherit; cursor: pointer;
 }
 #files-actions button:hover { border-color: var(--accent); }
 /* Branch-comparison origin filter. Branch names can be long, so each button
@@ -323,7 +330,7 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 #compare-bar button:hover:not(:disabled) { border-color: var(--accent); }
 #compare-bar button.on { border-color: var(--accent); color: var(--accent); }
 #compare-bar button:disabled { opacity: .45; cursor: default; }
-#files-list li.sect { color: var(--dim); font-weight: bold; cursor: default; padding-top: 6px; }
+#files-list li.sect { color: var(--dim); font-weight: bold; cursor: default; }
 /* a shelf entry's own notes, above its files (files.js shelfNoteRowsHTML) */
 #files-list li.shelfnote { white-space: pre; }
 #files-list li.shelfnote .shelfnote-lead { color: var(--dim); }
@@ -351,7 +358,6 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
    rule at all): its rows sat flush against the pane edge and wrapped mid-name. */
 #branches-list, #remotes-list, #bookmarks-list, #shelf-list, #previews-list { list-style: none; }
 #branches-list li, #remotes-list li, #bookmarks-list li, #shelf-list li, #previews-list li { padding: 2px 10px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#branches-list li:hover, #remotes-list li:hover, #bookmarks-list li:hover, #shelf-list li:hover, #previews-list li:hover { background: var(--bg-alt); }
 /* A preview row is "<label> <source → target> <state>": the two trailing
    cells are secondary, like the tag/stash subtitles. */
 #previews-list li .psub { color: var(--dim); font-size: 11px; padding-left: 6px; }
@@ -454,7 +460,7 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
    surface — it paints it UNDERNEATH, which reads as a dead click. */
 #preflight { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; z-index: 50; }
 #preflight.hidden { display: none; }
-#preflight-box { background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; padding: 18px 22px; max-width: 560px; }
+#preflight-box { background: var(--bg-alt); padding: 18px 22px; max-width: 560px; }
 #preflight-title { font-weight: 600; margin-bottom: 10px; }
 #preflight-body { white-space: pre-line; margin-bottom: 14px; color: var(--dim); }
 #preflight-actions { display: flex; gap: 10px; justify-content: flex-end; }
@@ -462,9 +468,9 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 #preflight-actions button:hover { border-color: var(--accent); }
 #preflight-actions button.danger { color: #f27a6a; }
 #preflight-actions button.danger:hover { border-color: #f27a6a; }
-#modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 30; }
+#modal { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 30; }
 #modal.hidden { display: none; }
-#modal-box { background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; padding: 18px 22px; max-width: 560px; }
+#modal-box { background: var(--bg-alt); padding: 18px 22px; max-width: 560px; }
 #modal-prompt { margin-bottom: 14px; white-space: pre-line; }
 /* A long question (the branches a delete names) scrolls: the buttons stay. */
 #modal-box:not(.wide) #modal-prompt { max-height: 60vh; overflow-y: auto; overflow-wrap: anywhere; }
@@ -487,7 +493,7 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 #modal-options button.danger:hover { border-color: #f27a6a; }
 #modal-options button.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 #modal-options button.danger.sel { border-color: #f27a6a; box-shadow: 0 0 0 1px #f27a6a; }
-.side-header { padding: 6px 8px 2px; color: var(--dim); border-top: 1px solid var(--border); margin-top: 6px; display: flex; align-items: baseline; white-space: nowrap; }
+.side-header { border-top: 1px solid var(--border); display: flex; white-space: nowrap; }
 /* The sort chip: the list's current display order, clickable to cycle it (the
    TUI's `o` key). Muted until hovered — it is a control you reach for now and
    then, not a label competing with the section name. */
@@ -514,7 +520,7 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
    or — in the remotes list — the current branch's upstream). */
 #branches-list li.exempt .exempt-mark, #remotes-list li.exempt .exempt-mark { opacity: .55; margin-left: 3px; }
 /* ⌖ locate (branches header only): scrolls the checked-out row into view. */
-.side-header .locate { margin-left: 6px; cursor: pointer; opacity: 0.6; font-size: 13px; }
+.side-header .locate { margin-left: 6px; cursor: pointer; opacity: 0.6; }
 .side-header .locate:hover { color: var(--accent); opacity: 1; }
 /* Fix F7: revealHintEntry (live.js/sidebar.js) also flashes a bookmarks-list
    or shelf-list row (Task 6's hint reveal) — the branches-only rule above
@@ -536,7 +542,6 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 #worktrees-list li .wpaused.conflict, #branches-list li .bpaused.conflict { color: #f27a6a; font-weight: 600; }
 #worktrees-list li .wmark { white-space: pre; } /* the TUI mark column: "⚑ bob  ⊘  " keeps its double spaces */
 #tags-list li, #stashes-list li { cursor: pointer; }
-#tags-list li:hover, #stashes-list li:hover { background: var(--bg-alt); }
 /* the pager rows load the next page when clicked (sidebar.js moreTags / moreRemotes) */
 #tags-list li.more, #remotes-list li.more { color: var(--dim); cursor: pointer; }
 #tags-list li.more:hover, #remotes-list li.more:hover { color: var(--fg); background: var(--sel); }
@@ -565,13 +570,12 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 /* max-height is the last resort for a menu taller than the window (the file
    menu with every batch row): it scrolls rather than running off the bottom.
    Placement itself is measured in layers.js. */
-#ctx-menu { position: fixed; z-index: 40; background: var(--bg-alt); border: 1px solid var(--border); border-radius: 4px; display: flex; flex-direction: column; min-width: 170px; box-shadow: 0 4px 14px rgba(0,0,0,.5); max-height: calc(100vh - 16px); overflow-y: auto; }
+#ctx-menu { position: fixed; z-index: 40; background: var(--bg-alt); border: 1px solid var(--border); display: flex; flex-direction: column; min-width: 170px; max-height: calc(100vh - 16px); overflow-y: auto; }
 #ctx-menu.hidden { display: none; }
 /* flex:none so a scrolling menu (max-height above) never squeezes its rows */
-#ctx-menu button { background: none; border: none; color: var(--fg); font: inherit; text-align: left; padding: 5px 12px; cursor: pointer; flex: none; }
-#ctx-menu button:hover { background: var(--sel); }
+#ctx-menu button { background: none; border: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; flex: none; }
 #ctx-menu button.danger { color: #f27a6a; } /* matches #op-line.err */
-#ctx-menu .sep { border-top: 1px solid var(--border); margin: 4px 0; flex: none; }
+#ctx-menu .sep { border-top: 1px solid var(--border); flex: none; }
 #ctx-menu .ctx-header { padding: 3px 12px 1px; font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; cursor: default; }
 
 /* settings + identity overlays — the help overlay's shell with control rows
@@ -693,11 +697,9 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 #tags-list.collapsed, #stashes-list.collapsed, #reflog-list.collapsed,
 #bookmarks-list.collapsed, #shelf-list.collapsed, #previews-list.collapsed { display: none; }
 #top #pull-btn, #top #push-btn, #top #refresh-btn {
-  margin-left: 10px; background: var(--bg); color: var(--fg);
-  border: 1px solid var(--border); border-radius: 3px; padding: 1px 10px;
+  color: var(--fg); border: 1px solid var(--border); border-radius: 3px;
   font: inherit; cursor: pointer;
 }
-#top #pull-btn:hover:not(:disabled), #top #push-btn:hover:not(:disabled), #top #refresh-btn:hover:not(:disabled) { border-color: var(--accent); }
 /* The solo chip IS the way out of solo mode, so it is styled to be noticed:
    accent-filled, unlike the outline buttons beside it. */
 #top #solo-chip {
@@ -725,7 +727,7 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 .conflict-count { color: #ff8577; font-weight: 600; }
 #conflict-bar button {
   background: var(--bg); color: var(--fg);
-  border: 1px solid var(--border); border-radius: 3px;
+  border: 1px solid var(--border);
   padding: 1px 10px; font: inherit; cursor: pointer;
 }
 #conflict-bar button:hover:not(:disabled) { border-color: var(--accent); }
@@ -746,20 +748,20 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 #bigrepo-bar.hidden { display: none; }
 #bigrepo-bar button {
   background: var(--bg); color: var(--fg);
-  border: 1px solid var(--border); border-radius: 3px;
+  border: 1px solid var(--border);
   padding: 1px 10px; font: inherit; font-size: 12px; cursor: pointer;
 }
 #bigrepo-bar button:hover:not(:disabled) { border-color: var(--accent); }
 #bigrepo-bar button:disabled { opacity: .45; cursor: default; }
-#help { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 11; cursor: pointer; }
+#help { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 11; cursor: pointer; }
 #help.hidden { display: none; }
-#help-box { background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; padding: 18px 24px; max-width: 700px; max-height: 84vh; display: flex; flex-direction: column; cursor: default; }
+#help-box { background: var(--bg-alt); padding: 18px 24px; max-width: 700px; max-height: 84vh; display: flex; flex-direction: column; cursor: default; }
 #help-body { overflow-y: auto; min-height: 0; }
 /* The pull-request details overlay rides the help overlay's frame. The web
    hides by ID, so it needs its OWN .hidden rule. */
 #prdetails { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 11; cursor: pointer; }
 #prdetails.hidden { display: none; }
-#prdetails-box { background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; padding: 18px 24px; width: min(860px, 92vw); max-height: 84vh; display: flex; flex-direction: column; cursor: default; }
+#prdetails-box { background: var(--bg-alt); padding: 18px 24px; width: min(860px, 92vw); max-height: 84vh; display: flex; flex-direction: column; cursor: default; }
 #prdetails-box h2 { margin: 0 0 10px; font-size: 15px; display: flex; gap: 12px; align-items: baseline; }
 #prdetails-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #prdetails-box button { background: var(--bg-alt); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 1px 8px; font: inherit; font-size: 11px; cursor: pointer; }
@@ -768,7 +770,7 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 #prdetails-box h3 { margin: 16px 0 6px; font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
 #linkcmp { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 11; cursor: pointer; }
 #linkcmp.hidden, #linkcmp-err.hidden, #linkcmp-err-left.hidden, #linkcmp-err-right.hidden { display: none; }
-#linkcmp-box { background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; padding: 18px 24px; width: min(860px, 92vw); max-height: 84vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; cursor: default; }
+#linkcmp-box { background: var(--bg-alt); padding: 18px 24px; width: min(860px, 92vw); max-height: 84vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; cursor: default; }
 #linkcmp-box h2 { margin: 0 0 4px; font-size: 15px; display: flex; gap: 12px; align-items: baseline; }
 #linkcmp-box h2 span { flex: 1; }
 #linkcmp-box button { background: var(--bg-alt); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 1px 8px; font: inherit; font-size: 11px; cursor: pointer; }
@@ -810,7 +812,7 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 #help-search { flex: none; margin: 0 0 8px; }
 #help-search.hidden { display: none; }
 #help-h2-hint { float: right; font-weight: normal; font-size: 11px; color: var(--dim); margin-left: 12px; }
-#help-box h2 { margin: 0 0 10px; font-size: 15px; }
+#help-box h2 { margin: 0 0 10px; }
 #help-box h3 { margin: 14px 0 6px; font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
 #help-box .hrow { display: flex; gap: 14px; line-height: 1.65; }
 #help-box .hkey { flex: none; width: 140px; color: var(--accent); }
@@ -819,9 +821,9 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 /* command palette (z-index 21: above help 11, below modal 30 / ctx-menu 40) */
 /* One-line text prompt. Same layer stack and visual language as the palette;
    it exists because a name or a path cannot come from a menu row. */
-#prompt { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; z-index: 22; }
+#prompt { position: fixed; inset: 0; display: flex; align-items: flex-start; justify-content: center; z-index: 22; }
 #prompt.hidden { display: none; }
-#prompt-box { margin-top: 20vh; background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; width: 90vw; max-width: 560px; display: flex; flex-direction: column; }
+#prompt-box { margin-top: 20vh; background: var(--bg-alt); width: 90vw; max-width: 560px; display: flex; flex-direction: column; }
 #prompt-title { padding: 10px 14px 6px; color: var(--fg); }
 #prompt-input { margin: 0 14px; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 7px 10px; font: inherit; outline: none; }
 #prompt-input:focus { border-color: var(--accent); }
@@ -852,13 +854,12 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 #prompt-ok:hover, #prompt-cancel:hover, #prompt-extra:hover { border-color: var(--accent); }
 #prompt-extra.hidden { display: none; }
 #prompt-ok.hidden { display: none; }
-#palette { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; z-index: 21; }
+#palette { position: fixed; inset: 0; display: flex; align-items: flex-start; justify-content: center; z-index: 21; }
 #palette.hidden { display: none; }
-#palette-box { margin-top: 18vh; background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; width: 90vw; max-width: 560px; display: flex; flex-direction: column; }
-#palette-input { background: var(--bg); color: var(--fg); border: none; border-bottom: 1px solid var(--border); border-radius: 6px 6px 0 0; padding: 10px 14px; font: inherit; outline: none; }
-#palette-list { list-style: none; margin: 0; padding: 6px 0; max-height: 50vh; overflow-y: auto; }
-#palette-list li { display: flex; justify-content: space-between; gap: 14px; padding: 5px 14px; cursor: pointer; }
-#palette-list li.sel { background: var(--sel); }
+#palette-box { background: var(--bg-alt); width: 90vw; display: flex; flex-direction: column; }
+#palette-input { color: var(--fg); font: inherit; outline: none; }
+#palette-list { list-style: none; margin: 0; max-height: 50vh; overflow-y: auto; }
+#palette-list li { display: flex; justify-content: space-between; gap: 14px; cursor: pointer; }
 #palette-list li .detail { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
 /* repo mode: a five-column table (name · branch · slow-fs · path · age) whose
    column widths palette.js sets in ch on --repo-cols. Cells never ellipsize:
@@ -885,13 +886,12 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 /* max-height is the last resort for a menu taller than the window (the file
    menu with every batch row): it scrolls rather than running off the bottom.
    Placement itself is measured in layers.js. */
-#ctx-menu { position: fixed; z-index: 40; background: var(--bg-alt); border: 1px solid var(--border); border-radius: 4px; display: flex; flex-direction: column; min-width: 170px; box-shadow: 0 4px 14px rgba(0,0,0,.5); max-height: calc(100vh - 16px); overflow-y: auto; }
+#ctx-menu { position: fixed; z-index: 40; background: var(--bg-alt); border: 1px solid var(--border); display: flex; flex-direction: column; min-width: 170px; max-height: calc(100vh - 16px); overflow-y: auto; }
 #ctx-menu.hidden { display: none; }
 /* flex:none so a scrolling menu (max-height above) never squeezes its rows */
-#ctx-menu button { background: none; border: none; color: var(--fg); font: inherit; text-align: left; padding: 5px 12px; cursor: pointer; flex: none; }
-#ctx-menu button:hover { background: var(--sel); }
+#ctx-menu button { background: none; border: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; flex: none; }
 #ctx-menu button.danger { color: #f27a6a; } /* matches #op-line.err */
-#ctx-menu .sep { border-top: 1px solid var(--border); margin: 4px 0; flex: none; }
+#ctx-menu .sep { border-top: 1px solid var(--border); flex: none; }
 #ctx-menu .ctx-header { padding: 3px 12px 1px; font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; cursor: default; }
 
 /* settings + identity overlays — the help overlay's shell with control rows
@@ -1013,11 +1013,9 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 #tags-list.collapsed, #stashes-list.collapsed, #reflog-list.collapsed,
 #bookmarks-list.collapsed, #shelf-list.collapsed, #previews-list.collapsed { display: none; }
 #top #pull-btn, #top #push-btn, #top #refresh-btn {
-  margin-left: 10px; background: var(--bg); color: var(--fg);
-  border: 1px solid var(--border); border-radius: 3px; padding: 1px 10px;
+  color: var(--fg); border: 1px solid var(--border); border-radius: 3px;
   font: inherit; cursor: pointer;
 }
-#top #pull-btn:hover:not(:disabled), #top #push-btn:hover:not(:disabled), #top #refresh-btn:hover:not(:disabled) { border-color: var(--accent); }
 /* The solo chip IS the way out of solo mode, so it is styled to be noticed:
    accent-filled, unlike the outline buttons beside it. */
 #top #solo-chip {
@@ -1045,7 +1043,7 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 .conflict-count { color: #ff8577; font-weight: 600; }
 #conflict-bar button {
   background: var(--bg); color: var(--fg);
-  border: 1px solid var(--border); border-radius: 3px;
+  border: 1px solid var(--border);
   padding: 1px 10px; font: inherit; cursor: pointer;
 }
 #conflict-bar button:hover:not(:disabled) { border-color: var(--accent); }
@@ -1066,22 +1064,22 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 #bigrepo-bar.hidden { display: none; }
 #bigrepo-bar button {
   background: var(--bg); color: var(--fg);
-  border: 1px solid var(--border); border-radius: 3px;
+  border: 1px solid var(--border);
   padding: 1px 10px; font: inherit; font-size: 12px; cursor: pointer;
 }
 #bigrepo-bar button:hover:not(:disabled) { border-color: var(--accent); }
 #bigrepo-bar button:disabled { opacity: .45; cursor: default; }
 /* A narrow bar cuts the message with … (its tooltip holds it whole). */
 #bigrepo-msg { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#help { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 11; cursor: pointer; }
+#help { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 11; cursor: pointer; }
 #help.hidden { display: none; }
-#help-box { background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; padding: 18px 24px; max-width: 700px; max-height: 84vh; display: flex; flex-direction: column; cursor: default; }
+#help-box { background: var(--bg-alt); padding: 18px 24px; max-width: 700px; max-height: 84vh; display: flex; flex-direction: column; cursor: default; }
 #help-body { overflow-y: auto; min-height: 0; }
 /* The pull-request details overlay rides the help overlay's frame. The web
    hides by ID, so it needs its OWN .hidden rule. */
 #prdetails { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 11; cursor: pointer; }
 #prdetails.hidden { display: none; }
-#prdetails-box { background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; padding: 18px 24px; width: min(860px, 92vw); max-height: 84vh; display: flex; flex-direction: column; cursor: default; }
+#prdetails-box { background: var(--bg-alt); padding: 18px 24px; width: min(860px, 92vw); max-height: 84vh; display: flex; flex-direction: column; cursor: default; }
 #prdetails-box h2 { margin: 0 0 10px; font-size: 15px; display: flex; gap: 12px; align-items: baseline; }
 #prdetails-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #prdetails-box button { background: var(--bg-alt); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 1px 8px; font: inherit; font-size: 11px; cursor: pointer; }
@@ -1090,7 +1088,7 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 #prdetails-box h3 { margin: 16px 0 6px; font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
 #linkcmp { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 11; cursor: pointer; }
 #linkcmp.hidden, #linkcmp-err.hidden, #linkcmp-err-left.hidden, #linkcmp-err-right.hidden { display: none; }
-#linkcmp-box { background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; padding: 18px 24px; width: min(860px, 92vw); max-height: 84vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; cursor: default; }
+#linkcmp-box { background: var(--bg-alt); padding: 18px 24px; width: min(860px, 92vw); max-height: 84vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; cursor: default; }
 #linkcmp-box h2 { margin: 0 0 4px; font-size: 15px; display: flex; gap: 12px; align-items: baseline; }
 #linkcmp-box h2 span { flex: 1; }
 #linkcmp-box button { background: var(--bg-alt); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 1px 8px; font: inherit; font-size: 11px; cursor: pointer; }
@@ -1136,7 +1134,7 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 #help-search { flex: none; margin: 0 0 8px; }
 #help-search.hidden { display: none; }
 #help-h2-hint { float: right; font-weight: normal; font-size: 11px; color: var(--dim); margin-left: 12px; }
-#help-box h2 { margin: 0 0 10px; font-size: 15px; }
+#help-box h2 { margin: 0 0 10px; }
 #help-box h3 { margin: 14px 0 6px; font-size: 12px; color: var(--dim); text-transform: uppercase; letter-spacing: .05em; }
 #help-box .hrow { display: flex; gap: 14px; line-height: 1.65; }
 #help-box .hkey { flex: none; width: 140px; color: var(--accent); }
@@ -1145,9 +1143,9 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 /* command palette (z-index 21: above help 11, below modal 30 / ctx-menu 40) */
 /* One-line text prompt. Same layer stack and visual language as the palette;
    it exists because a name or a path cannot come from a menu row. */
-#prompt { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; z-index: 22; }
+#prompt { position: fixed; inset: 0; display: flex; align-items: flex-start; justify-content: center; z-index: 22; }
 #prompt.hidden { display: none; }
-#prompt-box { margin-top: 20vh; background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; width: 90vw; max-width: 560px; display: flex; flex-direction: column; }
+#prompt-box { margin-top: 20vh; background: var(--bg-alt); width: 90vw; max-width: 560px; display: flex; flex-direction: column; }
 #prompt-title { padding: 10px 14px 6px; color: var(--fg); }
 #prompt-input { margin: 0 14px; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 7px 10px; font: inherit; outline: none; }
 #prompt-input:focus { border-color: var(--accent); }
@@ -1178,13 +1176,12 @@ table.diff .hit.cur, #blame-body .hit.cur, #help-body .hit.cur, #wtf-body .hit.c
 #prompt-ok:hover, #prompt-cancel:hover, #prompt-extra:hover { border-color: var(--accent); }
 #prompt-extra.hidden { display: none; }
 #prompt-ok.hidden { display: none; }
-#palette { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; z-index: 21; }
+#palette { position: fixed; inset: 0; display: flex; align-items: flex-start; justify-content: center; z-index: 21; }
 #palette.hidden { display: none; }
-#palette-box { margin-top: 18vh; background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; width: 90vw; max-width: 560px; display: flex; flex-direction: column; }
-#palette-input { background: var(--bg); color: var(--fg); border: none; border-bottom: 1px solid var(--border); border-radius: 6px 6px 0 0; padding: 10px 14px; font: inherit; outline: none; }
-#palette-list { list-style: none; margin: 0; padding: 6px 0; max-height: 50vh; overflow-y: auto; }
-#palette-list li { display: flex; justify-content: space-between; gap: 14px; padding: 5px 14px; cursor: pointer; }
-#palette-list li.sel { background: var(--sel); }
+#palette-box { background: var(--bg-alt); width: 90vw; display: flex; flex-direction: column; }
+#palette-input { color: var(--fg); font: inherit; outline: none; }
+#palette-list { list-style: none; margin: 0; max-height: 50vh; overflow-y: auto; }
+#palette-list li { display: flex; justify-content: space-between; gap: 14px; cursor: pointer; }
 #palette-list li .detail { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
 /* repo mode: a five-column table (name · branch · slow-fs · path · age) whose
    column widths palette.js sets in ch on --repo-cols. Cells never ellipsize:
@@ -1230,7 +1227,7 @@ tr.hk.hk-sel td:first-child {
 #resolve-bar button:disabled { opacity: .45; cursor: default; }
 #resolve-bar #resolve-go:not(:disabled) { color: var(--accent); }
 #resolve-count { color: var(--dim); font-size: 11px; margin-right: 4px; }
-#cf-doc { padding: 8px 12px; font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; font-size: 12px; }
+#cf-doc { padding: 8px 12px; font-size: 12px; }
 #cf-doc pre { margin: 0; white-space: pre-wrap; word-break: break-all; }
 .cf-text { color: var(--dim); padding: 2px 0; }
 /* One region = a header row (number + decided-state suffix) above the
@@ -1269,7 +1266,7 @@ tr.hk.hk-sel td:first-child {
 #cf-out { margin: 8px 12px 12px; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
 #cf-out-head { padding: 4px 8px; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); cursor: pointer; background: var(--bg-alt); }
 #cf-out-head:hover { color: var(--fg); }
-#cf-out-body { margin: 0; padding: 6px 8px; font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; font-size: 12px; white-space: pre-wrap; word-break: break-all; max-height: 240px; overflow-y: auto; }
+#cf-out-body { margin: 0; padding: 6px 8px; font-size: 12px; white-space: pre-wrap; word-break: break-all; max-height: 240px; overflow-y: auto; }
 #cf-out-body.hidden { display: none; }
 /* Fixed split while the picker is open: the pick area scrolls in the top
    half and the output pane owns the bottom half of the pane, always visible
@@ -1290,7 +1287,7 @@ tr.hk.hk-sel td:first-child {
    because every row carries an action select and two reorder buttons. */
 #rebase { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; z-index: 21; }
 #rebase.hidden { display: none; }
-#rebase-box { margin-top: 10vh; background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; width: 94vw; max-width: 860px; display: flex; flex-direction: column; }
+#rebase-box { margin-top: 10vh; background: var(--bg-alt); width: 94vw; max-width: 860px; display: flex; flex-direction: column; }
 #rebase-title { padding: 10px 14px; border-bottom: 1px solid var(--border); }
 #rebase-hint { padding: 6px 14px; border-top: 1px solid var(--border); color: var(--dim); font-size: 11px; }
 #rebase-list { list-style: none; margin: 0; padding: 6px 0; max-height: 52vh; overflow-y: auto; }
@@ -1313,7 +1310,7 @@ tr.hk.hk-sel td:first-child {
 
 #versions { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; z-index: 21; }
 #versions.hidden { display: none; }
-#versions-box { margin-top: 14vh; background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; width: 92vw; max-width: 720px; display: flex; flex-direction: column; }
+#versions-box { margin-top: 14vh; background: var(--bg-alt); width: 92vw; max-width: 720px; display: flex; flex-direction: column; }
 #versions-title { padding: 10px 14px; border-bottom: 1px solid var(--border); }
 #versions-hint { padding: 6px 14px; border-top: 1px solid var(--border); color: var(--dim); font-size: 11px; }
 #versions-list { list-style: none; margin: 0; padding: 6px 0; max-height: 55vh; overflow-y: auto; }
@@ -1335,7 +1332,7 @@ tr.hk.hk-sel td:first-child {
    and esc closes it back to the picker (the client layer stack's default). */
 #vbranches { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; z-index: 20; }
 #vbranches.hidden { display: none; }
-#vbranches-box { margin-top: 14vh; background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; width: 92vw; max-width: 560px; display: flex; flex-direction: column; }
+#vbranches-box { margin-top: 14vh; background: var(--bg-alt); width: 92vw; max-width: 560px; display: flex; flex-direction: column; }
 #vbranches-title { padding: 10px 14px; border-bottom: 1px solid var(--border); }
 #vbranches-hint { padding: 6px 14px; border-top: 1px solid var(--border); color: var(--dim); font-size: 11px; }
 #vbranches-list { list-style: none; margin: 0; padding: 6px 0; max-height: 55vh; overflow-y: auto; }
@@ -1350,7 +1347,7 @@ tr.hk.hk-sel td:first-child {
 /* file-history overlay: commits left, that commit's change to the file right */
 #history { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 21; }
 #history.hidden { display: none; }
-#history-box { background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; width: 94vw; height: 88vh; display: flex; flex-direction: column; }
+#history-box { background: var(--bg-alt); width: 94vw; height: 88vh; display: flex; flex-direction: column; }
 #history-title { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 #history-title-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #history-max { flex: none; background: none; color: var(--dim); border: 1px solid var(--border); border-radius: 4px; padding: 0 6px; font: inherit; cursor: pointer; }
@@ -1379,10 +1376,10 @@ tr.hk.hk-sel td:first-child {
 #blame { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 21; }
 #blame.hidden { display: none; }
 /* [ui] file_width: the box is the gutter + line number + the capped text */
-#blame-box { background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; width: min(94vw, calc(var(--blame-gut) + 50px + var(--file-text))); height: 88vh; display: flex; flex-direction: column; }
+#blame-box { background: var(--bg-alt); width: min(94vw, calc(var(--blame-gut) + 50px + var(--file-text))); height: 88vh; display: flex; flex-direction: column; }
 #blame-title { padding: 10px 14px; border-bottom: 1px solid var(--border); }
 #blame-hint { padding: 6px 14px; border-top: 1px solid var(--border); color: var(--dim); font-size: 11px; }
-#blame-body { flex: 1; overflow: auto; font-family: ui-monospace, monospace; font-size: 12px; padding: 6px 0; }
+#blame-body { flex: 1; overflow: auto; font-size: 12px; padding: 6px 0; }
 .bline { display: flex; white-space: pre-wrap; }
 .bline.bfirst { border-top: 1px solid var(--border); }
 /* The d/D recent-lines highlight tints the WHOLE row, gutter and code. In
@@ -1408,7 +1405,7 @@ body.lm-scroll #blame-body .bline.goto .bgut, body.lm-scroll #blame-body .bline.
 #report-path { margin-right: auto; color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #report-actions button, #review-copy { background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 2px 14px; font: inherit; cursor: pointer; }
 #report-actions button:hover, #review-copy:hover { border-color: var(--accent); }
-#report-box { margin-top: 8vh; background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; width: 94vw; max-width: 900px; display: flex; flex-direction: column; }
+#report-box { margin-top: 8vh; background: var(--bg-alt); width: 94vw; max-width: 900px; display: flex; flex-direction: column; }
 #report-title { padding: 10px 14px; border-bottom: 1px solid var(--border); }
 #report-body { margin: 0; padding: 12px 16px; max-height: 68vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font: inherit; }
 #report-doc { padding: 12px 16px; max-height: 68vh; overflow: auto; }
@@ -1537,7 +1534,6 @@ body.lm-scroll #blame-body .bline.goto .bgut, body.lm-scroll #blame-body .bline.
 /* reflog rows (testing feedback: the bare-text list read as noise) —
    selector / sha / subject / age columns, subject ellipsized, age pinned */
 #reflog-list li { display: flex; gap: 6px; align-items: baseline; padding: 2px 10px; white-space: nowrap; overflow: hidden; cursor: pointer; }
-#reflog-list li:hover { background: var(--bg-alt); }
 #reflog-list li .rsel { color: var(--accent); font-size: 11px; flex: none; min-width: 40px; }
 #reflog-list li .rsha { color: var(--dim); font-size: 11px; flex: none; font-family: inherit; }
 #reflog-list li .rsub { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
@@ -1775,7 +1771,7 @@ li.symhead b { color: var(--fg); font-weight: normal; overflow: hidden; text-ove
    under the server-down veil (100). */
 #switching { position: fixed; inset: 0; z-index: 99; background: rgba(20, 22, 26, 0.55); cursor: wait; display: flex; align-items: center; justify-content: center; }
 #switching.hidden { display: none; }
-#switching-box { display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); padding: 12px 18px; background: var(--bg-alt); color: var(--fg); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.5); font-size: 13px; }
+#switching-box { display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); padding: 12px 18px; background: var(--bg-alt); color: var(--fg); font-size: 13px; }
 #switching-box b { color: var(--accent); overflow-wrap: anywhere; }
 #linkcmp-go:disabled { opacity: .5; cursor: wait; }
 /* the files header says WHAT KIND of screen a comparison is */
@@ -1822,7 +1818,7 @@ li.symhead b { color: var(--fg); font-weight: normal; overflow: hidden; text-ove
    viewer's keys while it is open (the viewer draws no hint line of its own). */
 #viewer { position: fixed; top: 0; left: 0; right: 0; bottom: var(--foot-h, 25px); background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 21; }
 #viewer.hidden { display: none; }
-#viewer-box { background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; width: 94vw; height: 92%; display: flex; flex-direction: row; }
+#viewer-box { background: var(--bg-alt); width: 94vw; height: 92%; display: flex; flex-direction: row; }
 /* [ui] file_width (spec 2026-10-25-web-file-width): the text column of a
    single-file view — N code characters plus a classic scrollbar, set by
    applyFileWidth (core.js); unlimited = wider than any screen. Blame's gutter
@@ -1842,7 +1838,7 @@ li.symhead b { color: var(--fg); font-weight: normal; overflow: hidden; text-ove
 #viewer-box.split.vdiff #viewer-body { width: min(100%, calc(var(--file-text) + 66.8px)); }
 #viewer-box.split.vpic #viewer-body { width: 100%; }
 #viewer-title { padding: 10px 14px; border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; }
-#viewer-body { flex: 1; overflow: auto; font-family: ui-monospace, monospace; font-size: 12px; padding: 6px 0; }
+#viewer-body { flex: 1; overflow: auto; font-size: 12px; padding: 6px 0; }
 /* The overview split (spec 2026-10-11 §3): the overview in a left column,
    the file in the right; equal halves, the focused column's title underlined. */
 #viewer-file { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; position: relative; }
@@ -1924,7 +1920,7 @@ body.lm-scroll .vline.vcur .vno { background: var(--sel); }
 #viewer-body .hit.cur, #viewer-ov-body .hit.cur { background: var(--hit-cur-bg); outline: 1px solid var(--accent); outline-offset: -1px; }
 #openfiles { position: fixed; top: 0; left: 0; right: 0; bottom: var(--foot-h, 25px); background: rgba(0,0,0,.45); display: flex; align-items: flex-start; justify-content: center; padding-top: 12vh; z-index: 22; }
 #openfiles.hidden { display: none; }
-#openfiles-box { background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; width: min(760px, 92vw); max-height: 60vh; display: flex; flex-direction: column; }
+#openfiles-box { background: var(--bg-alt); width: min(760px, 92vw); max-height: 60vh; display: flex; flex-direction: column; }
 #openfiles-title { padding: 8px 12px; border-bottom: 1px solid var(--border); }
 #openfiles-list { overflow: auto; font-family: ui-monospace, monospace; font-size: 12px; padding: 4px 0; }
 #openfiles-list .ofrow { padding: 2px 12px; white-space: nowrap; cursor: pointer; }
@@ -2037,7 +2033,7 @@ body.lm-scroll .vline.vcur .vno { background: var(--sel); }
 /* The Start agent dialog (sessions.js, web attach plan 2). */
 #sessstart { position: fixed; top: 0; left: 0; right: 0; bottom: var(--foot-h, 25px); background: rgba(0,0,0,.45); display: flex; align-items: flex-start; justify-content: center; padding-top: 14vh; z-index: 23; }
 #sessstart.hidden { display: none; }
-#sessstart-box { background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 6px; width: min(640px, 92vw); max-height: 60vh; display: flex; flex-direction: column; }
+#sessstart-box { background: var(--bg-alt); width: min(640px, 92vw); max-height: 60vh; display: flex; flex-direction: column; }
 #sessstart-title { padding: 8px 12px; border-bottom: 1px solid var(--border); }
 #sessstart-body { overflow: auto; padding: 6px 0; font-family: ui-monospace, monospace; font-size: 12px; }
 #sessstart-body ul { list-style: none; margin: 0; padding: 0; }
@@ -2133,7 +2129,7 @@ body.lm-scroll .vline.vcur .vno { background: var(--sel); }
    layer; a group's colour is its left bar (the note groups' palette). */
 #prsendpanel { position: fixed; inset: 0; z-index: 11; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; }
 #prsendpanel.hidden { display: none; }
-#prsendpanel-box { background: var(--bg-alt); color: var(--fg); border: 1px solid var(--accent); border-radius: 6px; padding: 12px 16px; width: min(900px, 92vw); max-height: 86vh; display: flex; flex-direction: column; }
+#prsendpanel-box { background: var(--bg-alt); color: var(--fg); padding: 12px 16px; width: min(900px, 92vw); max-height: 86vh; display: flex; flex-direction: column; }
 #prsendpanel-box h2 { margin: 0 0 6px; font-size: 15px; display: flex; gap: 12px; align-items: baseline; }
 #prsendpanel-title { flex: 1; min-width: 0; }
 #prsendpanel-box button { background: var(--bg-alt); color: var(--fg); border: 1px solid var(--border); border-radius: 3px; padding: 1px 8px; font: inherit; font-size: 11px; cursor: pointer; }
@@ -2370,3 +2366,219 @@ body.lm-scroll .vline.vcur .vno { background: var(--sel); }
 /* one file's text (M outside a diff): nothing to step, lay out or mark */
 #mdd-box.file #mdd-count, #mdd-box.file #mdd-prev, #mdd-box.file #mdd-next, #mdd-box.file #mdd-layout, #mdd-box.file #mdd-marks, #mdd-box.file #mdd-fold { display: none; }
 #mdd-nav button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--bg); }
+
+/* ── The page's finish ────────────────────────────────────────────────────
+   A UI typeface for the chrome with monospace kept for code, elevation and
+   radius on floating surfaces, hover / focus states, 100ms motion, thin
+   themed scrollbars, section icons (docs/web-ui-quality-vs-vscode.md §5).
+   These rules stand last on purpose: they win over the ones above at equal
+   weight. */
+
+/* ── 1. Typeface split ───────────────────────────────────────────────── */
+body { font: 13px/1.45 var(--ui-font); -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font-family: inherit; }
+/* code stays monospace: diffs, blame, file view, consoles, commit message,
+   markdown code, sha/meta columns, console grids */
+table.diff, .vline, .bline, .bgut, #blame-body, #viewer-body, #cf-doc, #cf-out-body,
+.md pre, .md code, code, pre, kbd, textarea#commit-msg,
+.crow .meta, .crow .graph, #files-list li.shelfnote, .vstk-head, .mchip {
+  font-family: var(--mono-font);
+}
+/* a console keeps the Nerd Font fallbacks: prompt icons come from them */
+#console-grid { font-family: var(--mono-font), var(--nerd-fonts); }
+.crow .meta { font-size: 12px; }
+
+/* ── 2. Motion (respect reduced-motion) ──────────────────────────────── */
+button, .crow, #files-list li, #palette-list li, #ctx-menu button,
+#branches-pane li, .side-header, .resizer {
+  transition: background-color var(--dur) ease-out, border-color var(--dur) ease-out, color var(--dur) ease-out;
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: 0s !important; } }
+
+/* ── 3. Focus ring: one token on every keyboard-focused control ──────── */
+:focus-visible { outline: 1px solid var(--focus); outline-offset: -1px; }
+button:focus-visible { outline-offset: 1px; }
+
+/* ── 4. Scrollbars: thin, themed, out of the way ─────────────────────── */
+* { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 10px; border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); background-clip: content-box; }
+.hbars .hbar { scrollbar-width: none; }
+
+/* ── 5. Top bar ──────────────────────────────────────────────────────── */
+#top { display: flex; align-items: center; gap: 6px; padding: 5px 10px; min-height: 36px; }
+#repo-name { font-weight: 600; margin-left: 4px; }
+#repo-branch { color: var(--fg); opacity: .85; }
+#repo-worktree { float: none; margin-left: auto; font-size: 12px; }
+#top button { border-radius: var(--radius-s); }
+#top #menu-btn { background: none; border: 1px solid transparent; color: var(--fg); padding: 2px 8px; border-radius: var(--radius-s); cursor: pointer; }
+#top #menu-btn:hover { background: var(--hover); border-color: var(--border); }
+#top #pull-btn, #top #push-btn, #top #refresh-btn {
+  margin-left: 4px; display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 10px; background: var(--bg); border-color: var(--border);
+}
+#top #pull-btn:hover:not(:disabled), #top #push-btn:hover:not(:disabled), #top #refresh-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg)); border-color: var(--accent);
+}
+/* Custom buttons (topbar.js): the look of pull/push/refresh, without an icon. */
+#top-custom { display: contents; }
+#top-sep { width: 1px; height: 18px; margin: 0 4px; flex: none; background: var(--dim); }
+#top .top-cmd, #top #top-more {
+  margin-left: 4px; padding: 3px 10px; flex: none; white-space: nowrap;
+  background: var(--bg); color: var(--fg); border: 1px solid var(--border); cursor: pointer; font: inherit;
+}
+#top .top-cmd:hover, #top #top-more:hover {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg)); border-color: var(--accent);
+}
+#top .top-cmd[hidden], #top #top-more[hidden] { display: none; }
+#top.has-custom { flex-wrap: nowrap; overflow: hidden; }
+#top.has-custom > * { white-space: nowrap; }
+#top.top-measuring > * { flex: none !important; }
+#top.has-custom #repo-worktree { flex: none; white-space: nowrap; }
+#top.has-custom #repo-branch { min-width: 2ch; flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#top #pull-btn::before, #top #push-btn::before, #top #refresh-btn::before {
+  content: ""; width: 14px; height: 14px; background: currentColor;
+  -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat;
+}
+#top #pull-btn { --ico: var(--i-pull); }
+#top #push-btn { --ico: var(--i-push); }
+#top #refresh-btn { --ico: var(--i-refresh); }
+
+/* ── 6. Panes + resizers: a hairline that lights up on hover ─────────── */
+.resizer { background: transparent; position: relative; }
+.resizer::after { content: ""; position: absolute; top: 0; bottom: 0; left: 2px; width: 1px; background: var(--border); transition: background-color var(--dur), width var(--dur), left var(--dur); }
+.resizer:hover, .resizer.dragging { background: transparent; }
+.resizer:hover::after, .resizer.dragging::after { left: 1px; width: 3px; background: var(--accent); }
+
+/* ── 7. Sidebar: VS Code-style section headers with icons ────────────── */
+.side-header {
+  font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--dim); padding: 7px 8px 5px 4px; margin-top: 4px; align-items: center;
+}
+.side-header:hover { color: var(--fg); background: var(--hover); }
+.side-header .sh-twist { display: inline-block; width: 14px; text-align: center; font-size: 10px; opacity: .8; }
+.side-header .sh-ico {
+  flex: none; width: 14px; height: 14px; margin: 0 6px 0 2px; background: currentColor;
+  -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat;
+}
+.side-header .sh-label { overflow: hidden; text-overflow: ellipsis; }
+.side-header .locate { font-size: 12px; }
+/* the chips (filter, sort, git order) keep their own case and weight */
+.side-header > :not(.sh-label):not(.sh-twist):not(.sh-ico) { text-transform: none; letter-spacing: normal; font-weight: normal; }
+#branches-header  { --ico: var(--i-branch); }
+#remotes-header   { --ico: var(--i-cloud); }
+#worktrees-header { --ico: var(--i-folder); }
+#previews-header  { --ico: var(--i-merge); }
+#prs-header       { --ico: var(--i-pr); }
+#tags-header      { --ico: var(--i-tag); }
+#stashes-header   { --ico: var(--i-archive); }
+#reflog-header    { --ico: var(--i-history); }
+#bookmarks-header { --ico: var(--i-bookmark); }
+#shelf-header     { --ico: var(--i-shelf); }
+#branches-pane li { border-radius: var(--radius-s); margin: 0 4px; }
+#branches-list li:hover, #remotes-list li:hover, #bookmarks-list li:hover, #shelf-list li:hover,
+#previews-list li:hover, #worktrees-list li:hover, #tags-list li:hover, #stashes-list li:hover,
+#reflog-list li:hover { background: var(--hover); }
+
+/* ── 8. Lists: hover row, rounded selection ──────────────────────────── */
+.crow:hover:not(.sel) { background: var(--hover); }
+#files-list li { border-radius: var(--radius-s); margin: 0 4px; }
+#files-list li:hover:not(.sel):not(.sect) { background: var(--hover); }
+#files-list li.sect { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding-top: 8px; }
+
+/* ── 9. Buttons + inputs ─────────────────────────────────────────────── */
+#files-actions button, #commit-actions button, #back-bar button, #conflict-bar button, #bigrepo-bar button,
+#modal-box button, #prompt-box button { border-radius: var(--radius-s); }
+#files-actions button:hover, #commit-actions button:hover, #back-bar button:hover { background: var(--hover); }
+input[type="text"], textarea { border-radius: var(--radius-s); }
+textarea#commit-msg:focus, input[type="text"]:focus { border-color: var(--accent); }
+
+/* ── 10. Floating surfaces: elevation, radius, quiet border ──────────── */
+#modal, #help, #palette, #prompt { background: rgba(0, 0, 0, .35); }
+#modal-box, #help-box, #prompt-box, #palette-box, #viewer-box, #history-box, #blame-box,
+#report-box, #rebase-box, #versions-box, #vbranches-box, #prdetails-box, #linkcmp-box,
+#openfiles-box, #sessstart-box, #sesslog-box, #texttemplates-box, #prsendpanel-box, #preflight-box, #switching-box {
+  border: 1px solid var(--border); border-radius: var(--radius-l); box-shadow: var(--shadow-l);
+}
+#ctx-menu { border-radius: var(--radius-m); box-shadow: var(--shadow-m); padding: 4px; }
+#ctx-menu button { border-radius: var(--radius-s); padding: 4px 10px; }
+#ctx-menu button:hover { background: var(--accent); color: var(--bg); }
+#ctx-menu button.danger:hover { background: #f27a6a; color: var(--bg); }
+#ctx-menu .sep { margin: 4px 6px; }
+
+/* the command palette, VS Code's quick input proportions */
+#palette-box { margin-top: 12vh; max-width: 620px; overflow: hidden; }
+#palette-input { margin: 8px; padding: 6px 10px; border: 1px solid var(--accent); border-radius: var(--radius-s); background: var(--bg); }
+#palette-list { padding: 0 4px 6px; }
+#palette-list li { border-radius: var(--radius-s); padding: 4px 10px; }
+#palette-list li:hover:not(.sel) { background: var(--hover); }
+#palette-list li.sel { background: color-mix(in srgb, var(--accent) 28%, var(--bg-alt)); }
+
+/* help */
+#help-box h2 { font-size: 16px; font-weight: 600; }
+#help-box .hkey { font-family: var(--mono-font); font-size: 12px; }
+
+/* ── 11. Footer → status bar ─────────────────────────────────────────── */
+#foot { font-size: 12px; gap: 2px; padding: 0 6px; min-height: 24px; align-items: center; }
+#foot > span, #foot > button { padding: 2px 7px; border-radius: var(--radius-s); }
+#foot button:hover { background: var(--hover); color: var(--fg); }
+#op-line { font-size: 12px; }
+
+/* Workspace groups in the Worktrees and Branches lists. */
+li.ws-head { color: var(--dim); font-weight: 600; cursor: pointer; margin-top: 4px; }
+ul li.ws-head:first-child { margin-top: 0; }
+li.ws-head.live { color: var(--fg); }
+li.ws-head.missing { color: var(--dim); opacity: .7; }
+li.ws-head:hover { background: var(--sel); }
+/* A Branches heading: the name, then that repository's filter chip. */
+#branches-list li.ws-head { display: flex; align-items: baseline; gap: 6px; }
+#branches-list li.ws-head .ws-name { flex: 0 1 auto; min-width: 4ch; overflow: hidden; text-overflow: ellipsis; }
+#branches-list li.ws-head .filterchip { font-weight: normal; flex: 0 1 auto; }
+#branches-list li[data-member] .mk { width: auto; min-width: 2ch; }
+
+/* The Workspaces window and the workspace questions. */
+#ws-win { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; z-index: 90; }
+#ws-win.hidden { display: none; }
+#ws-box { margin-top: 12vh; width: 640px; max-width: 92vw; background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 8px; padding: 12px 0 10px; }
+#ws-box h2 { margin: 0 14px 8px; font-size: 14px; }
+#ws-box pre { margin: 0 14px 8px; color: var(--dim); font: 12px/1.5 var(--mono-font, monospace); }
+#ws-list { list-style: none; margin: 0; padding: 0 6px; }
+#ws-list li { display: flex; justify-content: space-between; gap: 14px; padding: 4px 10px; cursor: pointer; border-radius: 4px; }
+#ws-list li.sel { background: var(--sel); }
+#ws-list li.ws-dim { opacity: .6; }
+#ws-list .detail { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ws-input { display: block; width: calc(100% - 28px); margin: 0 14px; padding: 6px 8px; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 4px; }
+.ws-keys { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 14px 0; }
+.ws-keys button { background: none; border: 1px solid var(--border); color: var(--fg); border-radius: 4px; padding: 1px 7px; cursor: pointer; font: inherit; font-size: 12px; }
+.ws-keys button:hover { background: var(--sel); }
+.ws-hint { margin: 8px 14px 0; color: var(--dim); font-size: 12px; }
+
+/* ── Agent sessions (alt+r, sessionlog.js): above the console (20) and the
+   switcher, below the decision modal (30) ─────────────────────────────── */
+#sesslog { position: fixed; top: 0; left: 0; right: 0; bottom: var(--foot-h, 25px); background: rgba(0,0,0,.35); display: flex; align-items: flex-start; justify-content: center; padding-top: 7vh; z-index: 24; }
+#sesslog.hidden { display: none; }
+#sesslog-box { background: var(--bg-alt); width: min(980px, 94vw); height: min(680px, 80vh); display: flex; flex-direction: column; }
+#sesslog-title { padding: 8px 12px 6px; font-weight: 600; }
+#sesslog-q { margin: 0 12px 8px; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; font: inherit; outline: none; }
+#sesslog-q:focus { border-color: var(--accent); }
+#sesslog-list { flex: 1; min-height: 0; overflow: auto; font: 12px/1.6 ui-monospace, Menlo, Consolas, monospace; user-select: none; }
+#sesslog-list > div { padding-right: 12px; }
+#sesslog-list .slhead { font-weight: 600; }
+#sesslog-list .slbranch, #sesslog-list .slrow { display: flex; gap: 1.5ch; white-space: nowrap; }
+#sesslog-list .slpath { color: var(--dim); }
+#sesslog-list .slrow { cursor: pointer; }
+#sesslog-list .slrow:hover { background: var(--bg); }
+#sesslog-list .slrow.sel { background: var(--sel); }
+#sesslog-list .slrow.dim .slwho, #sesslog-list .slrow.dim .sltitle, #sesslog-list .slstate { color: var(--dim); }
+#sesslog-list .sltitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#sesslog-list .slyolo { color: var(--accent); }
+#sesslog-list .slempty { padding: 4px 12px; color: var(--dim); }
+#sesslog-note { min-height: 1.5em; padding: 4px 12px 0; color: var(--dim); font-size: 12px; }
+#sesslog-btns { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 12px 10px; }
+#sesslog-btns .slgap { flex: 1; }
+#sesslog-btns button { background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 4px; padding: 4px 12px; font: inherit; cursor: pointer; }
+#sesslog-btns button.primary { border-color: var(--accent); }
+#sesslog-btns button:hover:not(:disabled) { border-color: var(--accent); background: var(--sel); }
+#sesslog-btns button:disabled { opacity: .5; cursor: default; }

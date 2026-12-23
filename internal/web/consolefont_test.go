@@ -8,8 +8,8 @@ import (
 
 // A shell prompt draws Nerd Font icons (folder, branch, clock) that no
 // programming font has; the console finds them only through the Nerd Font
-// names at the end of its font list. polish.css loads after style.css, so
-// the LAST #console-grid font rule across both decides — it once replaced
+// names at the end of its font list. The LAST #console-grid font rule in the
+// stylesheet decides — a late one once replaced
 // the list with the plain monospace one and every icon became a hex box.
 func TestConsoleGridKeepsNerdFontFallbacks(t *testing.T) {
 	t.Parallel()
@@ -20,19 +20,17 @@ func TestConsoleGridKeepsNerdFontFallbacks(t *testing.T) {
 	comments := regexp.MustCompile(`(?s)/\*.*?\*/`)
 	rule := regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`)
 	font := regexp.MustCompile(`(?:^|;)\s*font(?:-family)?\s*:([^;]*)`)
-	last, where := "", ""
-	for _, f := range []string{"style.css", "polish.css"} { // load order
-		for _, m := range rule.FindAllStringSubmatch(comments.ReplaceAllString(readStatic(t, f), ""), -1) {
-			hit := false
-			for _, sel := range strings.Split(m[1], ",") {
-				hit = hit || strings.TrimSpace(sel) == "#console-grid"
-			}
-			if fm := font.FindStringSubmatch(m[2]); hit && fm != nil {
-				last, where = fm[1], f
-			}
+	last := ""
+	for _, m := range rule.FindAllStringSubmatch(comments.ReplaceAllString(style, ""), -1) {
+		hit := false
+		for _, sel := range strings.Split(m[1], ",") {
+			hit = hit || strings.TrimSpace(sel) == "#console-grid"
+		}
+		if fm := font.FindStringSubmatch(m[2]); hit && fm != nil {
+			last = fm[1]
 		}
 	}
 	if !strings.Contains(last, "var(--nerd-fonts)") {
-		t.Errorf("%s: #console-grid's font list %q drops var(--nerd-fonts) — prompt icons draw as hex boxes", where, strings.TrimSpace(last))
+		t.Errorf("#console-grid's font list %q drops var(--nerd-fonts) — prompt icons draw as hex boxes", strings.TrimSpace(last))
 	}
 }

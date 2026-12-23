@@ -16,8 +16,8 @@ func TestTopBarWiring(t *testing.T) {
 	if !strings.Contains(readStatic(t, "app.js"), `from "./topbar.js"`) {
 		t.Error("app.js does not load topbar.js")
 	}
-	if !strings.Contains(readStatic(t, "polish.css"), "#top-sep") {
-		t.Error("polish.css has no separator rule")
+	if !strings.Contains(readStatic(t, "style.css"), "#top-sep") {
+		t.Error("style.css has no separator rule")
 	}
 }
 

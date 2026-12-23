@@ -189,7 +189,7 @@ func TestPanBarsPaintTheirThumb(t *testing.T) {
 			t.Errorf("files.js is missing %q", want)
 		}
 	}
-	for _, want := range []string{".hbars .hbar { overflow-x: auto; overflow-y: hidden; height: 14px; scrollbar-width: none; }", ".hbars .hbar::-webkit-scrollbar { display: none; }", ".hbars .hthumb {"} {
+	for _, want := range []string{".hbars .hbar { overflow-x: auto; overflow-y: hidden; height: 14px; }", ".hbars .hbar { scrollbar-width: none; }", ".hbars .hbar::-webkit-scrollbar { display: none; }", ".hbars .hthumb {"} {
 		if !strings.Contains(css, want) {
 			t.Errorf("style.css is missing %q", want)
 		}

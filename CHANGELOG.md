@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## gg web: one look
+
+### Removed
+- **The old gg web look (`?classic` in the page URL) is gone.** The current look
+  is unchanged.
+
+### Changed
+- An exported overview page has gg web's current look too: the UI font for its
+  text, monospace for files and code blocks, thin scrollbars.
+
 ## Agent sessions window
 
 ### Added

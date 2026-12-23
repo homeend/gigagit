@@ -94,7 +94,7 @@ func TestConsolePaletteIsReadableOnTheConsoleBackground(t *testing.T) {
 			t.Errorf("--term-%s %s contrast %.2f on %s, want at least 4.5", s[1], s[2], ratio, bgm[1])
 		}
 	}
-	if n := strings.Count(css+readStatic(t, "polish.css"), "--term-0:"); n != 1 {
+	if n := strings.Count(css, "--term-0:"); n != 1 {
 		t.Errorf("--term-0 defined %d times: the sub-theme has one home", n)
 	}
 }
