@@ -146,7 +146,7 @@ textarea#commit-msg:focus, input[type="text"]:focus { border-color: var(--accent
 #modal, #help, #palette, #prompt { background: rgba(0, 0, 0, .35); }
 #modal-box, #help-box, #prompt-box, #palette-box, #viewer-box, #history-box, #blame-box,
 #report-box, #rebase-box, #versions-box, #vbranches-box, #prdetails-box, #linkcmp-box,
-#openfiles-box, #sessstart-box, #texttemplates-box, #prsendpanel-box, #preflight-box, #switching-box {
+#openfiles-box, #sessstart-box, #sesslog-box, #texttemplates-box, #prsendpanel-box, #preflight-box, #switching-box {
   border: 1px solid var(--border); border-radius: var(--radius-l); box-shadow: var(--shadow-l);
 }
 #ctx-menu { border-radius: var(--radius-m); box-shadow: var(--shadow-m); padding: 4px; }
@@ -218,3 +218,31 @@ li.ws-head:hover { background: var(--sel); }
 .ws-keys button { background: none; border: 1px solid var(--border); color: var(--fg); border-radius: 4px; padding: 1px 7px; cursor: pointer; font: inherit; font-size: 12px; }
 .ws-keys button:hover { background: var(--sel); }
 .ws-hint { margin: 8px 14px 0; color: var(--dim); font-size: 12px; }
+
+/* ── Agent sessions (alt+r, sessionlog.js): above the console (20) and the
+   switcher, below the decision modal (30) ─────────────────────────────── */
+#sesslog { position: fixed; top: 0; left: 0; right: 0; bottom: var(--foot-h, 25px); background: rgba(0,0,0,.35); display: flex; align-items: flex-start; justify-content: center; padding-top: 7vh; z-index: 24; }
+#sesslog.hidden { display: none; }
+#sesslog-box { background: var(--bg-alt); width: min(980px, 94vw); height: min(680px, 80vh); display: flex; flex-direction: column; }
+#sesslog-title { padding: 8px 12px 6px; font-weight: 600; }
+#sesslog-q { margin: 0 12px 8px; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; font: inherit; outline: none; }
+#sesslog-q:focus { border-color: var(--accent); }
+#sesslog-list { flex: 1; min-height: 0; overflow: auto; font: 12px/1.6 ui-monospace, Menlo, Consolas, monospace; user-select: none; }
+#sesslog-list > div { padding-right: 12px; }
+#sesslog-list .slhead { font-weight: 600; }
+#sesslog-list .slbranch, #sesslog-list .slrow { display: flex; gap: 1.5ch; white-space: nowrap; }
+#sesslog-list .slpath { color: var(--dim); }
+#sesslog-list .slrow { cursor: pointer; }
+#sesslog-list .slrow:hover { background: var(--bg); }
+#sesslog-list .slrow.sel { background: var(--sel); }
+#sesslog-list .slrow.dim .slwho, #sesslog-list .slrow.dim .sltitle, #sesslog-list .slstate { color: var(--dim); }
+#sesslog-list .sltitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#sesslog-list .slyolo { color: var(--accent); }
+#sesslog-list .slempty { padding: 4px 12px; color: var(--dim); }
+#sesslog-note { min-height: 1.5em; padding: 4px 12px 0; color: var(--dim); font-size: 12px; }
+#sesslog-btns { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 12px 10px; }
+#sesslog-btns .slgap { flex: 1; }
+#sesslog-btns button { background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 4px; padding: 4px 12px; font: inherit; cursor: pointer; }
+#sesslog-btns button.primary { border-color: var(--accent); }
+#sesslog-btns button:hover:not(:disabled) { border-color: var(--accent); background: var(--sel); }
+#sesslog-btns button:disabled { opacity: .5; cursor: default; }

@@ -4759,6 +4759,49 @@ web attach plans 1 and 2.
   `#server-down` veil. Unfixed install: no "Open web UI in browser" (formerly "Open in browser") in `ctrl+p`
   (tui-capture.sh), no `web.json`.
 
+### Agent sessions window (alt+r, 2026-12-23)
+
+Spec `docs/superpowers/specs/2026-12-23-agent-session-history-design.md`.
+
+**Recording** (`domain/sessionlog*.go`, store `agenthist`). Start agent stores
+a `Launch` before the program starts and amends the command line
+(`exttool.Instrument`): Claude gets `--settings <file>`, Codex a `notify`
+program, Junie `--config-location=<file>`. The hook runs
+`gg __session-hook`, which finds its launch by `$GG_LAUNCH_ID` and turns it into
+a `Conversation` keyed `<agent>/<id>`. Hook files live in
+`session-hooks/<hash of the gg binary>`, so two gg versions never share one. A
+launch is alive while its session runs, plus 15 s before the id is known; a dead
+one without an id is dropped. No agent settings file is ever written.
+
+**Typed agents** (`sessionlog_typed.go`): a terminal's watcher polls
+`termprocs`, matches the program to a gg agent and finds the conversation in the
+agent's own files. A Codex started with Start agent whose settings hold the user's own
+`notify` gets nothing added and is found the same way (`followCodex`). One-shot flags (`-p`, `exec`) are skipped. Codex does not
+keep its file open, so it is matched by folder and start time; two that fit are
+`NoResumeAmbiguous`.
+
+**Rows** (`sessionlog_tree.go`): `SessionLogTree` groups and searches for both
+frontends. Each word must match one field fuzzily; the worktree path only as
+written, since nearly any word fits a long path letter by letter.
+
+**Resume** (`sessionlog_resume.go`): `PlanResume` takes the stored command (a
+typed one: the configured command of that agent and mode, else the plain
+program), sets the mode, drops the prompt and puts the id in. A wrapper whose
+mode it cannot set is refused — never the wrong mode. `Approve` is the command
+without the id: one approval per mode and repository. `ClaimResume` holds the
+store lock, so a second enter, or another gg, gets `ErrSessionRunning`.
+
+**TUI** (`session_log_popup.go`, `session_resume.go`): a member is adopted, any
+other repository goes through `guardedReRoot` with `consoleSwitch.start`, run by
+`settleConsole`; approval comes after the switch. The question about a removed
+worktree opens on cancel.
+
+**gg web** (`sessionlog_http.go`, `static/sessionlog.js`): the page names a
+session by its key only. A 409 carries a `reason`; `switch` makes the page go to
+the worktree and repeat the request, over a reload through `switchCarry` →
+`gg-resume`. A click repaints the rows, so a double click is read from
+`click.detail`, never `dblclick`.
+
 ### Agent console: UTF-8 in OSC payloads (fix, 2026-09-24)
 
 `x/ansi`'s transition table (`parser/transition_table.go`, Osc_string and

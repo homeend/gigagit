@@ -987,6 +987,7 @@ func shortWorktreeName(path string) string { return filepath.Base(path) }
 const (
 	defaultStepOutKey  = "ctrl+]"
 	defaultSessionsKey = "ctrl+\\"
+	defaultHistoryKey  = "alt+r"
 )
 
 func (m Model) stepOutKey() string {
@@ -1001,6 +1002,14 @@ func (m Model) sessionsKey() string {
 		return k
 	}
 	return defaultSessionsKey
+}
+
+// historyKey opens the history of agent sessions, from anywhere.
+func (m Model) historyKey() string {
+	if k := m.cfg.Console.HistoryKey; k != "" {
+		return k
+	}
+	return defaultHistoryKey
 }
 
 // consolePassthrough is what an UNFOCUSED docked console lets through to
@@ -1034,6 +1043,9 @@ func (m Model) updateConsoleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd, bool) {
 			return m.popLayer(), nil, true // toggle: never stack a second popup
 		}
 		nm, cmd := m.openSessionsPopup(false)
+		return nm, cmd, true
+	}
+	if nm, cmd, ok := m.sessionLogKey(key); ok {
 		return nm, cmd, true
 	}
 	if m.console == nil {

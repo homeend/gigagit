@@ -18,6 +18,7 @@ import (
 type consoleSwitch struct {
 	armed bool             // reRoot ran; the console has not been checked against the new repo yet
 	open  domain.SessionID // the session the switch was asked for, opened once the repo has loaded
+	start *resumeStart     // the listed session the switch was asked for (alt+r), started then
 	gen   int              // counts reRoots: tells a switch a call made from one already in flight
 }
 
@@ -111,11 +112,14 @@ func (m Model) settleConsole() (Model, tea.Cmd) {
 	if !m.consoleSwitch.armed {
 		return m, nil
 	}
-	open := m.consoleSwitch.open
+	open, start := m.consoleSwitch.open, m.consoleSwitch.start
 	m.consoleSwitch = consoleSwitch{}
 	m = m.forgetConsoleReturn() // reRoot did; a settle without one too
 	if open != "" {
 		return m.openConsole(open)
+	}
+	if start != nil {
+		return m.startResume(*start)
 	}
 	if m.console == nil {
 		return m, nil

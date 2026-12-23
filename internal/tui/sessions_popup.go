@@ -21,6 +21,7 @@ import (
 type sessionsPopup struct {
 	popupMax    // ctrl+t fills the screen (width and rows)
 	quitMode    bool
+	histKey     string // the key of the full list (alt+r), for the empty state
 	sel         int
 	query       string
 	typing      bool
@@ -112,7 +113,7 @@ func (m Model) openSessionsPopup(quitMode bool) (Model, tea.Cmd) {
 	}
 	empty := len(domain.Sessions().List()) == 0 && !quitMode && len(m.openFiles.list(m.currentWorktree)) == 0 &&
 		len(domain.Tasks().List()) == 0 && len(hist) == 0
-	p := &sessionsPopup{quitMode: quitMode, hist: hist}
+	p := &sessionsPopup{quitMode: quitMode, histKey: m.historyKey(), hist: hist}
 	switch {
 	case empty:
 		p.tab = tabFiles // nothing yet: the tab where n writes a text
@@ -668,7 +669,7 @@ func (p *sessionsPopup) renderSessionRows(textW, rowsH int) []string {
 		if p.tab == tabFiles {
 			return []string{padRight(i18n.T("  (no overviews, notes or open files)"), textW)}
 		}
-		return []string{padRight(i18n.T("  (no agent sessions)"), textW)}
+		return []string{padRight(truncate(i18n.T("  (no agent sessions running — %s lists every earlier one)", p.histKey), textW), textW)}
 	}
 	s := st()
 	wr := make([]winRow, len(p.rows))

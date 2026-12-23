@@ -26,6 +26,7 @@ func TestFrontendsDoNotImportGit(t *testing.T) {
 		"github.com/homeend/gigagit/internal/savedcompare": "frontends must reach the saved-comparison store through internal/domain",
 		"github.com/homeend/gigagit/internal/agentsession": "frontends must reach agent sessions through internal/domain",
 		"github.com/homeend/gigagit/internal/agentstate":   "frontends must reach session activity through internal/domain",
+		"github.com/homeend/gigagit/internal/agenthist":    "frontends must reach the agent session history through internal/domain",
 		"github.com/homeend/gigagit/internal/taskhist":     "frontends must reach the AI-task history through internal/domain",
 		"github.com/homeend/gigagit/internal/sessionreg":   "frontends must reach the session registry through internal/domain",
 		"github.com/homeend/gigagit/internal/wtclaim":      "frontends must reach worktree claims through internal/domain",
@@ -316,6 +317,34 @@ func TestLinkhistIsALeaf(t *testing.T) {
 		}
 		if first := strings.SplitN(imp, "/", 2)[0]; strings.Contains(first, ".") {
 			t.Errorf("internal/linkhist imports %s — only stdlib, internal/filelock and go-toml are allowed", imp)
+		}
+	}
+}
+
+// TestAgenthistIsALeaf pins internal/agenthist's budget: records under an
+// explicit root (domain resolves the XDG dir), the shared lock and go-toml.
+func TestAgenthistIsALeaf(t *testing.T) {
+	t.Parallel()
+	allowed := map[string]bool{
+		"github.com/homeend/gigagit/internal/filelock": true,
+		"github.com/pelletier/go-toml/v2":              true,
+	}
+	for _, imp := range directImports(t, "github.com/homeend/gigagit/internal/agenthist") {
+		if allowed[imp] {
+			continue
+		}
+		if first := strings.SplitN(imp, "/", 2)[0]; strings.Contains(first, ".") {
+			t.Errorf("internal/agenthist imports %s — only stdlib, internal/filelock and go-toml are allowed", imp)
+		}
+	}
+}
+
+// TestTermprocsIsALeaf: it reads the system's process list, nothing of gg's.
+func TestTermprocsIsALeaf(t *testing.T) {
+	t.Parallel()
+	for _, imp := range directImports(t, "github.com/homeend/gigagit/internal/termprocs") {
+		if strings.Contains(strings.SplitN(imp, "/", 2)[0], ".") {
+			t.Errorf("internal/termprocs imports %s — stdlib only", imp)
 		}
 	}
 }

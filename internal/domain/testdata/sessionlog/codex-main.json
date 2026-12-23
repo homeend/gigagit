@@ -1,0 +1,1 @@
+{"type":"agent-turn-complete","thread-id":"01a2a052-dcf8-72b1-b9e1-14143221e002","turn-id":"01a2a052-f08c-7891-b195-868fb963c547","cwd":"/work/repo","client":"codex-tui","input-messages":["Spawn one subagent whose only task is to reply with the word pear. Then tell me its reply."],"last-assistant-message":"pear"}

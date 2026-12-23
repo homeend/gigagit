@@ -19,6 +19,7 @@ import "./viewer.js";
 import "./openfiles.js";
 import { showCarriedConsole } from "./console.js";
 import { openPendingTour } from "./sessions.js";
+import { openPendingResume, takePendingResume } from "./sessionlog.js";
 import "./wtfinder.js";
 import "./review.js";
 import { syncStackChrome } from "./stackview.js";
@@ -84,6 +85,7 @@ async function applyStoredLayout() {
 
 
 async function boot() {
+  const pendingResume = takePendingResume(); // first: a boot that fails must not leave it for a later reload
   // Before anything touches the repo: a blocked tab waits here (uiblock.js).
   await uiWaitActive();
   // The migration consent gate runs FIRST, before anything else touches the
@@ -127,6 +129,7 @@ async function boot() {
   await showCarriedConsole(); // the agent window the terminal was showing
   await applyStartAt().catch(() => {}); // settled first: the pending tour below must end on top
   openPendingTour(); // a worker's tour a switch was made for (stage 4)
+  openPendingResume(pendingResume); // a listed session a switch was made for (alt+r)
 }
 
 boot().catch((e) => {

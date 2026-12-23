@@ -169,7 +169,7 @@ func childEnv(env []string) []string {
 		k, _, _ := strings.Cut(kv, "=")
 		switch {
 		case k == "TMUX", k == "TMUX_PANE", k == "STY", k == "TERM",
-			k == "GG_SESSION_ID", k == "GG_MCP_URL", k == "GG_SESSION_TOKEN", k == "GG_PARENT_SESSION", k == "GG_SESSION_TO",
+			k == "GG_SESSION_ID", k == "GG_MCP_URL", k == "GG_SESSION_TOKEN", k == "GG_PARENT_SESSION", k == "GG_SESSION_TO", k == "GG_LAUNCH_ID",
 			strings.HasPrefix(k, "ZELLIJ"):
 			continue
 		}
@@ -344,6 +344,9 @@ func (s *Session) Subscribe() (<-chan struct{}, func()) { return s.bc.Subscribe(
 // SubscriberCount reports the live screen subscriptions (a test hook for the
 // viewers' cancel discipline).
 func (s *Session) SubscriberCount() int { return s.bc.count() }
+
+// PID is the program's process id.
+func (s *Session) PID() int { return s.cmd.Process.Pid }
 
 // Info returns a snapshot of the session's metadata.
 func (s *Session) Info() Info { s.mu.Lock(); defer s.mu.Unlock(); return s.info }

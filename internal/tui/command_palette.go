@@ -66,6 +66,7 @@ func (p *commandPalette) visible() []paletteCommand {
 func paletteCommands() []paletteCommand {
 	// Entries are listed alphabetically by label.
 	return []paletteCommand{
+		{label: i18n.T("All agent sessions…"), keyHint: defaultHistoryKey, liveHint: Model.historyKey, run: func(m Model) (Model, tea.Cmd) { m = m.popLayer(); return m.openSessionLog() }},
 		{label: i18n.T("Agents, AI tasks, overviews & notes…"), keyHint: defaultSessionsKey, liveHint: Model.sessionsKey, run: func(m Model) (Model, tea.Cmd) { m = m.popLayer(); return m.openSessionsPopup(false) }},
 		{label: i18n.T("Apply patch…"), run: Model.openApplyPatchPopup},
 		{label: i18n.T("Branch versions…"), run: Model.openVersionBranchList, feature: domain.FeatureVersions},

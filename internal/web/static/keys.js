@@ -15,6 +15,7 @@ import { openPalette } from "./palette.js";
 import { isSwitcherKey, openSwitcher } from "./openfiles.js";
 import { branchFilterKey } from "./branchfilter.js";
 import { textTemplatesKey } from "./texttemplates.js";
+import { sessionLogKey } from "./sessionlog.js";
 import { walkKey } from "./console.js";
 import { cycleFocus, focusFromPointer, focusPane, focusTarget, keepButtonsUnfocused, pageButtonKey, sideKey, stepFocus } from "./panefocus.js";
 
@@ -238,6 +239,8 @@ function noteKey(e, key, ctx = activeDiff().ctx) {
 // The windows alt+w closes (console.js closeWindows) whose own key
 // handlers never pass it on; the console's calls walkKey itself.
 const WINDOW_LAYERS = ["viewer", "history", "blame"];
+// alt+r opens over those and the open-files switcher (the TUI's ctrl+\ popup).
+const LOG_LAYERS = [...WINDOW_LAYERS, "openfiles"];
 
 // ctrl+p is never the browser's print: a popup, the console or an inactive page
 // that has no use for it leaves it to nobody, whatever layout or caps lock says.
@@ -260,6 +263,7 @@ document.addEventListener("keydown", (e) => {
   const top = topLayer();
   if (top) {
     if (WINDOW_LAYERS.includes(top.id) && e.altKey && e.code === "KeyW" && !(e.target.closest && e.target.closest("input,textarea")) && walkKey(e)) return;
+    if (LOG_LAYERS.includes(top.id) && !(e.target.closest && e.target.closest("input,textarea")) && sessionLogKey(e)) return;
     if (top.onKey && top.onKey(e)) return layerDefaultKey(top, e);
     if (e.key === "Escape") closeLayer(top.id); // default close for layers without onKey
     else layerDefaultKey(top, e);
@@ -297,6 +301,8 @@ document.addEventListener("keydown", (e) => {
   if (!(e.target.closest && e.target.closest("input,textarea")) && branchFilterKey(e)) return;
   // alt+x: the text templates overlay (the TUI's key). Not inside inputs.
   if (!(e.target.closest && e.target.closest("input,textarea")) && textTemplatesKey(e)) return;
+  // alt+r: every agent session (the TUI's key).
+  if (!(e.target.closest && e.target.closest("input,textarea")) && sessionLogKey(e)) return;
   // The TUI's alt+a / alt+t / alt+A / alt+T / alt+q / alt+Q with no console
   // shown (a shown one owns them through its layer).
   if (!(e.target.closest && e.target.closest("input,textarea")) && walkKey(e)) return;

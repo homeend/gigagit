@@ -157,6 +157,7 @@ type Model struct {
 
 	initHomeDir         string // home dir for agent detection; "" skips home-scoped agents (tests)
 	statePath           string // repo-registry location; "" disables recording (tests)
+	sessionLogDir       string // alt+r reads this directory; "" = the machine's own (headless runs)
 	repoGrouped         bool   // repo switcher's ctrl+g grouping, persisted in promptStore
 	linkRepoName        string // remote repository name for gg:// links; "" = the local (absolute-path) form
 	pendingSeqBump      []string
@@ -835,6 +836,10 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(clipCmd, waitSessionCmd(m.console, msg.id, msg.gen))
 	case sessionsChangedMsg:
 		return m.onSessionsChanged()
+	case sessionLogMsg:
+		return m.onSessionLog(msg)
+	case sessionLogTickMsg:
+		return m.onSessionLogTick(msg)
 	case sessionActivityMsg:
 		return m.onSessionActivity()
 	case webStartedMsg:
@@ -5539,6 +5544,7 @@ func (m Model) reRoot(path string) (tea.Model, tea.Cmd) {
 	m.consoleSwitch.armed = true                 // the console keeps only a session the new repo owns
 	m.consoleSwitch.gen++                        // a new switch (openTour tells it from one in flight)
 	m.consoleSwitch.open = ""                    // a console asked for across an earlier switch is moot
+	m.consoleSwitch.start = nil                  // …so is a session to resume there
 	m.tour = ""                                  // …and so is a tour
 	m.pendingHint = nil                          // ditto: its navigate referred to the old repo
 	m.attention = map[attentionKey][]steerMark{} // the marks referred to the old repo's files

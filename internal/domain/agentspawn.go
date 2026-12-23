@@ -23,6 +23,11 @@ type SpawnRecord struct {
 	Worktree string
 	Spawned  bool   // started by an agent (counts against max_spawned; may not spawn)
 	Name     string // the user's name for the session ("" = unnamed); cleaned by StartAgentSession
+	// Record puts the session in the history alt+r lists. Only Start agent
+	// asks for it: every other start is somebody's helper, not the user's
+	// own conversation.
+	Record bool
+	resume *ResumePlan // set by ResumeSession
 }
 
 // spawnRegistry is process-global, like Sessions(): it survives reRoot.

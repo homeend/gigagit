@@ -36,7 +36,7 @@ func killAllAndQuitCmd() tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), killAllGrace)
 		defer cancel()
 		domain.Tasks().KillAll(ctx) // first: the records say cancelled
-		domain.Sessions().KillAll(ctx)
+		domain.EndSessions(ctx)
 		return tea.QuitMsg{}
 	}
 }

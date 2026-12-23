@@ -1,0 +1,75 @@
+name = "tui: alt+r in a workspace lists its members first; ctrl+s keeps only them"
+
+[input]
+steps = [{ write = "a.txt", content = "a\n" }, { commit = "one" }]
+extra = [
+  { name = "b", steps = [{ write = "b.txt", content = "b\n" }, { commit = "b-one" }] },
+]
+
+[tui]
+size = "140x40"
+workspace = "shop"
+workspaces = """
+format = 1
+
+[[workspace]]
+name = "shop"
+repos = ["{{root}}/local", "{{root}}/b"]
+"""
+session_log = """
+format = 1
+
+[[conversation]]
+agent = "claude"
+id = "w1"
+title = "Work in an outside repository"
+label = "Claude"
+command = "claude <prompt>"
+yolo = false
+repo_path = "{{root}}/outside"
+repo_name = "outside"
+worktree = "{{root}}/outside"
+branch = "main"
+created = 2026-01-01T23:00:00Z
+last_used = 2026-01-02T00:00:00Z
+
+[[conversation]]
+agent = "claude"
+id = "w2"
+title = "Work in b"
+label = "Claude"
+command = "claude <prompt>"
+yolo = false
+repo_path = "{{root}}/b"
+repo_name = "b"
+worktree = "{{root}}/b"
+branch = "main"
+created = 2026-01-01T23:00:00Z
+last_used = 2026-01-02T00:00:00Z
+
+[[conversation]]
+agent = "claude"
+id = "w3"
+title = "Work in local"
+label = "Claude"
+command = "claude <prompt>"
+yolo = false
+repo_path = "{{root}}/local"
+repo_name = "local"
+worktree = "{{root}}/local"
+branch = "main"
+created = 2026-01-01T23:00:00Z
+last_used = 2026-01-02T00:00:00Z
+"""
+
+[[tui.step]]
+name = "members-first"
+wait = true
+keys = ["M-r", "tab"]
+screen_contains = ["Work in local", "Work in b", "Work in an outside repository"]
+
+[[tui.step]]
+name = "this-workspace"
+keys = ["C-s"]
+screen_contains = ["this workspace", "Work in local", "Work in b"]
+screen_excludes = ["Work in an outside repository"]

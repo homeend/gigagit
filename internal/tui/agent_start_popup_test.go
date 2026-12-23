@@ -300,3 +300,22 @@ func TestSessionMenuRows(t *testing.T) {
 	}
 	_ = tea.KeyMsg{}
 }
+
+// The approval says that gg adds its hook — only where it does.
+func TestStartAgentApprovalNamesTheHook(t *testing.T) {
+	const says = "gg adds a hook that records this session for alt+r"
+	for _, c := range []struct {
+		command string
+		off     bool
+		want    bool
+	}{{"claude <prompt>", false, true}, {"claude <prompt>", true, false}, {"sleep 5", false, false}} {
+		m := twoCmdModel(t)
+		m.width, m.height = 120, 40
+		m.cfg.Console.DisableSessionHistory = c.off
+		m.cfg.Tools.Command = []config.ToolCommand{{Category: "session", Name: "Hooked", Mode: "session", Command: c.command}}
+		m, _ = m.startAgentFor(m.currentWorktree)
+		if got := strings.Contains(m.View(), says); got != c.want {
+			t.Errorf("%q off=%v: shown=%v", c.command, c.off, got)
+		}
+	}
+}

@@ -89,6 +89,7 @@ func TestCommandPaletteRenders(t *testing.T) {
 func TestPaletteRegistryOrder(t *testing.T) {
 	t.Parallel()
 	want := []struct{ label, keyHint string }{
+		{"All agent sessions…", "alt+r"},
 		{"Agents, AI tasks, overviews & notes…", "ctrl+\\"},
 		{"Apply patch…", ""},
 		{"Branch versions…", ""},

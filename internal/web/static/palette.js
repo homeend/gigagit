@@ -12,6 +12,7 @@ import { openSettings } from "./settings.js";
 import { openIdentityView } from "./identity.js";
 import { openPrefixesView } from "./prefixes.js";
 import { openTextTemplates } from "./texttemplates.js";
+import { openSessionLog } from "./sessionlog.js";
 import { openExtToolsView } from "./exttools.js";
 import { openSessionErrorsView } from "./sessionerrors.js";
 import { startReview } from "./review.js";
@@ -62,6 +63,7 @@ function commandCatalog() {
     { label: "settings…", detail: "", run: () => openSettings() },
     { label: "identity & profiles…", detail: "", run: () => openIdentityView() },
     { label: "branch prefixes…", detail: "", run: () => openPrefixesView() },
+    { label: "agent sessions…", detail: "alt+r", run: () => openSessionLog() },
     { label: "text templates…", detail: "alt+x", run: () => openTextTemplates() },
     { label: "external tools…", detail: "", run: () => openExtToolsView() },
     { label: "session errors…", detail: "", run: () => openSessionErrorsView() },
@@ -588,6 +590,7 @@ function openGlobalMenu() {
     { label: "review working changes (AI)…", act: () => startReview("working", "") },
     { label: "undo last commit", act: () => undoLastCommit() },
     { label: "apply a patch…", act: () => applyPatchPrompt() },
+    { label: "agent sessions…", act: () => openSessionLog() },
     { label: "text templates…", act: () => openTextTemplates() },
     {
       label: "copy a bookmark or shelf entry to a directory…",

@@ -39,6 +39,9 @@ type TUI struct {
 	// (git slash form). Workspace is `gg --workspace <name>`.
 	Workspaces string `toml:"workspaces"`
 	Workspace  string `toml:"workspace"`
+	// SessionLog is the text of agent-sessions.toml, the history alt+r
+	// shows; {{root}} expands as above.
+	SessionLog string `toml:"session_log"`
 	// WebActive starts with the web UI active: the terminal shows its block.
 	WebActive bool `toml:"web_active"`
 }

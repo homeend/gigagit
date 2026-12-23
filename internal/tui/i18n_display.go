@@ -266,6 +266,10 @@ func optionDisplayName(value string) string {
 		return i18n.T("Switch")
 	case "Release":
 		return i18n.T("Release")
+	case "remove": // a row of the agent sessions window
+		return i18n.T("remove")
+	case "resume in main checkout":
+		return i18n.T("resume in main checkout")
 	case "delete":
 		return i18n.T("delete")
 	case "force":

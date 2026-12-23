@@ -340,6 +340,7 @@ func (w *StateWatcher) observe(now time.Time) (recheck time.Duration) {
 		if !ok {
 			continue
 		}
+		titles.see(info.ID, info.AgentID, obs.Title)
 		reads = append(reads, read{info: info, rd: prof.Read(obs), last: last})
 	}
 	changed := false

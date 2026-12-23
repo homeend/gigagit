@@ -91,6 +91,8 @@ var settingDocs = []settingDoc{
 
 	{"console", "step_out_key", "ctrl+]", "agent console: step out one level (focused → unfocused, maximised → docked; on an unfocused console: close it, as esc does); a Bubble Tea key name"},
 	{"console", "sessions_key", "ctrl+\\", "agent console: open the agent-sessions popup from anywhere; a Bubble Tea key name"},
+	{"console", "history_key", "alt+r", "agent sessions: open the searchable history of every agent session started here, from anywhere; a Bubble Tea key name"},
+	{"console", "disable_session_history", false, "do not record agent sessions (nothing is listed under history_key, and nothing is added to an agent's command line; default: recorded)"},
 	{"console", "shell", "", "Open terminal (Worktrees . menu): the shell to run; empty = $SHELL (else sh) on Unix, pwsh → powershell → cmd on Windows"},
 
 	{"tasks", "max_parallel", 3, "AI tasks (commit message, review, conflict agents) running at once, headless and interactive counted together; clamped to 1..10; agent sessions you start yourself and terminals are not counted"},

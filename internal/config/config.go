@@ -315,7 +315,7 @@ func Defaults() Config {
 			CommitInitialCount: 300, CommitBatchSize: 300, CommitSearchMaxPages: 50, CommitSort: "date-order", DiffSyntax: "auto", DiffCursor: "row", ShowGraph: "on", Theme: "terminal", AgentSteering: "on"},
 		Versions: VersionsConfig{MaxAgeDays: 90},
 		Notes:    NotesConfig{MaxAgeDays: 30, MaxEntries: 2000},
-		Console:  ConsoleConfig{StepOutKey: "ctrl+]", SessionsKey: "ctrl+\\"},
+		Console:  ConsoleConfig{StepOutKey: "ctrl+]", SessionsKey: "ctrl+\\", HistoryKey: "alt+r"},
 		Tasks:    TasksConfig{MaxParallel: 3},
 		Agents:   AgentsConfig{StaleAfter: "14d"},
 	}
@@ -749,7 +749,10 @@ func SessionSteerDir(commonDir, worktree string) string {
 type ConsoleConfig struct {
 	StepOutKey  string `toml:"step_out_key"` // step out one level (focused → unfocused, maximised → docked, unfocused → closed)
 	SessionsKey string `toml:"sessions_key"` // the agent-sessions popup, from anywhere
-	Shell       string `toml:"shell"`        // Open terminal's shell; "" = $SHELL / pwsh → powershell → cmd
+	HistoryKey  string `toml:"history_key"`  // the history of agent sessions, from anywhere
+	// DisableSessionHistory: Start agent and typed agents are not recorded.
+	DisableSessionHistory bool   `toml:"disable_session_history"`
+	Shell                 string `toml:"shell"` // Open terminal's shell; "" = $SHELL / pwsh → powershell → cmd
 }
 
 // overlayConsole copies the set (non-empty) [console] fields.
@@ -760,6 +763,10 @@ func overlayConsole(dst *ConsoleConfig, src ConsoleConfig) {
 	if src.SessionsKey != "" {
 		dst.SessionsKey = src.SessionsKey
 	}
+	if src.HistoryKey != "" {
+		dst.HistoryKey = src.HistoryKey
+	}
+	dst.DisableSessionHistory = dst.DisableSessionHistory || src.DisableSessionHistory
 	if src.Shell != "" {
 		dst.Shell = src.Shell
 	}

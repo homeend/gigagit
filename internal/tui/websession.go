@@ -121,6 +121,7 @@ func (m Model) webSessionStartLeaf(msg webSessionRequestMsg) (Model, tea.Cmd, st
 	if refusal != "" {
 		return m, nil, "cannot start here: " + req.Worktree + " is not reachable from here"
 	}
+	record := !m.cfg.Console.DisableSessionHistory
 	svc, shell, env, inbox, url := m.svc, m.cfg.Console.Shell, m.childEnv(), m.childInboxDir(), m.agentURL()
 	if r, ok := m.memberAt(req.Worktree); ok && r != m.liveRepo() && r.svc != nil {
 		svc = r.svc // the session is recorded under the worktree's own repository, not the viewed member
@@ -146,7 +147,16 @@ func (m Model) webSessionStartLeaf(msg webSessionRequestMsg) (Model, tea.Cmd, st
 			out.id = s.Info().ID
 			return out
 		}
-		s, _, err := svc.StartAgentSession(context.Background(), req.Command, req.Worktree, cwd, req.Cols, req.Rows, env, url, domain.SpawnRecord{Name: named}, "")
+		if req.Resume != nil {
+			s, err := svc.ResumeSession(context.Background(), *req.Resume, req.Worktree, cwd, req.Cols, req.Rows, env, url)
+			if err != nil {
+				out.err = err
+				return out
+			}
+			out.id = s.Info().ID
+			return out
+		}
+		s, _, err := svc.StartAgentSession(context.Background(), req.Command, req.Worktree, cwd, req.Cols, req.Rows, env, url, domain.SpawnRecord{Name: named, Record: record}, "")
 		if err != nil {
 			out.err = err
 			return out

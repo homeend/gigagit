@@ -79,6 +79,7 @@ func UseSessionManager(m *agentsession.Manager) func() {
 	restoreReg := useSpawnRegistry()
 	resetSessionStates() // the state watcher follows the manager
 	return func() {
+		waitSessionLogs() // a test's state directory is about to be removed
 		sessionsMu.Lock()
 		sessionsMgr = prev
 		sessionsMu.Unlock()
@@ -166,15 +167,29 @@ func EnsureSessionCommands(cfg config.Config, globalPath string, detect func() [
 // session's identity. env is appended to the child's environment (the
 // frontend's GG_INBOX).
 func (s *Service) StartSession(ctx context.Context, tc config.ToolCommand, worktreeDir, cwd string, cols, rows int, env []string) (*AgentSession, error) {
-	return s.startSessionPrompt(ctx, tc, worktreeDir, cwd, cols, rows, env, "", "")
+	return s.startSessionPrompt(ctx, tc, worktreeDir, cwd, cols, rows, env, "", "", nil)
 }
 
-func (s *Service) startSessionPrompt(ctx context.Context, tc config.ToolCommand, worktreeDir, cwd string, cols, rows int, env []string, prompt, name string) (*AgentSession, error) {
+func (s *Service) startSessionPrompt(ctx context.Context, tc config.ToolCommand, worktreeDir, cwd string, cols, rows int, env []string, prompt, name string, log *launchLog) (*AgentSession, error) {
 	resolved, err := template.ResolveCommand(tc.Command, nil, template.CmdCtx{Repo: worktreeDir, Prompt: prompt})
 	if err != nil {
 		return nil, err
 	}
+	if log != nil {
+		line, more, ok, err := log.amend(resolved)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			resolved, env = line, append(append([]string(nil), env...), more...)
+		} else {
+			log = nil
+		}
+	}
 	sess, err := s.startLine(ctx, Sessions(), tc.Name, name, ToolAgentID(tc), resolved, worktreeDir, cwd, cols, rows, env)
+	if log != nil {
+		log.started(sess, err)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +217,11 @@ func (s *Service) StartAgentSession(ctx context.Context, tc config.ToolCommand, 
 		env = append(env, "GG_PARENT_SESSION="+rec.Parent)
 	}
 	rec.Name = CleanAgentName(rec.Name)
-	sess, err := s.startSessionPrompt(ctx, tc, dir, cwd, cols, rows, env, prompt, rec.Name)
+	var log *launchLog
+	if rec.Record {
+		log = s.beginLaunch(ctx, tc, dir, rec)
+	}
+	sess, err := s.startSessionPrompt(ctx, tc, dir, cwd, cols, rows, env, prompt, rec.Name, log)
 	if err != nil {
 		return nil, "", err
 	}
@@ -262,12 +281,16 @@ func (s *Service) startLine(ctx context.Context, mgr *agentsession.Manager, labe
 // as for StartSession.
 func (s *Service) StartTerminal(ctx context.Context, shell, worktreeDir, cwd string, cols, rows int, env []string) (*AgentSession, error) {
 	repo := s.sessionRepo(ctx, worktreeDir)
-	return Sessions().Start(agentsession.StartSpec{
+	sess, err := Sessions().Start(agentsession.StartSpec{
 		Label: "Terminal", Terminal: true, Repo: repo, Dir: worktreeDir, Cwd: cwd,
 		Argv: terminalShell(runtime.GOOS, os.Getenv, exec.LookPath, shell), Env: env,
 		Cols: cols, Rows: rows,
 		TracePath: sessionTracePath(os.Getenv("GG_SESSION_TRACE"), "Terminal", time.Now()),
 	})
+	if err == nil {
+		followSession(func() { s.watchTyped(sess) })
+	}
+	return sess, err
 }
 
 // terminalShell picks Open terminal's shell: the configured override first
@@ -331,6 +354,7 @@ type SessionStartRequest struct {
 	Command    config.ToolCommand
 	Name       string // the user's name for an agent ("" = unnamed); ignored for a terminal
 	Terminal   bool
+	Resume     *ResumePlan // reopen this conversation (alt+r); Command is its Tool
 	Cols, Rows int
 }
 
