@@ -16,6 +16,10 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
 - An exported overview page has gg web's current look too: the UI font for its
   text, monospace for files and code blocks, thin scrollbars.
 
+### Fixed
+- Inline `code` in rendered markdown (overviews, notes, pull requests, the
+  rendered diff) is monospace again, in gg web and in an exported overview page.
+
 ## Agent sessions window
 
 ### Added

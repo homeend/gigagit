@@ -60,3 +60,22 @@ func TestIconsLiveInTheirOwnSheet(t *testing.T) {
 		}
 	}
 }
+
+// Inline code in rendered markdown is monospace: the page's own font is a UI
+// font, so a `font-family: inherit` on it would show code as prose.
+func TestInlineCodeIsMonospace(t *testing.T) {
+	t.Parallel()
+	style := readStatic(t, "style.css")
+	rules := regexp.MustCompile(`(\.md|\.notesum) code\.md-ic \{([^}]*)\}`).FindAllStringSubmatch(style, -1)
+	if len(rules) != 2 { // document text, note titles
+		t.Fatalf("%d inline code rules, want 2", len(rules))
+	}
+	for _, m := range rules {
+		if strings.Contains(m[2], "font") {
+			t.Errorf("%s: the inline code rule sets a font, beating the monospace one: %s", m[1], m[2])
+		}
+	}
+	if !regexp.MustCompile(`\.md code, code,[^{}]*\{\s*font-family: var\(--mono-font\)`).MatchString(style) {
+		t.Error("code is not in the monospace rule")
+	}
+}
