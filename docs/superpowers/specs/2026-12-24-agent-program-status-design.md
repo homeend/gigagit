@@ -1,8 +1,9 @@
 # Agent state from the agent itself (OSC 7501) — findings and design
 
 Date: 2026-12-24 · Branch: `feat/osc7501-status` · Follows
-`2026-10-04-agent-title-state-design.md`. Status: **proposal, nothing
-implemented**.
+`2026-10-04-agent-title-state-design.md`. Status: **implemented** by
+`docs/superpowers/plans/2026-12-24-agent-program-status.md`, which lists where
+the build departs from §5.
 
 ## 1. Summary
 
@@ -216,7 +217,7 @@ the program, or at a new shell prompt (OSC 133 A).
 | `idle` with work still running | `idle · 1 in background` |
 | nothing for OpenCode, Pi, Copilot, typed agents | the same states as every other agent |
 
-`agent_wait` keeps its events. Its result and `gg agent list` gain `kind`,
+`agent_wait` keeps its events. Its result and `gg agent list` gain `asks`,
 `message`, `failed` and `background`, so an overseer can tell a permission prompt
 from a question without reading the screen. Messages are untrusted: one line,
 direction overrides stripped, never markup. TUI first, then gg web.
@@ -234,7 +235,7 @@ Tests: `progstatus` fuzz; an `agentsession` test that the answer precedes DA1; t
 §3 sequences as tracker tables, including the background case; and a live check
 per signed-in agent in a real gg console.
 
-## 8. Defaults to confirm
+## 8. Defaults built, easy to turn round
 
 1. **A finished agent with a background task shows `idle · 1 in background`.**
    The alternative is the agents' own view, working until the task ends. The

@@ -3,7 +3,7 @@ name: gg-delegate
 description: Use when the user asks you to delegate a task to worker agents through gg — prepare a worktree, brief a worker and start it (it shows its instructions and result in its own console; wait for it and check its result only when asked); also the protocol a worker started by gg follows.
 ---
 
-<!-- gg:gg-delegate:v12 -->
+<!-- gg:gg-delegate:v13 -->
 
 # gg-delegate — hand work to worker agents through gg
 
@@ -231,8 +231,8 @@ background anyway, stop that task before you wait again.
 | event | do |
 |---|---|
 | `report` | read `report.text`. `final` → **Check and finish** for that worker (or, when the user asked only what it found, relay it). Not final → progress or a question: answer with `agent_send` only when the brief or the user settles it, else relay the question to the user; otherwise wait again. |
-| `question` | the worker's tool shows a dialog; `options` lists the choices. Pick the one that fits the brief's limits (never destructive or out of scope) and send its `key`: `agent_send {id, keys: ["<key>"]}`. A `pick:<i>` key cannot be pressed — move with `up` / `down` keys and send `enter`. Unsure → ask the user. |
-| `idle` | its turn ended without a report: read `agent_screen`. Finished → `agent_send` "finish with agent_report (final)". Stuck or asking in prose → answer it. |
+| `question` | the worker's tool shows a dialog; `options` lists the choices, `asks` and `message` say what for when the tool tells. `asks: auth` is a sign-in: only the user can do it, say so. Else pick the one that fits the brief's limits (never destructive or out of scope) and send its `key`: `agent_send {id, keys: ["<key>"]}`. A `pick:<i>` key cannot be pressed — move with `up` / `down` keys and send `enter`. Unsure → ask the user. |
+| `idle` | its turn ended without a report. `background` above 0 → a task of its own still runs and it may go on when that ends: wait again. Otherwise (`failed` → an error ended the turn) read `agent_screen`. Finished → `agent_send` "finish with agent_report (final)". Stuck or asking in prose → answer it. |
 | `exit` | the worker is gone: read `agent_screen` for why (reports it made come first). Restart it (new `agent_start`) or report the failure. |
 | `timed_out: true` | nothing new — call `agent_wait` again. `activity: idle` after you sent something, or a long `stalled` → read `agent_screen`. |
 

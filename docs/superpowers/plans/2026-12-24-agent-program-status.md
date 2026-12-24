@@ -106,8 +106,8 @@ type Program struct {
 // Observation.Program, Reading.Program; Reading.Options also when Program.Blocked
 
 // domain
-type SessionActivity struct { /* + */ Kind, Message string; Failed bool; Background int }
-type ActivityNotice struct  { /* + */ Asks, Message string; Failed bool }
+// As built: one struct, embedded in both (and in AgentWaitResult, AgentEntry, AgentScreenResult).
+type AgentSaid struct { Asks, Message string; Failed bool; Background int }
 type reportArbiter struct{ /* per session, in sessionTracker */ }
 func (a *reportArbiter) decide(rd agentstate.Reading, now time.Time) decision
 type decision struct {
