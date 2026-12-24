@@ -1630,9 +1630,9 @@ has no bypass flag to combine with). Pi ships both, without a flag: it has no
 approvals to bypass. Claude Code, Junie and Pi also ship a
 **headless** resolve-and-complete row for the TUI and web (`claude -p …
 --dangerously-skip-permissions`, `junie --task …`, `pi -p …`); Codex and
-Antigravity's headless rows are web-only. A row that carries a bypass flag is
-**unchecked by default** in the wizard; the others (Kimi Code, Pi, Junie's
-headless one) are checked, and work just as autonomously once you pick them.
+Antigravity's headless rows are web-only. Every row is deliberately
+**unchecked by default** in the wizard — completing your paused operation
+autonomously is an explicit opt-in, bypass flag or not.
 
 **Commit-message generation.** Press **`ctrl+g`** in the commit popup (`c`/`C`)
 to draft a message from the staged diff with a configured `commit_message`
