@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Pi sessions in the agent sessions window
+
+### Added
+- **`alt+r` lists, searches and resumes Pi's conversations**, in the TUI and gg
+  web: one started with Start agent, and on Linux also one typed into a gg
+  terminal. The row shows the name you gave it (`/name`) or your first message.
+  Pi tells its terminal which conversation it holds (OSC 7577), so nothing is
+  added to its command line. It needs Pi 1.11 or newer.
+- When the worktree is gone and you resume in the main checkout, Pi asks first
+  whether to continue as a copy there; answer `y`.
+- `ctrl+y` on a Pi row says that Pi has no other mode.
+
+### Fixed
+- The approval of a resume in gg web said for every agent that gg adds a hook;
+  it now says so only where gg does.
+
 ## Ending an agent no longer locks the session history
 
 ### Fixed
@@ -27,7 +43,7 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
 - Pi has no "(yolo)" rows: it never asks before it runs a command or changes a
   file, so a plain Pi row acts as the other agents' yolo rows do.
 - If you already have agents in your config, add Pi in Settings → External
-  tools. `alt+r` lists Pi's sessions but cannot resume them.
+  tools.
 
 ## Agents tell gg their state themselves
 

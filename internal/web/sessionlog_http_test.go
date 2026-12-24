@@ -184,6 +184,42 @@ func TestResumeRefusals(t *testing.T) {
 	}
 }
 
+// Pi has one mode, and gg adds no hook to it.
+func TestPiResumesInItsOneMode(t *testing.T) {
+	claude, args := stubClaude(t)
+	pi := filepath.Join(filepath.Dir(claude), "pi")
+	if err := os.Rename(claude, pi); err != nil {
+		t.Fatal(err)
+	}
+	srv, root := lifecycleServer(t, "")
+	storeLog(t, logConv{id: "p", agent: "pi", repo: root, worktree: root, command: pi + " <prompt>"},
+		logConv{id: "c", repo: root, worktree: root, command: "claude"})
+	ts := serve(t, srv)
+	var log sessionLogWire
+	getJSON(t, ts, "/api/session-log", &log)
+	for _, l := range log.Lines {
+		if l.Row != nil && l.Row.OneMode != (l.Row.Key == "pi/p") {
+			t.Errorf("%s: one mode %v", l.Row.Key, l.Row.OneMode)
+		}
+	}
+	code, got := postJSONAny(t, ts, "/api/session-resume", `{"key":"pi/p","yolo":true}`)
+	if msg, _ := got["error"].(string); code != http.StatusConflict || got["reason"] != "no_resume" || !strings.Contains(msg, "no other mode") {
+		t.Errorf("%d %v", code, got)
+	}
+	if code, got = postJSONAny(t, ts, "/api/session-resume", `{"key":"pi/p"}`); code != http.StatusForbidden || got["hook"] != false {
+		t.Errorf("%d %v", code, got)
+	}
+	if code, got = postJSONAny(t, ts, "/api/session-resume", `{"key":"claude/c"}`); code != http.StatusForbidden || got["hook"] != true {
+		t.Errorf("%d %v", code, got)
+	}
+	if code, got = postJSONAny(t, ts, "/api/session-resume", `{"key":"pi/p","approve":true}`); code != http.StatusOK {
+		t.Fatalf("%d %v", code, got)
+	}
+	if a := waitArgs(t, args); strings.TrimSpace(a) != "--session p" {
+		t.Errorf("argv %q", a)
+	}
+}
+
 func TestHostedResumeGoesToTerminal(t *testing.T) {
 	srv, root := lifecycleServer(t, "")
 	storeLog(t, logConv{id: "a", repo: root, worktree: root, command: "claude"})

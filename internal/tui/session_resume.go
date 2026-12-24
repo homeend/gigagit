@@ -39,6 +39,9 @@ func (p *sessionLogPopup) resume(m Model, other bool) (Model, tea.Cmd) {
 	case r.NoResume != "":
 		p.note = noResumeText(r)
 		return m, nil
+	case other && !domain.SwitchesYolo(r.Agent):
+		p.note = i18n.T("%s never asks before it acts: it has no other mode", r.Label)
+		return m, nil
 	}
 	rs := resumeStart{row: *r, dir: r.Worktree, branch: r.Branch, yolo: r.Yolo != other}
 	if _, _, why := sessionPlace(r.Worktree); why == "" {

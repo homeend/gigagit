@@ -22,6 +22,7 @@ type HookSpec struct{ Exe, Dir, Short string }
 type agentHistory struct {
 	yolo      []string // spellings of the skip-approvals flag; the first is the one gg writes
 	resumable bool
+	reports   bool // names its conversation to the terminal itself (OSC 7577): no hook
 	elsewhere bool // resumes in another folder than its own
 }
 
@@ -31,7 +32,18 @@ var histories = map[string]agentHistory{
 	"codex":       {yolo: []string{"--dangerously-bypass-approvals-and-sandbox", "--yolo"}, resumable: true, elsewhere: true},
 	"antigravity": {yolo: []string{"--dangerously-skip-permissions"}},
 	"kimi":        {yolo: []string{"--yolo", "-y"}},
+	"pi":          {resumable: true, reports: true, elsewhere: true}, // asks there whether to fork; never asks before a command, so no yolo mode
 }
+
+// AddsHook reports an agent gg follows by a hook it adds to the command.
+func AddsHook(agentID string) bool {
+	h := histories[agentID]
+	return h.resumable && !h.reports
+}
+
+// SwitchesYolo reports an agent that runs in two modes, with and without its
+// own approvals.
+func SwitchesYolo(agentID string) bool { return len(histories[agentID].yolo) > 0 }
 
 // CanResume reports an agent whose conversation ids gg can learn.
 func CanResume(agentID string) bool { return histories[agentID].resumable }
@@ -68,7 +80,7 @@ func HasYoloArgs(agentID string, args []string) bool {
 // program, or every spelling of it removed. An agent without such a flag (Pi
 // never asks) keeps its command.
 func SetYolo(agentID, command string, on bool) string {
-	if HasYolo(agentID, command) == on || len(histories[agentID].yolo) == 0 {
+	if HasYolo(agentID, command) == on || !SwitchesYolo(agentID) {
 		return command
 	}
 	if on {
@@ -216,12 +228,17 @@ func Resume(agentID, command, id string) (string, bool) {
 	if !CanResume(agentID) || hasFlag(command, "--continue", "-c", "--resume", "-r", "resume", "--session-id") && agentID != "codex" {
 		return command, false
 	}
+	if agentID == "pi" && hasFlag(command, "--session", "--fork", "--no-session") {
+		return command, false // another conversation, or none
+	}
 	bare := promptSlot.ReplaceAllString(command, "")
 	switch agentID {
 	case "claude":
 		return afterProgram(agentID, bare, "--resume "+id)
 	case "junie":
 		return afterProgram(agentID, bare, "--resume --session-id="+id)
+	case "pi": // --session-id would start an empty one where it is gone
+		return afterProgram(agentID, bare, "--session "+id)
 	}
 	// codex: a subcommand, so where the prompt stood, or at the end of a
 	// plain line. It goes back to the folder it was last used in unless told.

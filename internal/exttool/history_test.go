@@ -37,8 +37,8 @@ func TestInstrument(t *testing.T) {
 	}
 	for _, st := range sessionTemplates() {
 		out, files, ok := instrumentFor(st.Agent, st.Command, hook, "linux")
-		prefix, resumable := want[st.Agent]
-		if ok != resumable || CanResume(st.Agent) != resumable {
+		prefix, hooked := want[st.Agent]
+		if ok != hooked || AddsHook(st.Agent) != hooked {
 			t.Errorf("%s: ok=%v", st.Name, ok)
 			continue
 		}
@@ -134,6 +134,7 @@ func TestResume(t *testing.T) {
 	want := map[string]string{
 		"Claude": "claude --resume " + convID, "Claude (yolo)": "claude --resume " + convID + " --dangerously-skip-permissions",
 		"Junie": "junie --resume --session-id=" + convID, "Junie (yolo)": "junie --resume --session-id=" + convID + " --brave",
+		"Pi":    "pi --session " + convID,
 		"Codex": "codex -C . resume " + convID, "Codex (yolo)": "codex --dangerously-bypass-approvals-and-sandbox -C . resume " + convID,
 	}
 	for _, st := range sessionTemplates() {
@@ -156,6 +157,8 @@ func TestResumeKeepsFlagsAndRefusesDoubt(t *testing.T) {
 		{"claude", `claude "<prompt:--prompt>"`, "claude --resume " + convID},
 		{"codex", `codex "fix this: <prompt>"`, ""}, {"codex", "codex --task=<prompt>", ""}, // a subcommand cannot stand there
 		{"codex", `codex "a\" <prompt>"`, ""}, {"codex", `codex 'a\' <prompt>`, "codex 'a\\' -C . resume " + convID},
+		{"pi", "pi --model x <prompt>", "pi --session " + convID + " --model x"},
+		{"pi", "pi --session y", ""}, {"pi", "pi --fork y", ""}, {"pi", "pi --no-session", ""}, {"pi", "pi -c", ""}, {"pi", "pi --session-dir /s <prompt>", "pi --session " + convID + " --session-dir /s"},
 		{"claude", "claude --continue", ""}, {"claude", "claude -r x", ""},
 		{"claude", "cd x && claude", ""},
 	} {
@@ -223,5 +226,15 @@ func TestPlainCommand(t *testing.T) {
 	}
 	if ResumesElsewhere("junie") || !ResumesElsewhere("codex") || !ResumesElsewhere("claude") {
 		t.Error("ResumesElsewhere")
+	}
+}
+
+func TestSwitchesYolo(t *testing.T) {
+	t.Parallel()
+	if SwitchesYolo("pi") || !SwitchesYolo("claude") {
+		t.Error("Pi has no yolo mode, Claude has")
+	}
+	if !AddsHook("claude") || AddsHook("pi") || AddsHook("kimi") {
+		t.Error("only Claude, Junie and Codex get a hook")
 	}
 }

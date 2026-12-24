@@ -117,7 +117,7 @@ func (s *Server) handleSessionCommands(w http.ResponseWriter, r *http.Request) {
 			continue // inert, as in every tool lane
 		}
 		recorded := ""
-		if !cfg.Console.DisableSessionHistory && domain.RecordsConversation(tc) {
+		if !cfg.Console.DisableSessionHistory && domain.AddsHook(tc) {
 			recorded = "alt+r" // the page's own key (sessionlog.js), whatever the terminal's is
 		}
 		out = append(out, sessionCommandWire{Name: tc.Name, Command: resolved, Recorded: recorded,
@@ -282,7 +282,7 @@ func (s *Server) toolApproved(w http.ResponseWriter, r *http.Request, svc *domai
 		w.WriteHeader(http.StatusForbidden)
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"error": "this command has not been approved yet", "needs_approval": true,
-			"tool": name, "command": resolved,
+			"tool": name, "command": resolved, "hook": domain.AddsHook(config.ToolCommand{Command: command}),
 		})
 		return false
 	}

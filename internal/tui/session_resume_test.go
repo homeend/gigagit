@@ -67,8 +67,11 @@ func (r *resumeRig) argv(t *testing.T) string {
 	t.Helper()
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 		if raw, err := os.ReadFile(r.args); err == nil && strings.HasSuffix(string(raw), "\n") {
-			_, after, _ := strings.Cut(strings.TrimSpace(string(raw)), "claude-hooks.json ")
-			return after
+			all := strings.TrimSpace(string(raw))
+			if _, after, hooked := strings.Cut(all, "claude-hooks.json "); hooked {
+				return after
+			}
+			return all
 		}
 	}
 	return ""
@@ -289,6 +292,33 @@ func TestUnresumableRowSaysWhy(t *testing.T) {
 		t.Errorf("on %s, note %q", p.key, p.note)
 	}
 	_ = m
+}
+
+// Pi has one mode: enter resumes it, ctrl+y says why there is no other.
+func TestPiResumesInItsOneMode(t *testing.T) {
+	r := newResumeRig(t)
+	pi := filepath.Join(filepath.Dir(r.bin), "pi")
+	if err := os.WriteFile(pi, []byte("#!/bin/sh\necho \"$@\" >> "+r.args+"\nsleep 20\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m := resumeModel(t, loadedModel(t))
+	root := m.worktrees[0].Path
+	r.store(t, stored{id: "p1", agent: "pi", command: pi + " <prompt>", repo: root, worktree: root, branch: "main"})
+	m, p := openLog(t, m)
+	m, cmd := pressAll(t, m, "ctrl+y")
+	if cmd != nil || m.topLayer() != layer(p) || !strings.Contains(p.note, "no other mode") {
+		t.Fatalf("note %q, top %T", p.note, m.topLayer())
+	}
+	m, _ = pressAll(t, m, "enter")
+	approving(t, m)
+	if strings.Contains(m.View(), "adds a hook") {
+		t.Error("gg adds no hook to Pi")
+	}
+	m, cmd = pressAll(t, m, "enter")
+	landResume(t, m, cmd)
+	if got := r.argv(t); got != "--session p1" {
+		t.Errorf("argv %q", got)
+	}
 }
 
 // The page's resume starts in the terminal, as its Start agent does.

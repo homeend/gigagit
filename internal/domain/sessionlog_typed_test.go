@@ -29,7 +29,7 @@ func putFile(t *testing.T, path string, body []byte) {
 
 func typedHome(t *testing.T) agentHomes {
 	dir := t.TempDir()
-	return agentHomes{claude: filepath.Join(dir, "claude"), junie: filepath.Join(dir, "junie"), codex: filepath.Join(dir, "codex")}
+	return agentHomes{claude: filepath.Join(dir, "claude"), junie: filepath.Join(dir, "junie"), codex: filepath.Join(dir, "codex"), pi: filepath.Join(dir, "pi")}
 }
 
 // claudeFile writes Claude's process file: conv "" prompted false = after /clear.
@@ -97,7 +97,7 @@ func TestReadTyped(t *testing.T) {
 		{"codex exec", "codex", "", "", []string{"exec", "x"}, started, typedState{OneShot: true}, true},
 	} {
 		dir := t.TempDir()
-		h := agentHomes{claude: filepath.Join(dir, "claude"), junie: filepath.Join(dir, "junie"), codex: filepath.Join(dir, "codex")}
+		h := agentHomes{claude: filepath.Join(dir, "claude"), junie: filepath.Join(dir, "junie"), codex: filepath.Join(dir, "codex"), pi: filepath.Join(dir, "pi")}
 		if c.path != "" {
 			putFile(t, filepath.Join(dir, c.path), fixture(t, c.file))
 			putFile(t, filepath.Join(dir, "junie/sessions/index.jsonl"), fixture(t, "junie-index.jsonl"))

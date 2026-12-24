@@ -25,6 +25,7 @@ type sessionLogRowWire struct {
 	Live     string `json:"live,omitempty"`    // the running session's id
 	Refusal  string `json:"refusal,omitempty"` // why it cannot be resumed
 	Worktree string `json:"worktree"`
+	OneMode  bool   `json:"one_mode,omitempty"` // no yolo mode to switch to
 }
 
 type sessionLogLineWire struct {
@@ -115,7 +116,7 @@ func sessionLogLine(l domain.SessionLogLine) sessionLogLineWire {
 		r := l.Row
 		out.Kind = "session"
 		out.Row = &sessionLogRowWire{Key: r.Key, Label: domain.SessionTitle(r.Label, r.Name), Title: r.Title, Yolo: r.Yolo,
-			Time: r.LastUsed.In(clock.Now().Location()).Format("15:04"), Worktree: r.Worktree, Refusal: noResumeText(*r)}
+			Time: r.LastUsed.In(clock.Now().Location()).Format("15:04"), Worktree: r.Worktree, Refusal: noResumeText(*r), OneMode: !domain.SwitchesYolo(r.Agent)}
 		switch r.Run {
 		case domain.SessionHere:
 			out.Row.Run, out.Row.Live = "here", string(r.Live)
@@ -255,6 +256,9 @@ func (s *Server) handleSessionResume(w http.ResponseWriter, r *http.Request) {
 		return
 	case row.NoResume != "":
 		refuseResume(w, "no_resume", noResumeText(row), nil)
+		return
+	case q.Yolo != row.Yolo && !domain.SwitchesYolo(row.Agent):
+		refuseResume(w, "no_resume", row.Label+" never asks before it acts: it has no other mode", nil)
 		return
 	}
 	dir, branch := row.Worktree, row.Branch

@@ -3,6 +3,7 @@ package agentsession
 import (
 	"time"
 
+	"github.com/homeend/gigagit/internal/progresume"
 	"github.com/homeend/gigagit/internal/progstatus"
 )
 
@@ -85,6 +86,9 @@ type Signals struct {
 	Title    string
 	Progress int
 	Status   progstatus.Set
+	// Resume is the last command a program said it comes back with (OSC
+	// 7577), kept when the program takes it back. Read from it, never run it.
+	Resume progresume.Command
 }
 
 // Clip is the last clipboard write the child asked for (OSC 52). Seq counts

@@ -4866,9 +4866,26 @@ started after the first signal that the later SIGKILL meets.
 **Typed agents** (`sessionlog_typed.go`): a terminal's watcher polls
 `termprocs`, matches the program to a gg agent and finds the conversation in the
 agent's own files. A Codex started with Start agent whose settings hold the user's own
-`notify` gets nothing added and is found the same way (`followCodex`). One-shot flags (`-p`, `exec`) are skipped. Codex does not
+`notify` gets nothing added and is found the same way (`followOwn`). One-shot flags (`-p`, `exec`) are skipped. Codex does not
 keep its file open, so it is matched by folder and start time; two that fit are
 `NoResumeAmbiguous`.
+
+**Pi** (`sessionlog_pi.go`, design `docs/superpowers/specs/
+2026-12-24-pi-session-history-design.md`) needs neither hook nor search: it
+reports the command that reopens its conversation (OSC 7577, `internal/progresume`)
+at the first message and after `/new`, `/resume`, `/fork`. A session's child
+gets a random `OSC7577_TOKEN` (the host terminal's own is dropped) and a report
+counts only with a MAC made with it: text a program prints cannot forge one.
+**gg never runs the reported command**: it takes the id and the folders from it
+and builds its own. `Signals.Resume` keeps the last command over a `clear`
+(sent at `/new` and at quit), as the history wants the conversation that ran
+last. Started and typed Pis are both followed by `typedWatch` (`piState`; a typed
+one must be the reporting process); title and last prompt come from the
+conversation's file, read on from where the last look ended. `pi -p` reports nothing.
+`--session <id>` from another folder makes Pi ask whether to fork there;
+`--session-id` would create an empty conversation, so it is not used. Pi has one
+mode: `SwitchesYolo` is false, ctrl+y says so. `AddsHook` (not `CanResume`) decides whether
+an approval speaks of a hook.
 
 **Rows** (`sessionlog_tree.go`): `SessionLogTree` groups and searches for both
 frontends. Each word must match one field fuzzily; the worktree path only as
@@ -5351,8 +5368,8 @@ reads the last line, always the usage line there; its menus match nothing
 instead. Catalogue: no yolo rows (Pi has no approvals;
 `SetYolo` leaves such an agent's command alone), `--no-session` on the commit
 and review runs (else `pi --continue` reopens them), never `--` before a
-prompt (`gg review --model` appends its flag). alt+r lists Pi as not
-resumable, like Kimi. To probe without an account: a `models.json` in a
+prompt (`gg review --model` appends its flag). alt+r: "Agent
+sessions window" above. To probe without an account: a `models.json` in a
 scratch `PI_CODING_AGENT_DIR` pointing at a local chat-completions stub.
 
 - `agentsession.oscFilter` records the last OSC 0/2 title (full UTF-8,

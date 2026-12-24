@@ -87,6 +87,9 @@ func (s *Service) ResumeSession(ctx context.Context, plan ResumePlan, worktreeDi
 	return sess, err
 }
 
+// SwitchesYolo reports an agent that can be resumed in the other mode.
+func SwitchesYolo(agentID string) bool { return exttool.SwitchesYolo(agentID) }
+
 // ResumesElsewhere reports an agent that reopens a conversation in another
 // folder than its own.
 func ResumesElsewhere(agentID string) bool { return exttool.ResumesElsewhere(agentID) }

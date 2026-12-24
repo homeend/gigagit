@@ -165,7 +165,7 @@ function render() {
     `<button data-act="view">${win.view === "repo" ? "By day" : "By repository"}</button>` +
     `<button data-act="scope">${win.scoped ? "All repositories" : "Only what is open"}</button>` +
     `<button data-act="forget"${off(!r || r.run)}>Remove…</button><span class="slgap"></span>` +
-    `<button data-act="other"${off(!idle)}>${r && r.yolo ? "Resume without yolo" : "Resume in yolo mode"}</button>` +
+    `<button data-act="other"${off(!idle || r.one_mode)}>${r && r.yolo ? "Resume without yolo" : "Resume in yolo mode"}</button>` +
     `<button data-act="resume" class="primary"${off(!idle && !(r && r.run === "here"))}>${r && r.run === "here" ? "Open" : "Resume"}</button>`;
 }
 
@@ -265,7 +265,7 @@ async function resume(req) {
 
 function askApproval(req, data) {
   showLocalConfirm(
-    "Resume this session?  (" + data.tool + ")\n\n" + data.command + "\n\nThis runs on your machine with your permissions. Approval is remembered for this repo until the command text changes. gg adds a hook that records this session for alt+r.",
+    "Resume this session?  (" + data.tool + ")\n\n" + data.command + "\n\nThis runs on your machine with your permissions. Approval is remembered for this repo until the command text changes." + (data.hook ? " gg adds a hook that records this session for alt+r." : ""),
     ["run", "cancel"],
     (opt) => (opt === "run" ? resume({ ...req, approve: true }) : refocus())
   );
@@ -322,7 +322,7 @@ registerHelp({
   html:
     "<b>alt+r</b> (also from a console), or ☰ → <b>agent sessions…</b>: every agent session started in gg — with Start agent, or typed into a gg terminal — kept after gg is closed. " +
     "Type to search the title, agent, name, branch, repository and <i>yolo</i>; <b>tab</b> groups by day or by repository; <b>ctrl+s</b> keeps only the open repository or workspace. " +
-    "<b>enter</b> (or a double click) opens a running session and resumes an ended one in its worktree, in the mode it had; <b>ctrl+y</b> resumes it in the other mode, with or without yolo. <b>ctrl+x</b> removes it from the list — the agent keeps its conversation.",
+    "<b>enter</b> (or a double click) opens a running session and resumes an ended one in its worktree, in the mode it had; <b>ctrl+y</b> resumes it in the other mode, with or without yolo (Pi has only one). <b>ctrl+x</b> removes it from the list — the agent keeps its conversation.",
 });
 
 export { openPendingResume, openSessionLog, sessionLogKey, takePendingResume };
