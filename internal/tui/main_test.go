@@ -41,6 +41,11 @@ import (
 // srcPreviews is part of the all-source fan-out, so without this every loading
 // test would resolve the USER's real state dir. A test that means to exercise
 // previews opts back in with svc.UsePreviewsDir(t.TempDir()).
+//
+// The temp folder is the package's own too: starting a tool writes real
+// gg-context-* and gg-tool-* files that no test runs or removes. They go with
+// the folder; a test that swept the shared one instead took the files of the
+// tests beside it, and of a gg at work on this machine.
 func TestMain(m *testing.M) {
 	domain.NotesDisabled = true
 	domain.PreviewsDisabled = true
@@ -48,6 +53,13 @@ func TestMain(m *testing.M) {
 	domain.ForgeDisabled = true        // no test may shell out to the real gh; see pr_read_serial_test.go
 	// alt+U ends every git in the PROCESS; parallel tests share it.
 	endGitProcesses = func() int { endGitCalls.Add(1); return 0 }
+	tmp, err := os.MkdirTemp("", "gg-tui-tmp")
+	if err != nil {
+		panic(err)
+	}
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} { // Unix, Windows
+		os.Setenv(name, tmp)
+	}
 	dir, err := os.MkdirTemp("", "gg-tui-xdg")
 	if err != nil {
 		panic(err)
@@ -61,5 +73,6 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	os.RemoveAll(state)
 	os.RemoveAll(dir)
+	os.RemoveAll(tmp)
 	os.Exit(code)
 }
