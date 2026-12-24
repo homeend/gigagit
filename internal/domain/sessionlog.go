@@ -175,7 +175,8 @@ func (l *launchLog) followCodex(sess *AgentSession) {
 	w.follow(sess)
 }
 
-// followers counts the goroutines that write the history when a session ends.
+// followers counts the goroutines that write the history when a session ends,
+// and those that still hold it after a kill.
 var followers atomic.Int32
 
 func followSession(f func()) {
@@ -184,6 +185,54 @@ func followSession(f func()) {
 		defer followers.Add(-1)
 		f()
 	}()
+}
+
+const (
+	// killHoldWait bounds how long a kill waits for the history: a kill may
+	// come from a UI thread, and a hook writes for a few milliseconds.
+	killHoldWait = 500 * time.Millisecond
+	// killSettle: how long gg keeps the history after a kill. A signalled
+	// process runs on for a moment, long enough to take a lock just let go.
+	killSettle = 100 * time.Millisecond
+)
+
+// logHold is gg's own hold on the history, shared by kills that overlap.
+var logHold struct {
+	mu      sync.Mutex
+	kills   int
+	release func()
+}
+
+// holdSessionLog runs around every kill of a session: the kill takes the
+// agent's hooks along, and one caught while it writes would leave the history
+// locked. No hook writes while gg holds the lock itself. A lock that cannot be
+// had never stops a kill; done returns at once, the lock goes later.
+func holdSessionLog() (done func()) {
+	store := sessionLogStore()
+	if store == nil {
+		return func() {}
+	}
+	h := &logHold
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.kills == 0 {
+		release, ok := store.Hold(killHoldWait)
+		if !ok {
+			return func() {}
+		}
+		h.release = release
+	}
+	h.kills++
+	return func() {
+		followSession(func() { // counted: quitting waits for it
+			time.Sleep(killSettle)
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if h.kills--; h.kills == 0 {
+				h.release()
+			}
+		})
+	}
 }
 
 // EndSessions ends every session and waits until their ends are written down.

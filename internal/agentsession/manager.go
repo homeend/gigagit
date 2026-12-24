@@ -3,6 +3,7 @@ package agentsession
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -21,11 +22,28 @@ type Manager struct {
 	next     int
 	sessions map[ID]*Session
 	bc       Broadcaster
+	guard    func() (release func())
 }
 
 // NewManager returns an empty Manager.
 func NewManager() *Manager {
 	return &Manager{sessions: map[ID]*Session{}}
+}
+
+// GuardKills sets what runs around every kill: guard before the signals go
+// out, the func it returns right after. A kill takes the program's children
+// along, so the owner can keep them out of a file they share meanwhile. Set it
+// before the first Start.
+func (m *Manager) GuardKills(guard func() (release func())) { m.guard = guard }
+
+// kill ends the running ones among ss under the guard.
+func (m *Manager) kill(ss ...*Session) {
+	if m.guard != nil && slices.ContainsFunc(ss, (*Session).running) {
+		defer m.guard()()
+	}
+	for _, s := range ss {
+		s.kill()
+	}
 }
 
 func (m *Manager) signal() { m.bc.Signal() }
@@ -94,7 +112,7 @@ func (m *Manager) Kill(id ID) error {
 	if !ok {
 		return ErrNoSession
 	}
-	s.kill()
+	m.kill(s)
 	return nil
 }
 
@@ -108,7 +126,7 @@ func (m *Manager) KillAndRemove(id ID) error {
 	if !ok {
 		return ErrNoSession
 	}
-	s.kill()
+	m.kill(s)
 	select {
 	case <-s.Done():
 		return m.Remove(id)
@@ -145,9 +163,7 @@ func (m *Manager) KillAll(ctx context.Context) {
 		all = append(all, s)
 	}
 	m.mu.Unlock()
-	for _, s := range all {
-		s.kill()
-	}
+	m.kill(all...)
 	for _, s := range all {
 		select {
 		case <-s.Done():

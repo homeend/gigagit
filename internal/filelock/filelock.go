@@ -44,13 +44,16 @@ var retryPermission = runtime.GOOS == "windows"
 // creating path's parent directory if it does not exist yet. It breaks a
 // lock older than Stale (a crashed writer), retries for up to Wait, and
 // returns a release func on success.
-func Acquire(path string) (release func(), err error) {
+func Acquire(path string) (release func(), err error) { return AcquireWithin(path, Wait) }
+
+// AcquireWithin is Acquire with the caller's own retry budget.
+func AcquireWithin(path string, wait time.Duration) (release func(), err error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
 	// The retry budget uses the REAL clock, never a Now seam: a test that
 	// freezes Now for expiry must not spin here forever on a held lock.
-	deadline := time.Now().Add(Wait)
+	deadline := time.Now().Add(wait)
 	// last is the most recent reason the create failed, so the deadline
 	// error says WHICH wall we hit — a held lock reads differently from a
 	// name Windows is still tearing down.

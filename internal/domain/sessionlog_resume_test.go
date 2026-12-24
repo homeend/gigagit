@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/homeend/gigagit/internal/agenthist"
+	"github.com/homeend/gigagit/internal/agentsession"
 	"github.com/homeend/gigagit/internal/config"
 )
 
@@ -123,5 +125,57 @@ func TestEndSessionsWaitsForTheHistory(t *testing.T) {
 	}
 	if ls, _, _ := st.Load(); len(ls) != 0 {
 		t.Errorf("%d launches left", len(ls))
+	}
+}
+
+// The kill takes an agent's hook along: one caught while it writes would leave
+// the history locked. Serial: process-global manager and state directory.
+func TestAKillLetsAHookFinishItsWrite(t *testing.T) {
+	for name, end := range map[string]func(SessionID){
+		"quit":   func(SessionID) { EndSessions(context.Background()) },
+		"kill":   func(id SessionID) { _ = Sessions().Kill(id) },
+		"remove": func(id SessionID) { _ = Sessions().KillAndRemove(id) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			logStore(t)
+			file := filepath.Join(sessionLogRoot(os.Getenv), "agent-sessions.toml")
+			putFile(t, file, []byte("format = 1\n"))
+			lock := file + ".lock"
+			sess, err := Sessions().Start(agentsession.StartSpec{Label: "x", Dir: t.TempDir(), Cols: 80, Rows: 20,
+				Argv: []string{"/bin/sh", "-c", `echo hook > "$1"; sleep 0.2; rm "$1"; sleep 30`, "sh", lock}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			eventually(t, "the hook writes", func() bool { _, err := os.Stat(lock); return err == nil })
+			end(sess.Info().ID)
+			<-sess.Done()
+			waitSessionLogs() // gg's own hold
+			if _, err := os.Stat(lock); err == nil {
+				t.Error("the history is left locked")
+			}
+		})
+	}
+}
+
+// A signalled hook runs on for a moment: gg keeps the history until it is
+// gone, and several kills in a row share one hold. Serial: process-global
+// manager and state directory.
+func TestAKillKeepsTheHistoryForAMoment(t *testing.T) {
+	logStore(t)
+	file := filepath.Join(sessionLogRoot(os.Getenv), "agent-sessions.toml")
+	putFile(t, file, []byte("format = 1\n"))
+	begun := time.Now()
+	for range 5 {
+		holdSessionLog()()
+	}
+	if took := time.Since(begun); took > killSettle {
+		t.Errorf("five kills held their caller for %v", took)
+	}
+	if _, err := os.Stat(file + ".lock"); err != nil {
+		t.Error("the history is free at once")
+	}
+	waitSessionLogs()
+	if _, err := os.Stat(file + ".lock"); err == nil {
+		t.Error("the history is left locked")
 	}
 }
