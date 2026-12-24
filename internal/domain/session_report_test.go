@@ -1,0 +1,378 @@
+package domain
+
+import (
+	"encoding/base64"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/homeend/gigagit/internal/agentstate"
+	"github.com/homeend/gigagit/internal/progstatus"
+)
+
+// agentRun plays a session: what it reported, what its screen shows, what gg
+// makes of it.
+type agentRun struct {
+	t       *testing.T
+	profile agentstate.Profile
+	records progstatus.Records
+	tr      sessionTracker
+	now     time.Time
+	notes   string
+	last    []ActivityNotice
+}
+
+func newRun(t *testing.T, agent string) *agentRun {
+	return &agentRun{t: t, profile: agentstate.ForAgent(agent), now: actT0.Add(time.Minute)}
+}
+
+func (r *agentRun) report(payloads ...string) *agentRun {
+	r.t.Helper()
+	for _, p := range payloads {
+		rep, ok := progstatus.Parse(p)
+		if !ok {
+			r.t.Fatalf("report %q refused", p)
+		}
+		r.records.Apply(rep)
+	}
+	return r
+}
+
+// see lets d pass and reads the screen.
+func (r *agentRun) see(d time.Duration, screen string) SessionActivity {
+	r.now = r.now.Add(d)
+	rd := r.profile.Read(agentstate.Observation{Text: screen, Lines: agentstate.Tail(screen, stateTailLines), Progress: -1, Program: programOf(r.records.Set())})
+	act, notes, _, _ := r.tr.Step(rd, trkInfo, r.now, r.now, trkTiming)
+	for _, n := range notes {
+		r.notes += n.Kind + ","
+		r.last = append(r.last, n)
+	}
+	return act
+}
+
+// want lets an idle settle first.
+func (r *agentRun) want(screen string, state ActivityState) SessionActivity {
+	r.t.Helper()
+	r.see(100*time.Millisecond, screen)
+	act := r.see(time.Second, screen)
+	if act.State != state {
+		r.t.Fatalf("state %q, want %q", act.State, state)
+	}
+	return act
+}
+
+func msg64(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+
+const (
+	claudeBase = "app=claude-code"
+	// A turn streaming its text shows the idle prompt and no spinner.
+	actStreaming = "Once upon a time\n────────────────────\n❯ \n────────────────────\n"
+	actModel     = " Select model\n   1. Default\n ❯ 2. Fable\n   3. Haiku\n Enter to set as default · esc to exit\n"
+	actTyped     = "done\n────────────────────\n❯ and then\n────────────────────\n"
+)
+
+func spinning(sec int) string {
+	return fmt.Sprintf("✻ Cogitating… (%ds · ↓ 1.5k tokens)\n────────────────────\n❯ \n", sec)
+}
+
+// The sequences below were captured live on 2026-12-24 (Claude Code 2.1.357,
+// Codex 0.180.0).
+
+func TestReportedClaudeTurn(t *testing.T) {
+	t.Parallel()
+	r := newRun(t, "claude").report("state=idle:" + claudeBase)
+	r.want(actIdle, ActivityIdle)
+	r.report("state=working:"+claudeBase, "state=working:"+claudeBase+":msg="+msg64("Sleeping for 5 seconds"))
+	if act := r.want(actWorking, ActivityWorking); act.Message != "Sleeping for 5 seconds" {
+		t.Fatalf("%+v", act)
+	}
+	r.want(actStreaming, ActivityWorking) // the screen alone says idle
+	r.see(3*time.Second, actStreaming)
+	r.want(actStreaming, ActivityWorking)
+	r.report("state=done:" + claudeBase)
+	at := r.now
+	r.see(100*time.Millisecond, actIdle)
+	if act := r.see(700*time.Millisecond, actIdle); act.State != ActivityIdle || !act.Since.Equal(at.Add(100*time.Millisecond)) {
+		t.Fatalf("a reported idle holds 700 ms: %+v", act)
+	}
+	r.report("state=done:" + claudeBase + ":msg=" + msg64("ran sleep 5 via Bash; replied ok"))
+	if act := r.want(actIdle, ActivityIdle); act.Message != "ran sleep 5 via Bash; replied ok" || act.Failed {
+		t.Fatalf("%+v", act)
+	}
+	if r.notes != "idle," {
+		t.Fatalf("notices %q, want one idle", r.notes)
+	}
+}
+
+func TestReportedPermission(t *testing.T) {
+	t.Parallel()
+	r := newRun(t, "claude").report("state=working:" + claudeBase)
+	r.want(actWorking, ActivityWorking)
+	r.report("state=blocked:" + claudeBase + ":kind=permission:msg=" + msg64("approve Bash: touch /tmp/x"))
+	act := r.want(actQuestion, ActivityQuestion)
+	if act.Kind != "permission" || act.Message != "approve Bash: touch /tmp/x" || len(act.Options) != 3 {
+		t.Fatalf("%+v", act)
+	}
+	if len(r.last) != 1 || r.last[0].Asks != "permission" || r.last[0].Message != "approve Bash: touch /tmp/x" {
+		t.Fatalf("notices %+v", r.last)
+	}
+	r.report("state=idle:" + claudeBase) // esc
+	if act := r.see(100*time.Millisecond, actIdle); act.State != ActivityIdle || act.Kind != "" || act.Message != "" || act.Options != nil {
+		t.Fatalf("%+v", act)
+	}
+}
+
+// Codex reports its folder trust as a part of itself, before its own state.
+func TestReportedByAPart(t *testing.T) {
+	t.Parallel()
+	r := newRun(t, "codex").report("state=blocked:app=codex:kind=permission:id=startup/trust")
+	if act := r.want("whatever is on screen", ActivityQuestion); act.Kind != "permission" {
+		t.Fatalf("%+v", act)
+	}
+	r.report("state=clear:id=startup/trust", "state=idle:app=codex")
+	r.want("whatever is on screen", ActivityIdle)
+	r.report("state=working:app=codex", "state=error:app=codex:msg="+msg64("stream disconnected"))
+	if act := r.want("whatever is on screen", ActivityIdle); !act.Failed || act.Message != "stream disconnected" {
+		t.Fatalf("%+v", act)
+	}
+}
+
+func TestReportedFailedTurn(t *testing.T) {
+	t.Parallel()
+	r := newRun(t, "codex").report("state=working:app=codex")
+	r.want("", ActivityWorking)
+	r.report("state=error:app=codex")
+	if act := r.want("", ActivityIdle); !act.Failed || act.Name() != "idle" {
+		t.Fatalf("%+v", act)
+	}
+	if r.notes != "idle," || !r.last[0].Failed {
+		t.Fatalf("notices %+v", r.last)
+	}
+	r.report("state=idle:app=codex") // the user types
+	if act := r.want("", ActivityIdle); act.Failed {
+		t.Fatalf("%+v", act)
+	}
+}
+
+// background plays a turn that ends with a task still running: the agent
+// goes on saying "working".
+func background(t *testing.T) *agentRun {
+	r := newRun(t, "claude").report("state=working:"+claudeBase,
+		"state=working:"+claudeBase+":id=banlehsdx:title="+msg64("Sleep 25 seconds"),
+		"state=working:"+claudeBase+":msg="+msg64("1 shell still running"))
+	r.want(actWorking, ActivityWorking)
+	r.want(actIdle, ActivityWorking) // may still be a text being written
+	r.see(4*time.Second, actIdle)
+	if act := r.want(actIdle, ActivityIdle); act.Background != 1 {
+		t.Fatalf("%+v", act)
+	}
+	return r
+}
+
+func TestBackgroundTaskEndsTheTurn(t *testing.T) {
+	t.Parallel()
+	r := background(t)
+	for range 100 { // for hours, and never "stalled"
+		if act := r.see(time.Minute, actIdle); act.State != ActivityIdle || act.Stalled {
+			t.Fatalf("%+v", act)
+		}
+	}
+	// It ends: the agent works on with the result.
+	r.report("state=working:" + claudeBase)
+	r.want(actStreaming, ActivityWorking)
+	r.report("state=clear:id=banlehsdx", "state=done:"+claudeBase)
+	if act := r.want(actIdle, ActivityIdle); act.Background != 0 {
+		t.Fatalf("%+v", act)
+	}
+	if r.notes != "idle,idle," {
+		t.Fatalf("notices %q", r.notes)
+	}
+}
+
+func TestBackgroundIdleSurvivesTyping(t *testing.T) {
+	t.Parallel()
+	r := background(t)
+	for i := range 20 {
+		if act := r.see(300*time.Millisecond, strings.Replace(actTyped, "then", strings.Repeat("x", i), 1)); act.State != ActivityIdle {
+			t.Fatalf("typing made it %q", act.State)
+		}
+	}
+	if act := r.see(300*time.Millisecond, actNoise); act.State != ActivityIdle {
+		t.Fatalf("a redraw made it %q", act.State)
+	}
+	r.want(spinning(1), ActivityWorking) // a new prompt was sent
+	if r.notes != "idle," {
+		t.Fatalf("notices %q", r.notes)
+	}
+}
+
+// A dev server keeps a part "working" all session: no reason to call a
+// finished agent busy, or to wait before calling it finished.
+func TestBackgroundTaskOfAFinishedTurn(t *testing.T) {
+	t.Parallel()
+	r := newRun(t, "claude").report("state=working:"+claudeBase, "state=working:id=server")
+	r.want(actWorking, ActivityWorking)
+	r.report("state=done:" + claudeBase)
+	if act := r.want(actIdle, ActivityIdle); act.Background != 1 {
+		t.Fatalf("%+v", act)
+	}
+}
+
+// Without a background task the agent's "working" stands, however long the
+// screen looks idle.
+func TestReportedWorkingBeatsAnIdleScreen(t *testing.T) {
+	t.Parallel()
+	r := newRun(t, "claude").report("state=working:" + claudeBase)
+	for range 20 {
+		if act := r.see(5*time.Second, actStreaming); act.State != ActivityWorking {
+			t.Fatalf("%+v", act)
+		}
+	}
+}
+
+func TestUnreportedDialog(t *testing.T) {
+	t.Parallel()
+	r := newRun(t, "claude").report("state=working:" + claudeBase)
+	r.want(actWorking, ActivityWorking)
+	r.want(actQuestion, ActivityWorking)
+	act := r.see(5*time.Second, actQuestion)
+	if act.State != ActivityQuestion || len(act.Options) != 3 || act.Kind != "" {
+		t.Fatalf("%+v", act)
+	}
+	moved := strings.Replace(strings.Replace(actQuestion, "❯ 1", "  1", 1), "  2", "❯ 2", 1)
+	if act := r.see(time.Second, moved); act.State != ActivityQuestion {
+		t.Fatalf("moving in the dialog made it %q", act.State)
+	}
+	r.want(actWorking, ActivityWorking)
+	if r.notes != "question," {
+		t.Fatalf("notices %q", r.notes)
+	}
+}
+
+// Claude's /model list looks like a dialog; the agent says it is idle.
+func TestReportedIdleIsNeverAQuestion(t *testing.T) {
+	t.Parallel()
+	if newRun(t, "claude").want(actModel, ActivityQuestion).Options == nil {
+		t.Fatal("the fixture must read as a question without a report")
+	}
+	r := newRun(t, "claude").report("state=idle:" + claudeBase)
+	r.want(actIdle, ActivityIdle)
+	for range 10 {
+		if act := r.see(5*time.Second, actModel); act.State != ActivityIdle || act.Options != nil {
+			t.Fatalf("%+v", act)
+		}
+	}
+}
+
+// An agent reopened from its own list may never report again.
+func TestReportsThatStopped(t *testing.T) {
+	t.Parallel()
+	r := newRun(t, "claude").report("state=done:" + claudeBase)
+	r.want(actIdle, ActivityIdle)
+	for i := range 5 {
+		if act := r.see(time.Second, spinning(1+i)); act.State != ActivityIdle {
+			t.Fatalf("after %d s: %+v", i, act)
+		}
+	}
+	if act := r.see(time.Second, spinning(6)); act.State != ActivityWorking {
+		t.Fatalf("%+v", act)
+	}
+	r.see(time.Second, actIdle) // the screen decides now, with its longer hold
+	if act := r.see(time.Second, actIdle); act.State != ActivityWorking {
+		t.Fatalf("%+v", act)
+	}
+	r.see(time.Second, actIdle)
+	r.want(actQuestion, ActivityQuestion)
+	r.report("state=idle:" + claudeBase)
+	r.want(actQuestion, ActivityIdle) // it reports again: believed again
+}
+
+// A spinner line left on the screen does not count.
+func TestAFrozenSpinnerIsNoWork(t *testing.T) {
+	t.Parallel()
+	r := newRun(t, "claude").report("state=done:" + claudeBase)
+	for range 20 {
+		if act := r.see(time.Second, spinning(27)); act.State != ActivityIdle {
+			t.Fatalf("%+v", act)
+		}
+	}
+}
+
+func TestReportedQuestionSkipsTheStartGrace(t *testing.T) {
+	t.Parallel()
+	r := newRun(t, "claude").report("state=blocked:" + claudeBase + ":kind=permission:msg=" + msg64("trust this folder"))
+	r.now = actT0.Add(time.Second)
+	r.see(0, actQuestion)
+	if r.notes != "question," {
+		t.Fatalf("notices %q", r.notes)
+	}
+	r.now = actT0.Add(time.Minute)
+	r.see(0, actQuestion)
+	if r.notes != "question," {
+		t.Fatalf("announced twice: %q", r.notes)
+	}
+}
+
+// Two dialogs in a row, nothing seen in between: a waiting parent must hear
+// about the second one too.
+func TestSecondReportedDialogIsNew(t *testing.T) {
+	t.Parallel()
+	ask := func(what string) string {
+		return "state=blocked:" + claudeBase + ":kind=permission:msg=" + msg64(what)
+	}
+	r := newRun(t, "claude").report(ask("approve Bash: ls"))
+	first := r.want(actQuestion, ActivityQuestion)
+	r.report(ask("approve Bash: ls"))
+	if act := r.want(actQuestion, ActivityQuestion); !act.Since.Equal(first.Since) {
+		t.Fatal("the same dialog reported again is not a new one")
+	}
+	r.report(ask("approve Bash: rm x"))
+	if act := r.want(actQuestion, ActivityQuestion); !act.Since.After(first.Since) || act.Message != "approve Bash: rm x" {
+		t.Fatalf("%+v", act)
+	}
+	if r.notes != "question,question," {
+		t.Fatalf("notices %q", r.notes)
+	}
+}
+
+// Reports taken back: the screen decides again.
+func TestClearedReports(t *testing.T) {
+	t.Parallel()
+	r := newRun(t, "claude").report("state=working:" + claudeBase)
+	r.want(actStreaming, ActivityWorking)
+	r.report("state=clear")
+	r.see(time.Second, actIdle)
+	r.see(2*time.Second, actIdle)
+	r.want(actQuestion, ActivityQuestion)
+}
+
+func TestProgramOf(t *testing.T) {
+	t.Parallel()
+	r := newRun(t, "claude").report("state=working:msg="+msg64("root"), "state=blocked:id=a:kind=auth:app=x:msg="+msg64("a"),
+		"state=blocked:id=b:kind=permission:msg="+msg64("b"), "state=working:id=c", "state=done:id=d")
+	if got, want := programOf(r.records.Set()), (agentstate.Program{Any: true, Root: "working", RootSeq: 1, Blocked: true, Kind: "permission", Msg: "b", Background: 1, App: "x"}); got != want {
+		t.Fatalf("got %+v", got)
+	}
+	r.report("state=blocked:kind=question:msg=" + msg64("root asks"))
+	if got := programOf(r.records.Set()); got.Kind != "question" || got.Msg != "root asks" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestCleanStatusMessage(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"approve Bash: ls":       "approve Bash: ls",
+		"a\u202egnp.exe":         "agnp.exe",
+		" a \u00a0 b\t\nc ":      "a b c",
+		"x\x1b[31my":             "x[31my",
+		"\u200b\u2066":           "",
+		strings.Repeat("é", 121): strings.Repeat("é", 119) + "…",
+		strings.Repeat("é", 120): strings.Repeat("é", 120),
+	} {
+		if got := cleanStatusMessage(in); got != want {
+			t.Errorf("%q → %q, want %q", in, got, want)
+		}
+	}
+}

@@ -37,6 +37,15 @@ type SessionActivity struct {
 	StepFor time.Duration    // the spinner's own timer, 0 when it shows none
 	Stalled bool             // nothing printed for stallAfter while (apparently) busy
 	Options []ActivityOption // the dialog's choices (question only); carried, never pressed
+	// What only the agent itself can say (its OSC 7501 reports), empty for an
+	// agent that does not: what a question asks for ("permission",
+	// "question", "auth"), its own line about its state (untrusted text, one
+	// line), whether the turn that ended failed, and how many background
+	// tasks still run.
+	Kind       string
+	Message    string
+	Failed     bool
+	Background int
 	// ReadyAt: when the state counts as settled — an idle after the hold it
 	// passed, any other state at Since.
 	ReadyAt time.Time
@@ -62,6 +71,10 @@ type ActivityNotice struct {
 	// (a hung API call), not silence.
 	Spinning bool
 	Text     string // report: its first line
+	// Asks and Message are the activity's Kind and Message (question); Failed
+	// says that the turn that ended failed (idle).
+	Asks, Message string
+	Failed        bool
 }
 
 // Timing rules. Variables so tests (UseStateTiming) can shrink them.
@@ -147,7 +160,7 @@ func (s managerSource) Observe(id agentsession.ID) (agentstate.Observation, time
 		return agentstate.Observation{}, time.Time{}, false
 	}
 	text, sig := sess.Text(), sess.Signals()
-	return agentstate.Observation{Text: text, Lines: agentstate.Tail(text, stateTailLines), Title: sig.Title, Progress: sig.Progress}, sess.LastOutput(), true
+	return agentstate.Observation{Text: text, Lines: agentstate.Tail(text, stateTailLines), Title: sig.Title, Progress: sig.Progress, Program: programOf(sig.Status)}, sess.LastOutput(), true
 }
 
 // ruleStore holds the profiles bound to sessions at start (a command with
@@ -311,7 +324,8 @@ func (w *StateWatcher) profileFor(info agentsession.Info) (agentstate.Profile, b
 // observes (stateSource.Observe: screen, title, progress), reads the
 // observation with the session's profile (agentstate: the screen, title and
 // progress detectors composed per agent), and folds the reading into the
-// session's tracker (sessionTracker.Step: holds, grace, stalls), publishing
+// session's tracker (sessionTracker.Step: the agent's own report weighed
+// against the screen, holds, grace, stalls), publishing
 // the activity and its notices. Screens are read before taking w.mu: each
 // read takes its session's emulator lock, and Get must not wait on that.
 // It returns how soon a pending idle wants another look (0: none).
@@ -340,7 +354,7 @@ func (w *StateWatcher) observe(now time.Time) (recheck time.Duration) {
 		if !ok {
 			continue
 		}
-		titles.see(info.ID, info.AgentID, obs.Title)
+		titles.see(info.ID, info.AgentID, obs.Title, obs.Program.Any)
 		reads = append(reads, read{info: info, rd: prof.Read(obs), last: last})
 	}
 	changed := false
