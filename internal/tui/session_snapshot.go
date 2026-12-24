@@ -359,36 +359,41 @@ func (m Model) maybeWriteSnapshot() Model {
 	if err != nil || bytes.Equal(data, m.lastSnapshot) {
 		return m
 	}
-	m.lastSnapshot = data
 	snap.WrittenAt = time.Now().UTC().Format(time.RFC3339)
 	out, err := json.MarshalIndent(snap, "", "  ")
 	if err != nil {
 		return m
 	}
-	writeSnapshotFile(m.snapshotPath, out)
+	if writeSnapshotFile(m.snapshotPath, out) {
+		m.lastSnapshot = data // else the next heartbeat tries again
+	}
 	return m
 }
 
 // writeSnapshotFile writes data atomically (temp file + rename), best-effort.
-func writeSnapshotFile(path string, data []byte) {
+// The plain rename, not filelock's: this runs on the UI thread, which must
+// not wait for a reader (Windows refuses while there is one).
+func writeSnapshotFile(path string, data []byte) bool {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return
+		return false
 	}
 	tmp, err := os.CreateTemp(dir, "ui-state-*.tmp")
 	if err != nil {
-		return
+		return false
 	}
 	name := tmp.Name()
 	_, werr := tmp.Write(data)
 	cerr := tmp.Close()
 	if werr != nil || cerr != nil {
 		_ = os.Remove(name)
-		return
+		return false
 	}
 	if err := os.Rename(name, path); err != nil {
 		_ = os.Remove(name)
+		return false
 	}
+	return true
 }
 
 // removeSnapshotFile deletes the session file (clean exit / repo switch),

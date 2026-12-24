@@ -57,7 +57,7 @@ func (s *FileStore) read() (doc, error) {
 	var d doc
 	if err := toml.Unmarshal(data, &d); err != nil {
 		aside := s.path() + ".corrupt-" + time.Now().UTC().Format("20060102-150405")
-		if err := os.Rename(s.path(), aside); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := filelock.Rename(s.path(), aside); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return doc{}, err
 		}
 		return doc{Format: Format}, nil

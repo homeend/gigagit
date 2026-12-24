@@ -68,7 +68,7 @@ func (fs *partFile) read() ([]model.Note, error) {
 // readIndex parses the whole file: the notes and the thread resolutions
 // (read's missing-file and corrupt-file rules).
 func (fs *partFile) readIndex() (index, error) {
-	data, err := os.ReadFile(fs.path)
+	data, err := filelock.ReadFile(fs.path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return index{}, nil
@@ -144,7 +144,7 @@ func (fs *partFile) write(idx index) error {
 		os.Remove(name)
 		return err
 	}
-	if err := os.Rename(name, fs.path); err != nil {
+	if err := filelock.Rename(name, fs.path); err != nil {
 		os.Remove(name)
 		return err
 	}
@@ -496,7 +496,7 @@ func (fs *partFile) Quarantine() (string, error) {
 		return "", nil
 	}
 	dst := fs.path + ".corrupt-" + strconv.FormatInt(Now().Unix(), 10)
-	if err := os.Rename(fs.path, dst); err != nil {
+	if err := filelock.Rename(fs.path, dst); err != nil {
 		return "", err
 	}
 	return dst, nil

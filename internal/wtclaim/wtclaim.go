@@ -82,7 +82,7 @@ func Replace(gitDir string, c Claim) error {
 		os.Remove(tmp.Name())
 		return err
 	}
-	if err := os.Rename(tmp.Name(), path(gitDir)); err != nil {
+	if err := filelock.Rename(tmp.Name(), path(gitDir)); err != nil {
 		os.Remove(tmp.Name())
 		return err
 	}
@@ -92,7 +92,7 @@ func Replace(gitDir string, c Claim) error {
 // Read returns the claim; ok is false when there is none. A reader racing a
 // Create may see an empty file: that decodes to a zero Claim with ok=true.
 func Read(gitDir string) (Claim, bool, error) {
-	data, err := os.ReadFile(path(gitDir))
+	data, err := filelock.ReadFile(path(gitDir))
 	if errors.Is(err, os.ErrNotExist) {
 		return Claim{}, false, nil
 	}

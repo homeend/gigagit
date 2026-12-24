@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
+
+	"github.com/homeend/gigagit/internal/filelock"
 )
 
 // FileStore keeps an atomic-rewrite TOML file under root/search.toml.
@@ -22,7 +24,7 @@ type rings struct {
 func (fs *FileStore) path() string { return filepath.Join(fs.root, "search.toml") }
 
 func (fs *FileStore) read() rings {
-	data, err := os.ReadFile(fs.path())
+	data, err := filelock.ReadFile(fs.path())
 	if err != nil {
 		return rings{Rings: map[string][]string{}}
 	}
@@ -95,7 +97,7 @@ func (fs *FileStore) write(r rings) error {
 		os.Remove(name)
 		return err
 	}
-	if err := os.Rename(name, fs.path()); err != nil {
+	if err := filelock.Rename(name, fs.path()); err != nil {
 		os.Remove(name)
 		return err
 	}

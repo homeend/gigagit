@@ -3,6 +3,8 @@ package config
 import (
 	"os"
 	"strings"
+
+	"github.com/homeend/gigagit/internal/filelock"
 )
 
 // linePresent reports whether trimmed (a whitespace-stripped file line) records
@@ -207,7 +209,7 @@ func insertThemeBlocks(lines []string) []string {
 // result back atomically — only when something changed. It returns the number
 // of keys added.
 func PopulateFile(path string) (added int, err error) {
-	raw, err := os.ReadFile(path)
+	raw, err := filelock.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return 0, err
 	}

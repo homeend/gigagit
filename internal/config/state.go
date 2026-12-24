@@ -22,7 +22,7 @@ func statePath(gitDir string) string {
 
 func readSeqState(gitDir string) (seqState, error) {
 	st := seqState{Seq: map[string]int{}}
-	data, err := os.ReadFile(statePath(gitDir))
+	data, err := filelock.ReadFile(statePath(gitDir))
 	if os.IsNotExist(err) {
 		return st, nil
 	}
@@ -108,7 +108,7 @@ func BumpSeqs(gitDir string, names []string) (map[string]int, error) {
 }
 
 // writeSeqState marshals st to <gitDir>/gg/state.toml via a temp file + rename so
-// a concurrent reader never sees a half-written file. os.Rename replaces an
+// a concurrent reader never sees a half-written file. The rename replaces an
 // existing target on all platforms gigagit supports.
 func writeSeqState(gitDir string, st seqState) error {
 	dir := filepath.Join(gitDir, "gg")
@@ -133,7 +133,7 @@ func writeSeqState(gitDir string, st seqState) error {
 		os.Remove(tmpName)
 		return err
 	}
-	if err := os.Rename(tmpName, statePath(gitDir)); err != nil {
+	if err := filelock.Rename(tmpName, statePath(gitDir)); err != nil {
 		os.Remove(tmpName)
 		return err
 	}

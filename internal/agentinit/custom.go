@@ -8,6 +8,7 @@ import (
 	toml "github.com/pelletier/go-toml/v2"
 
 	"github.com/homeend/gigagit/internal/agentskill"
+	"github.com/homeend/gigagit/internal/filelock"
 )
 
 // CustomTarget is one remembered custom install location — the `gg init --to`
@@ -41,7 +42,7 @@ func ResolveCustom(raw string) CustomTarget {
 
 // LoadCustomTargets reads the registry; a missing file is an empty list.
 func LoadCustomTargets(file string) ([]CustomTarget, error) {
-	data, err := os.ReadFile(file)
+	data, err := filelock.ReadFile(file)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -68,7 +69,7 @@ func SaveCustomTargets(file string, ts []CustomTarget) error {
 	if err := os.WriteFile(tmp, data, 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, file)
+	return filelock.Rename(tmp, file)
 }
 
 // AddCustomTarget records a target, deduplicating by Path (a re-add refreshes

@@ -25,6 +25,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/homeend/gigagit/internal/filelock"
 )
 
 const (
@@ -313,7 +315,7 @@ func Drain(dir string) []Command {
 			os.Remove(p)
 			continue
 		}
-		data, err := os.ReadFile(p)
+		data, err := filelock.ReadFile(p)
 		os.Remove(p)
 		if err != nil {
 			continue
@@ -346,7 +348,7 @@ func AwaitReply(dir, id string, timeout time.Duration) (Reply, bool) {
 	p := filepath.Join(dir, replyPrefix+id+jsonSuffix)
 	deadline := time.Now().Add(timeout)
 	for {
-		if data, err := os.ReadFile(p); err == nil {
+		if data, err := filelock.ReadFile(p); err == nil {
 			os.Remove(p)
 			var r Reply
 			if json.Unmarshal(data, &r) != nil {
@@ -411,7 +413,7 @@ func writeAtomic(dir, name string, data []byte) error {
 		os.Remove(tmp)
 		return err
 	}
-	if err := os.Rename(tmp, filepath.Join(dir, name)); err != nil {
+	if err := filelock.Rename(tmp, filepath.Join(dir, name)); err != nil {
 		os.Remove(tmp)
 		return err
 	}
