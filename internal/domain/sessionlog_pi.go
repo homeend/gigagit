@@ -20,8 +20,11 @@ import (
 // takes the id and the folders from it and never runs it; the title and the
 // last prompt are in the conversation's file.
 
-func resumeOf(sess *AgentSession) func() progresume.Command {
-	return func() progresume.Command { return sess.Signals().Resume }
+func resumeOf(sess *AgentSession) func() (last, gone progresume.Command) {
+	return func() (progresume.Command, progresume.Command) {
+		s := sess.Signals()
+		return s.Resume, s.ResumeGone
+	}
 }
 
 // piFlag is the word behind a flag of a reported command.
@@ -70,6 +73,8 @@ type piFile struct {
 	off         int64
 	name, first string // the name it was given; its first prompt
 	used        time.Time
+	place       agenthist.Place // zero: outside every repository
+	sub         string
 }
 
 func (f *piFile) title() string {
@@ -85,7 +90,7 @@ func (f *piFile) read() {
 		return
 	}
 	if fi.Size() < f.off { // written anew
-		*f = piFile{cmd: f.cmd, id: f.id, path: f.path}
+		*f = piFile{cmd: f.cmd, id: f.id, path: f.path, place: f.place, sub: f.sub}
 	}
 	file, err := os.Open(f.path)
 	if err != nil {
@@ -155,15 +160,32 @@ func piText(content json.RawMessage) string {
 // piState is the conversation the program holds. In a terminal several Pis may
 // come and go: only the one on the screen counts there.
 func (w *typedWatch) piState() (typedState, bool) {
-	f := &w.run.pi
-	if w.resume != nil {
-		c := w.resume()
-		if id, ok := piConversation(c); ok && (w.own != nil || c.PID == w.run.prog.PID) && id != f.id {
-			*f = piFile{cmd: c, id: id}
-		}
-	}
-	if f.id == "" {
+	r, f := w.run, &w.run.pi
+	if w.resume == nil || r.launch.NoResume != "" {
 		return typedState{}, false
+	}
+	says := func(c progresume.Command) bool { return c.PID != 0 && (w.own != nil || c.PID == r.prog.PID) }
+	cmd, gone := w.resume()
+	id, named := piConversation(cmd)
+	if says(cmd) && named && id != f.id {
+		*f = piFile{cmd: cmd, id: id}
+		f.place, f.sub = w.piPlace(cmd.Cwd)
+	}
+	left := says(gone) || (says(cmd) && !named)
+	if f.id == "" {
+		// Pi takes back what it never reported when it cannot say the command
+		// (a flag too long for it, or of several lines).
+		if (says(cmd) || says(gone)) && r.launch.Conv == "" {
+			l := r.launch
+			l.NoResume = agenthist.NoResumeAgent
+			if w.store.PutLaunch(l) == nil {
+				r.launch = l
+			}
+		}
+		return typedState{}, false
+	}
+	if left && r.last.Left && r.last.Conv == f.id {
+		return r.last, true // another Pi may have it by now
 	}
 	if f.path == "" {
 		f.path = piSessionFile(w.homes.pi, f.cmd, f.id)
@@ -171,5 +193,22 @@ func (w *typedWatch) piState() (typedState, bool) {
 	if f.path != "" {
 		f.read()
 	}
-	return typedState{Conv: f.id, Title: f.title(), Used: f.used}, true
+	return typedState{Conv: f.id, Title: f.title(), Used: f.used, Place: f.place, Sub: f.sub, Left: left}, true
+}
+
+// piPlace is the worktree a conversation belongs to and the folder in it: Pi
+// keeps its conversations by folder and reopens one only in its own.
+func (w *typedWatch) piPlace(cwd string) (agenthist.Place, string) {
+	if w.place == nil {
+		return agenthist.Place{}, ""
+	}
+	p, ok := w.place(cwd)
+	if !ok {
+		return agenthist.Place{}, ""
+	}
+	sub, err := filepath.Rel(filepath.FromSlash(p.Worktree), filepath.FromSlash(cwd))
+	if err != nil || sub == "." || !filepath.IsLocal(sub) {
+		sub = ""
+	}
+	return p, filepath.ToSlash(sub)
 }

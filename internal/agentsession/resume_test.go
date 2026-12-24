@@ -17,10 +17,15 @@ func TestResumeReportOfTheChild(t *testing.T) {
 	needSh(t)
 	// argv: "pi --session a" then "… b"; then one older, one unsigned, a clear.
 	s := startSh(t, reporter+`r 100 argv=cGk=,LS1zZXNzaW9u,YQ==; r 101 argv=cGk=,LS1zZXNzaW9u,Yg==; r 99 argv=cGk=; `+
-		`printf '\033]7577;pid=1:time=200:argv=cGk=:mac=00\033\\'; r 102 clear=1; echo done; sleep 30`)
-	eventually(t, "the reports are read", func() bool { return strings.Contains(s.screenText(), "done") && s.Signals().Resume.Time == 101 })
+		`printf '\033]7577;pid=1:time=200:argv=cGk=:mac=00\033\\'; r 102 clear=1; r 101 argv=cGk=; echo done; sleep 30`)
+	eventually(t, "the reports are read", func() bool { return strings.Contains(s.screenText(), "done") && s.Signals().ResumeGone.Time == 102 })
 	if c := s.Signals().Resume; !slices.Equal(c.Argv, []string{"pi", "--session", "b"}) || c.PID != s.PID() {
 		t.Errorf("%+v, the program is %d", c, s.PID())
+	}
+	back := startSh(t, reporter+`r 100 clear=1; r 100 argv=cGk=; echo done; sleep 30`)
+	eventually(t, "it is back", func() bool { return len(back.Signals().Resume.Argv) == 1 })
+	if g := back.Signals().ResumeGone; g.PID != 0 {
+		t.Errorf("still taken back: %+v", g)
 	}
 	if strings.Contains(s.screenText(), "7577") {
 		t.Error("a report was printed")

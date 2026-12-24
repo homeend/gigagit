@@ -80,7 +80,7 @@ func (l *launchLog) amend(line string) (out string, env []string, ok bool, err e
 	out, hooked := instrumentLaunch(l.launch.Agent, line)
 	env = []string{LaunchIDEnv + "=" + l.launch.ID}
 	if l.launch.Agent == "pi" { // it says itself which conversation it holds
-		l.follow, l.launch.Typed = true, true
+		l.follow, l.launch.Typed, l.launch.OwnPlace = true, true, true
 	}
 	if l.launch.Conv != "" {
 		was, err := l.store.ClaimResume(l.launch, launchAlive)
@@ -174,7 +174,7 @@ func sweepLaunches(store *agenthist.FileStore, launches []agenthist.Launch, lv l
 // it, so it knows both), a Pi by its reports.
 func (l *launchLog) followOwn(sess *AgentSession) {
 	p := termprocs.Proc{PID: sess.PID(), Args: []string{l.launch.Agent}, Cwd: l.launch.Worktree, Started: l.launch.Started, Foreground: true}
-	w := &typedWatch{store: l.store, homes: currentAgentHomes(), own: &l.launch, alive: launchAlive, resume: resumeOf(sess),
+	w := &typedWatch{store: l.store, homes: currentAgentHomes(), own: &l.launch, alive: launchAlive, resume: resumeOf(sess), place: placeOf,
 		list: func() ([]termprocs.Proc, error) { return []termprocs.Proc{p}, nil }}
 	w.follow(sess)
 }

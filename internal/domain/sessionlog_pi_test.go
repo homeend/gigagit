@@ -108,7 +108,7 @@ func TestTypedPi(t *testing.T) {
 	h, dir := typedHome(t), cleanDir(t)
 	r := newTypedRig(t, newHist(t), h, "p/s1")
 	var cmd progresume.Command
-	r.resume = func() progresume.Command { return cmd }
+	r.resume = func() (_, _ progresume.Command) { return cmd, progresume.Command{} }
 	r.ps = []termprocs.Proc{typedProc(dir, "pi")}
 	report := func(pid int, id string) {
 		cmd = progresume.Command{PID: pid, Time: 1, Argv: []string{"pi", "--session", id}, Cwd: "/w"}
@@ -137,6 +137,125 @@ func TestTypedPi(t *testing.T) {
 	}
 }
 
+// piRig is a Pi typed in dir, and what it says to its terminal.
+type piRig struct {
+	*typedRig
+	cmd, gone progresume.Command
+}
+
+func newPiRig(t *testing.T, st *agenthist.FileStore, dir string) *piRig {
+	r := &piRig{typedRig: newTypedRig(t, st, typedHome(t), "p/s1")}
+	r.resume = func() (last, gone progresume.Command) { return r.cmd, r.gone }
+	r.ps = []termprocs.Proc{typedProc(dir, "pi")}
+	r.step()
+	return r
+}
+
+// holds is a report of conversation id, held in folder cwd, and its file.
+func (r *piRig) holds(t *testing.T, id, cwd string) {
+	t.Helper()
+	r.gone = progresume.Command{}
+	r.cmd = progresume.Command{PID: typedPID, Time: r.cmd.Time + 1, Argv: []string{"pi", "--session", id}, Cwd: cwd}
+	folder := "--" + strings.NewReplacer("/", "-", `\`, "-", ":", "-").Replace(strings.TrimPrefix(cwd, "/")) + "--"
+	if file := filepath.Join(r.homes.pi, "sessions", folder, "t_"+id+".jsonl"); piSessionFile(r.homes.pi, r.cmd, id) == "" {
+		appendFile(t, file, piHead+piUser("2026-12-24T09:21:46Z", "about "+id))
+	}
+	r.step()
+}
+
+// A conversation belongs to the folder it is held in, whatever folder Pi was
+// started in: that is the only one Pi reopens it in.
+func TestPiConversationStaysInItsFolder(t *testing.T) {
+	t.Parallel()
+	a, b, st := cleanDir(t), cleanDir(t), newHist(t)
+	sub := filepath.Join(a, "deep", "down")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A row of Start agent in a, with its flags.
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(st.PutLaunch(agenthist.Launch{ID: "x", Agent: "pi", Label: "Pi", Command: "pi <prompt> --model m", OwnPlace: true, Place: agenthist.Place{Worktree: a, Branch: "old"}}))
+	must(st.Apply("x", agenthist.Event{Conv: "conv-a", Title: "t", At: piAt("2026-12-24T09:00:00Z")}))
+	must(st.DropLaunches(func(agenthist.Launch) bool { return true }))
+
+	r := newPiRig(t, st, b)
+	r.holds(t, "conv-a", a) // picked from Pi's /resume list
+	r.holds(t, "conv-sub", sub)
+	r.holds(t, "conv-out", t.TempDir()) // in no repository: listed where Pi runs
+	_, cs := r.load(t)
+	got := map[string]agenthist.Conversation{}
+	for _, c := range cs {
+		got[c.ID] = c
+	}
+	if c := got["conv-a"]; c.Worktree != a || c.Sub != "" || c.Branch != "main" || c.Command != "pi <prompt> --model m" || c.Title != "about conv-a" {
+		t.Errorf("moved by /resume: %+v", c)
+	}
+	if c := got["conv-sub"]; c.Worktree != a || c.Sub != "deep/down" {
+		t.Errorf("in a subfolder: %+v", c)
+	}
+	if c := got["conv-out"]; c.Worktree != b || c.Sub != "" {
+		t.Errorf("outside: %+v", c)
+	}
+}
+
+// What Pi took back runs no longer, so it can be resumed beside it.
+func TestPiLeavesAConversation(t *testing.T) {
+	t.Parallel()
+	dir := cleanDir(t)
+	r := newPiRig(t, newHist(t), dir)
+	shows := func(want string) {
+		t.Helper()
+		if ls, _ := r.load(t); len(ls) != 1 || ls[0].Conv != want {
+			t.Fatalf("it shows %+v, want %q", ls, want)
+		}
+	}
+	r.holds(t, "conv-1", dir)
+	shows("conv-1")
+	r.gone = progresume.Command{PID: 1, Time: 9} // another program's
+	r.step()
+	shows("conv-1")
+	r.gone.PID = typedPID // /new
+	r.step()
+	shows("")
+	// Another Pi goes on with it: not this one's to write.
+	_, before := r.load(t)
+	appendFile(t, r.run.pi.path, piUser("2026-12-24T10:00:00Z", "elsewhere"))
+	r.step()
+	if _, cs := r.load(t); len(cs) != 1 || cs[0] != before[0] {
+		t.Errorf("%+v, was %+v", cs, before)
+	}
+	r.holds(t, "conv-1", dir) // and back
+	shows("conv-1")
+	r.cmd.Argv = []string{"pi", "--session", "/tmp/x.jsonl"} // one gg cannot name
+	r.step()
+	shows("")
+	if _, cs := r.load(t); len(cs) != 1 || cs[0].Title != "about conv-1" || cs[0].NoResume != "" {
+		t.Errorf("%+v", cs)
+	}
+}
+
+// A Pi that cannot say its command is listed all the same, as not resumable.
+func TestPiThatCannotSay(t *testing.T) {
+	t.Parallel()
+	r := newPiRig(t, newHist(t), cleanDir(t))
+	r.gone = progresume.Command{PID: 1, Time: 1}
+	r.step()
+	if _, cs := r.load(t); len(cs) != 0 {
+		t.Fatalf("another program's report: %+v", cs)
+	}
+	r.gone.PID = typedPID
+	r.step()
+	r.step()
+	if _, cs := r.load(t); len(cs) != 1 || cs[0].NoResume != agenthist.NoResumeAgent {
+		t.Fatalf("%+v", cs)
+	}
+}
+
 // stubPi is a `pi` that reports its conversation as the real one does: the id
 // behind --session, else its own.
 func stubPi(t *testing.T) (bin, home string) {
@@ -144,7 +263,7 @@ func stubPi(t *testing.T) (bin, home string) {
 	dir := t.TempDir()
 	bin, home = filepath.Join(dir, "pi"), filepath.Join(dir, "home")
 	script := `#!/bin/sh
-id=conv-new; [ "$1" = --session ] && id=$2
+pwd > "$0.pwd"; id=conv-new; [ "$1" = --session ] && id=$2
 [ "$id" = gone ] && { echo "No session found"; exit 1; }
 f='` + home + `/sessions/--w--'; mkdir -p "$f"; f="$f/t_$id.jsonl"
 [ -f "$f" ] || printf '%s\n' '{"type":"message","timestamp":"2026-12-24T09:21:46Z","message":{"role":"user","content":"why is it red"}}' > "$f"
@@ -203,28 +322,53 @@ func TestStartedPiIsListedAndResumed(t *testing.T) {
 		t.Errorf("%+v", cs)
 	}
 
-	// Pi no longer has it: the row keeps its state.
-	was := cs[0]
-	lost := agenthist.Launch{ID: "x", Agent: "pi", Label: "Pi", Command: tc.Command, Place: was.Place, Started: was.LastUsed}
+	// From elsewhere: the row stays where its conversation is, and Pi starts in
+	// the folder it is held in.
+	main := cleanDir(t)
+	if err := os.MkdirAll(filepath.Join(main, "deep"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	plan.sub = "deep"
+	if sess, err = Open(main).ResumeSession(ctx, plan, main, "", 80, 20, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "it is resumed there", func() bool { return len(sess.Signals().Resume.Argv) > 0 })
+	EndSessions(ctx)
+	if in, _ := os.ReadFile(bin + ".pwd"); !SameCheckout(strings.TrimSpace(string(in)), filepath.Join(main, "deep")) || sess.Info().Dir != main {
+		t.Errorf("started in %q", in)
+	}
+	if _, cs, _ = st.Load(); len(cs) != 1 || cs[0].Worktree != dir {
+		t.Errorf("the row moved: %+v", cs)
+	}
+
+	// Pi no longer has it: the row is as it was.
+	lost := agenthist.Launch{ID: "x", Agent: "pi", Label: "Pi", Command: tc.Command, Place: cs[0].Place, Started: cs[0].LastUsed}
 	if err := st.PutLaunch(lost); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.Apply("x", agenthist.Event{Conv: "gone", Prompt: "lost", At: was.LastUsed}); err != nil {
+	if err := st.Apply("x", agenthist.Event{Conv: "gone", Prompt: "lost", At: cs[0].LastUsed}); err != nil {
 		t.Fatal(err)
 	}
 	_ = st.DropLaunches(func(agenthist.Launch) bool { return true })
-	_, cs, _ = st.Load()
-	for _, c := range cs {
-		if c.ID != "gone" {
-			continue
+	gone := func() agenthist.Conversation {
+		_, cs, _ := st.Load()
+		for _, c := range cs {
+			if c.ID == "gone" {
+				return c
+			}
 		}
-		plan, _ := planResume(nil, c, false)
-		if _, err := Open(dir).ResumeSession(ctx, plan, dir, "", 80, 20, nil, ""); err != nil {
-			t.Fatal(err)
-		}
+		return agenthist.Conversation{}
+	}
+	was := gone()
+	plan, err = planResume(nil, was, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(main).ResumeSession(ctx, plan, main, "", 80, 20, nil, ""); err != nil {
+		t.Fatal(err)
 	}
 	eventually(t, "the refused resume is over", func() bool { ls, _, _ := st.Load(); return len(ls) == 0 })
-	if _, cs, _ = st.Load(); len(cs) != 2 || !strings.Contains(cs[0].Title+cs[1].Title, "lost") {
-		t.Errorf("%+v", cs)
+	if now := gone(); now != was || was.Launch != "x" {
+		t.Errorf("%+v, was %+v", now, was)
 	}
 }

@@ -109,7 +109,10 @@ func startedByProgram(byPID map[int]termprocs.Proc, p termprocs.Proc) bool {
 type typedState struct {
 	Conv, Title string
 	Used        time.Time
-	OneShot     bool // answers once and exits: not a session
+	OneShot     bool            // answers once and exits: not a session
+	Place       agenthist.Place // where the agent says Conv belongs; zero = it does not say
+	Sub         string          // … and the folder in it
+	Left        bool            // Conv is not on the screen any more
 }
 
 func flagSet(args []string, names ...string) bool {
@@ -235,6 +238,8 @@ func typedPlace(ctx context.Context, cwd string) (agenthist.Place, bool) {
 	return svc.sessionPlaceOf(ctx, best), true
 }
 
+func placeOf(cwd string) (agenthist.Place, bool) { return typedPlace(context.Background(), cwd) }
+
 // typedWatch follows the agents typed into one terminal.
 type typedWatch struct {
 	store   *agenthist.FileStore
@@ -243,7 +248,7 @@ type typedWatch struct {
 	list    func() ([]termprocs.Proc, error)
 	place   func(cwd string) (agenthist.Place, bool)
 	alive   func(agenthist.Launch) bool
-	resume  func() progresume.Command // the last resume report of the session's programs
+	resume  func() (last, gone progresume.Command) // the resume reports of the session's programs
 	run     *typedRun
 	own     *agenthist.Launch // a session gg started itself: its launch, stored already
 }
@@ -308,7 +313,7 @@ func (w *typedWatch) begin(agent string, p termprocs.Proc) {
 		}
 	}
 	w.run.launch = agenthist.Launch{ID: newLaunchID(), Session: w.session, Agent: agent, Label: label,
-		Yolo: exttool.HasYoloArgs(agent, p.Args), Typed: true, Place: place, Started: p.Started}
+		Yolo: exttool.HasYoloArgs(agent, p.Args), Typed: true, OwnPlace: agent == "pi", Place: place, Started: p.Started}
 	_ = w.store.PutLaunch(w.run.launch)
 }
 
@@ -329,7 +334,7 @@ func (w *typedWatch) read() {
 		w.run = &typedRun{prog: r.prog, agent: r.agent, ignore: true}
 		return
 	}
-	err := w.store.Apply(r.launch.ID, agenthist.Event{Conv: st.Conv, Title: st.Title, Used: !st.Used.IsZero(), At: st.Used})
+	err := w.store.Apply(r.launch.ID, agenthist.Event{Conv: st.Conv, Title: st.Title, Used: !st.Used.IsZero(), At: st.Used, Place: st.Place, Sub: st.Sub, Left: st.Left})
 	switch {
 	case err == nil:
 		r.last = st
@@ -414,7 +419,7 @@ func (s *Service) watchTyped(sess *AgentSession) {
 	}
 	w := &typedWatch{store: store, homes: currentAgentHomes(), session: FullSessionID(sess.Info().ID),
 		list:  func() ([]termprocs.Proc, error) { return termprocs.List(sess.PID()) },
-		place: func(cwd string) (agenthist.Place, bool) { return typedPlace(context.Background(), cwd) },
+		place: placeOf,
 		alive: launchAlive, resume: resumeOf(sess),
 	}
 	w.follow(sess)

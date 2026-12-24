@@ -41,14 +41,15 @@ web.
   as the protocol asks, the mac checked.
 - `agentsession`: a random token per session in the child's `OSC7577_TOKEN` (the
   host terminal's own is dropped); the last command reported is
-  `Signals.Resume`. A `clear` is not kept: which conversation ran last is what
-  the history needs. **gg never runs a reported command**: it reads the id
+  `Signals.Resume`. A `clear` does not drop it (which conversation ran last is
+  what the history needs), it ends the row's "running" (`ResumeGone`). **gg never runs a reported command**: it reads the id
   (`agenthist.ValidConvID`) and the folders from it, so the protocol's trust
   question does not arise.
 - `domain`: Pi is followed as a Codex with its own `notify` is (`typedWatch`,
   started and typed). `piState` takes the id — for a typed one only from the
   process on screen — and reads title and last prompt from the conversation's
-  file, only what was added since the last look.
+  file, only what was added since the last look. The row's place, down to the folder in the worktree, is the
+  reported one: Pi reopens a conversation only in its own folder.
 - `exttool`: Pi is resumable, elsewhere too (Pi asks about the fork):
   `pi --session <id>` + the user's flags; refused when the command has
   `--session`, `--fork` or `--no-session`.
@@ -57,7 +58,10 @@ web.
 
 ## Left out
 
-- A Pi older than 1.11 does not report: not listed.
+- A Pi older than 1.7 does not report: not listed. Probed with 1.11 only.
+- A Pi whose command it cannot report (long or several-line flags): listed, not
+  resumable. `--no-session`: not listed. An id with a dot (`--session-id a.b`):
+  not resumable.
 - A typed Pi with its own `PI_CODING_AGENT_DIR` or `--session-dir` is listed, but
   its resume runs the configured command and Pi may not find it.
 - Typed agents are seen on Linux only, as before.

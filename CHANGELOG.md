@@ -13,9 +13,14 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   web: one started with Start agent, and on Linux also one typed into a gg
   terminal. The row shows the name you gave it (`/name`) or your first message.
   Pi tells its terminal which conversation it holds (OSC 7577), so nothing is
-  added to its command line. It needs Pi 1.11 or newer.
-- When the worktree is gone and you resume in the main checkout, Pi asks first
-  whether to continue as a copy there; answer `y`.
+  added to its command line. It needs Pi 1.7 or newer (tried with 1.11).
+- Pi reopens a conversation only in the folder it was held in, so gg starts it
+  there, also in a subfolder of the worktree. When the worktree is gone and you
+  resume in the main checkout, Pi asks first whether to continue as a copy
+  there; answer `y`. The copy gets a row of its own.
+- A Pi whose flags it cannot report (a very long text, or one of several lines)
+  is listed but cannot be resumed. One started with `--no-session` keeps no
+  conversation and is not listed.
 - `ctrl+y` on a Pi row says that Pi has no other mode.
 
 ### Fixed

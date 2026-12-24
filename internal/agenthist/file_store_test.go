@@ -89,6 +89,35 @@ func TestResumeUpdatesSameRow(t *testing.T) {
 	}
 }
 
+// An agent that says where a conversation belongs moves no row by running.
+func TestOwnPlace(t *testing.T) {
+	t.Parallel()
+	s := NewFileStore(t.TempDir())
+	there := Place{RepoPath: "/r", RepoName: "r", Worktree: "/r/b", Branch: "b"}
+	l1, l2 := launch("l1"), launch("l2")
+	l1.OwnPlace, l2.OwnPlace = true, true
+	l2.Command, l2.Worktree = "", "/r/main"
+	must(t, s.PutLaunch(l1))
+	must(t, s.Apply("l1", Event{Conv: idA, Title: "a", At: t0}))
+	if _, cs := load(t, s); cs[0].Place != l1.Place {
+		t.Fatalf("a new row, not told where: %+v", cs[0])
+	}
+	must(t, s.Apply("l1", Event{Conv: idA, Title: "a", At: t0, Place: there, Sub: "x/y"}))
+	must(t, s.DropLaunches(func(Launch) bool { return true }))
+	l2.Conv = idA
+	if _, err := s.ClaimResume(l2, func(Launch) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	must(t, s.Apply("l2", Event{Conv: idA, Title: "a2", At: t0, Left: true}))
+	ls, cs := load(t, s)
+	if c := cs[0]; len(cs) != 1 || c.Place != there || c.Sub != "x/y" || c.Command != l1.Command || c.Title != "a2" || c.Launch != "l2" {
+		t.Errorf("%+v", cs)
+	}
+	if ls[0].Conv != "" {
+		t.Errorf("left, and still shown: %+v", ls[0])
+	}
+}
+
 func TestPromptTitleThenAgentTitle(t *testing.T) {
 	t.Parallel()
 	s := NewFileStore(t.TempDir())

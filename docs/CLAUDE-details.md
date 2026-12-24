@@ -4875,17 +4875,28 @@ keep its file open, so it is matched by folder and start time; two that fit are
 reports the command that reopens its conversation (OSC 7577, `internal/progresume`)
 at the first message and after `/new`, `/resume`, `/fork`. A session's child
 gets a random `OSC7577_TOKEN` (the host terminal's own is dropped) and a report
-counts only with a MAC made with it: text a program prints cannot forge one.
-**gg never runs the reported command**: it takes the id and the folders from it
-and builds its own. `Signals.Resume` keeps the last command over a `clear`
-(sent at `/new` and at quit), as the history wants the conversation that ran
-last. Started and typed Pis are both followed by `typedWatch` (`piState`; a typed
-one must be the reporting process); title and last prompt come from the
+counts only with a MAC made with it: text a program merely prints cannot forge
+one. In a terminal every program the shell starts has the token, though, and the
+pid is only a number in the report. So **gg never runs the reported command**:
+it takes the id (`ValidConvID`) and the folders from it and builds its own.
+`Signals.Resume` keeps the last command over a `clear` (sent at `/new` and at
+quit), and `ResumeGone` says that it was taken back: the row stays, but the
+launch shows no conversation any more (`Event.Left`), so it can be resumed beside
+the running Pi. A `clear` that takes back nothing is a Pi that cannot say its
+command (over 2048 bytes, or a flag of several lines): listed as not resumable.
+Started and typed Pis are both followed by `typedWatch` (`piState`; a typed one
+must name the pid on the screen); title and last prompt come from the
 conversation's file, read on from where the last look ended. `pi -p` reports nothing.
-`--session <id>` from another folder makes Pi ask whether to fork there;
-`--session-id` would create an empty conversation, so it is not used. Pi has one
-mode: `SwitchesYolo` is false, ctrl+y says so. `AddsHook` (not `CanResume`) decides whether
-an approval speaks of a hook.
+
+Pi keeps conversations by exact folder and `--session <id>` from another one
+makes it ask whether to fork there. So the row's place comes from the report
+(`Event.Place`, `Sub` = the folder in the worktree; `ResumeSession` starts
+there), not from where Pi runs, and `Launch.OwnPlace` keeps a start or a claim
+from moving it: `/resume` of another worktree's conversation, a fork, or a declined
+fork (exit 0, so no undo) leaves the old row where it was. `--session-id` would
+create an empty conversation, so it is not used. Pi has one mode: `SwitchesYolo`
+is false, ctrl+y says so. `AddsHook` (not `CanResume`) decides whether an approval
+speaks of a hook.
 
 **Rows** (`sessionlog_tree.go`): `SessionLogTree` groups and searches for both
 frontends. Each word must match one field fuzzily; the worktree path only as

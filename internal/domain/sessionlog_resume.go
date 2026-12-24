@@ -3,6 +3,8 @@ package domain
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/homeend/gigagit/internal/agenthist"
@@ -26,6 +28,7 @@ type ResumePlan struct {
 	Approve string
 
 	agent, conv, name string
+	sub               string // the folder in the worktree it is held in
 	yolo              bool
 }
 
@@ -76,12 +79,23 @@ func planResume(configured []config.ToolCommand, c agenthist.Conversation, yolo 
 		return ResumePlan{}, ErrNoResume
 	}
 	tool.Command = line
-	return ResumePlan{Tool: tool, Approve: command, agent: c.Agent, conv: c.ID, name: c.Name, yolo: yolo}, nil
+	return ResumePlan{Tool: tool, Approve: command, agent: c.Agent, conv: c.ID, name: c.Name, sub: c.Sub, yolo: yolo}, nil
 }
 
 // ResumeSession starts plan in worktreeDir; ErrSessionRunning when the
-// conversation was opened meanwhile, here or in another gg.
+// conversation was opened meanwhile, here or in another gg. It starts in the
+// folder of the worktree the conversation is held in, when that is there.
 func (s *Service) ResumeSession(ctx context.Context, plan ResumePlan, worktreeDir, cwd string, cols, rows int, env []string, mcpURL string) (*AgentSession, error) {
+	if plan.sub != "" && filepath.IsLocal(filepath.FromSlash(plan.sub)) {
+		in := cwd
+		if in == "" {
+			in = worktreeDir
+		}
+		in = filepath.Join(in, filepath.FromSlash(plan.sub))
+		if fi, err := os.Stat(in); err == nil && fi.IsDir() {
+			cwd = in
+		}
+	}
 	sess, _, err := s.StartAgentSession(ctx, plan.Tool, worktreeDir, cwd, cols, rows, env, mcpURL,
 		SpawnRecord{Name: plan.name, Record: true, resume: &plan}, "")
 	return sess, err

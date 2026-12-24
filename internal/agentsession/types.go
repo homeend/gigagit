@@ -87,8 +87,9 @@ type Signals struct {
 	Progress int
 	Status   progstatus.Set
 	// Resume is the last command a program said it comes back with (OSC
-	// 7577), kept when the program takes it back. Read from it, never run it.
-	Resume progresume.Command
+	// 7577). Read from it, never run it. ResumeGone is the report that took it
+	// back since (no Argv), zero while it holds: Resume is kept then.
+	Resume, ResumeGone progresume.Command
 }
 
 // Clip is the last clipboard write the child asked for (OSC 52). Seq counts

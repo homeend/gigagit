@@ -408,13 +408,19 @@ func (s *Session) Signals() Signals {
 }
 
 // applyResume keeps the last resume command that is signed with this
-// session's token. One taken back, or older than what is known, changes nothing.
+// session's token, and whether it was taken back since. A report older than
+// what is known changes nothing.
 func (s *Session) applyResume(reports []string) {
 	s.sigMu.Lock()
 	defer s.sigMu.Unlock()
 	for _, r := range reports {
-		if c, ok := progresume.Parse(r, s.token); ok && len(c.Argv) > 0 && c.Time >= s.sig.Resume.Time {
-			s.sig.Resume = c
+		c, ok := progresume.Parse(r, s.token)
+		switch {
+		case !ok || c.Time < max(s.sig.Resume.Time, s.sig.ResumeGone.Time):
+		case len(c.Argv) > 0:
+			s.sig.Resume, s.sig.ResumeGone = c, progresume.Command{}
+		default:
+			s.sig.ResumeGone = c
 		}
 	}
 }
