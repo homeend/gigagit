@@ -135,18 +135,6 @@ func TestTerminalKeyStartsInTheRowsWorktree(t *testing.T) {
 	if model.KeyOf(s.Info().Dir) != model.KeyOf(c.want) {
 		t.Fatalf("started in %q, want %q", s.Info().Dir, c.want)
 	}
-	// Its own sub-row names no worktree to start in.
-	m.focus, m.console.focused = panelBranches, false
-	for i := range m.panelLen(panelBranches) {
-		m.sel[panelBranches] = i
-		if _, ok := m.selectedSession(); ok {
-			if _, ok := m.sessionTargetPath(); ok {
-				t.Fatal("a session sub-row is a start target")
-			}
-			return
-		}
-	}
-	t.Fatal("no session sub-row")
 }
 
 // In a workspace A and T act on the row's own repository: it is switched to first.
@@ -175,5 +163,88 @@ func TestAgentKeyOnOtherMemberSwitchesFirst(t *testing.T) {
 		if got := nm.(Model); got.liveRepo() != b2 || cmd == nil || got.statusMsg != i18n.T("starting a terminal…") {
 			t.Errorf("panel %v: T: live is B = %v, cmd %v, status %q", p, got.liveRepo() == b2, cmd != nil, got.statusMsg)
 		}
+	}
+}
+
+// selectSessionRow puts panel p's cursor on session id's sub-row.
+func selectSessionRow(t *testing.T, m Model, p panel, id domain.SessionID) Model {
+	t.Helper()
+	m = m.activateTab(p)
+	m.sel = maps.Clone(m.sel)
+	for i := range m.panelLen(p) {
+		m.sel[p] = i
+		if info, ok := m.selectedSession(); ok && info.ID == id {
+			return m
+		}
+	}
+	t.Fatalf("panel %v lists no sub-row of %s", p, id)
+	return m
+}
+
+// On a session's sub-row A and T act on the worktree it is listed under;
+// its . menu stays the session's own.
+// Serial: installs a process-global session manager.
+func TestAgentKeysOnASessionRow(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("sh-based")
+	}
+	c := startTargets(t)["branch feature/a"]
+	restore := domain.UseSessionManager(agentsession.NewManager())
+	t.Cleanup(func() { domain.Sessions().KillAll(t.Context()); restore() })
+	c.m.cfg.Console.Shell = "/bin/sh"
+	s, err := domain.Sessions().Start(agentsession.StartSpec{
+		Label: "Agent", Dir: c.want, Argv: []string{"/bin/sh", "-c", "sleep 30"}, Cols: 80, Rows: 24,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []panel{panelBranches, panelWorktrees} {
+		m := selectSessionRow(t, c.m, p, s.Info().ID)
+		if foot := m.footerLine(); !strings.Contains(foot, "[A] agent") || !strings.Contains(foot, "[T] terminal") {
+			t.Errorf("panel %v: no hints: %s", p, foot)
+		}
+		if got := ids(availableActions(m)); got["start-agent"] || got["open-terminal"] || !got["session-open"] {
+			t.Errorf("panel %v: the session's menu changed: %v", p, got)
+		}
+		nm, _ := m.Update(keyMsg("A"))
+		pop, _ := nm.(Model).topLayer().(*agentStartPopup)
+		if pop == nil || model.KeyOf(pop.worktree) != model.KeyOf(c.want) {
+			t.Errorf("panel %v: A: popup %+v, want one for %s", p, pop, c.want)
+		}
+		nm, cmd := m.Update(keyMsg("T"))
+		if cmd == nil {
+			t.Fatalf("panel %v: T returned no command (status %q)", p, nm.(Model).statusMsg)
+		}
+		got := landStart(t, nm.(Model), cmd)
+		term, ok := got.consoleSession()
+		if !ok || term.Info().Label != "Terminal" || model.KeyOf(term.Info().Dir) != model.KeyOf(c.want) {
+			t.Errorf("panel %v: T started %+v, want a terminal in %s", p, got.console, c.want)
+		}
+	}
+}
+
+// The same on a session row of another repository of the workspace.
+// Serial: installs a process-global session manager.
+func TestAgentKeyOnOtherMembersSessionRow(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("sh-based")
+	}
+	m := loadedModel(t)
+	m.width, m.height = 160, 50
+	m, b := openTwo(t, m)
+	restore := domain.UseSessionManager(agentsession.NewManager())
+	t.Cleanup(func() { domain.Sessions().KillAll(t.Context()); restore() })
+	s, err := domain.Sessions().Start(agentsession.StartSpec{
+		Label: "Agent", Dir: b.defaultWorktree(), Argv: []string{"/bin/sh", "-c", "sleep 30"}, Cols: 80, Rows: 24,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = selectSessionRow(t, m, panelBranches, s.Info().ID)
+	nm, _ := m.Update(keyMsg("A"))
+	got := nm.(Model)
+	pop, _ := got.topLayer().(*agentStartPopup)
+	if got.liveRepo() != b || pop == nil || model.KeyOf(pop.worktree) != b.key {
+		t.Fatalf("live is B = %v, popup %+v", got.liveRepo() == b, pop)
 	}
 }

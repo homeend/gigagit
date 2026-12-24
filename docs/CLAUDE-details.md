@@ -5003,7 +5003,9 @@ copies its own drag-selection with OSC 52 — which x/vt ignores.
   `openTerminal`.
 - **A / T (2026-12-24, spec 2026-12-24-agent-start-keys):** `startSessionKey`
   runs the same two actions from the keys. `sessionTargetPath` is the one rule
-  for which rows qualify — keys, footer hints and both `.` menus ask it. Both
+  for which rows qualify — both `.` menus ask it, and the keys and footer hints
+  through `startKeyPath`, which adds a session's sub-row (its `Dir`; that row's
+  `.` menu stays the session's own). Both
   are in `memberSwitchKey`, so a workspace row switches to its repository
   first. Their footer hints sit in `globalBindings` after `[x] resolve`, not in
   `contextBindings`: the Branches hints are long enough that two more there

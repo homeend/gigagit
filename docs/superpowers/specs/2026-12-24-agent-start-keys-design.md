@@ -16,9 +16,10 @@ search in it and enter. It should take one key, and one more to pick the agent.
   not run in this repository, then the optional name.
 
 Rows with a worktree: every Worktrees row; a Branches row whose branch is
-checked out in a worktree; a detached worktree's own row. On any other row of
-the two tabs (a branch no worktree has, a session or task sub-row) the key
-starts nothing and the status line says so.
+checked out in a worktree; a detached worktree's own row; an agent's or
+terminal's sub-row, for the worktree it is listed under (its `.` menu stays the
+session's own). On any other row of the two tabs (a branch no worktree has, an AI
+task or overview sub-row) the key starts nothing and the status line says so.
 
 In a workspace, a row of another repository switches there first, as the other
 row keys do. `A` on the Pull requests tab still searches pull requests.
@@ -32,8 +33,8 @@ row keys do. `A` on the Pull requests tab still searches pull requests.
 ## Approaches
 
 1. **Row keys that call the menu's own actions** (picked): one path resolver,
-   `sessionTargetPath`, serves the keys, the footer hints and both `.` menus, so
-   they cannot disagree about which rows qualify.
+   `sessionTargetPath`, serves the keys, the footer hints and both `.` menus; the
+   keys and hints add the session sub-rows (`startKeyPath`).
 2. Direct per-agent chords: see above.
 3. Per-agent keys in the config: survives reordering, but needs setting up.
 

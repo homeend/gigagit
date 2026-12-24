@@ -354,7 +354,7 @@ func (p *agentStartPopup) render(m Model, below string) string {
 // start an agent or a terminal in: a Worktrees row's own, a branch's when it
 // is checked out in one, a detached worktree's. ok is false on every other
 // row (a session or task sub-row, a branch no worktree has) and panel. The
-// `.` menu rows, the A / T keys and their footer hints all ask it.
+// `.` menu rows ask it; the A / T keys ask startKeyPath.
 func (m Model) sessionTargetPath() (string, bool) {
 	switch m.focus {
 	case panelWorktrees:
@@ -372,13 +372,23 @@ func (m Model) sessionTargetPath() (string, bool) {
 	return "", false
 }
 
+// startKeyPath is where A / T start: sessionTargetPath's rows, and a session's
+// sub-row, which stands for the worktree it is listed under. The sub-row's `.`
+// menu stays the session's own.
+func (m Model) startKeyPath() (string, bool) {
+	if info, ok := m.selectedSession(); ok {
+		return info.Dir, info.Dir != ""
+	}
+	return m.sessionTargetPath()
+}
+
 // canStartSessionHere gates the A / T footer hints: the focused row names a
 // worktree. The keys themselves also work while gg is busy, as the . menu does.
 func (m Model) canStartSessionHere() bool {
 	if !m.opsIdle() {
 		return false
 	}
-	_, ok := m.sessionTargetPath()
+	_, ok := m.startKeyPath()
 	return ok
 }
 
@@ -388,7 +398,7 @@ func (m Model) startSessionKey(terminal bool) (tea.Model, tea.Cmd) {
 	if m.focus != panelBranches && m.focus != panelWorktrees {
 		return m, nil
 	}
-	path, ok := m.sessionTargetPath()
+	path, ok := m.startKeyPath()
 	if !ok {
 		m.statusMsg = i18n.T("no worktree on this row: pick a worktree, or a branch checked out in one")
 		return m, nil
