@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Agent sessions on Windows without Git Bash
+
+### Fixed
+- **Claude started with Start agent shows up in the `alt+r` window again.** Where
+  Claude Code finds no Git Bash it runs hooks in PowerShell, which could not run
+  gg's line: Claude showed `SessionStart:startup hook failed` and the session was
+  never listed. The line now works in PowerShell, Git Bash and cmd. Left: a
+  `gg.exe` in a folder with a space on a drive without short (8.3) names still
+  needs Git Bash.
+- **A session is no longer lost when its record is written while the list is
+  read.** Windows refuses to replace a file that is open; gg now waits the moment
+  out.
+
 ## Agent sessions: the first enter resumes
 
 ### Fixed
