@@ -356,6 +356,9 @@ func TestStallKeyIgnoresTheSpinnerAndItsTimer(t *testing.T) {
 	if StallKey(Tail("⠋ Running cargo build\n", 15)) != StallKey(Tail("⠙ Running cargo build\n", 15)) {
 		t.Fatal("a braille spinner frame is not progress")
 	}
+	if StallKey(Tail("── ⠋ Working ───\n", 15)) != StallKey(Tail("── ⠙ Working ───\n", 15)) {
+		t.Fatal("a spinner in a rule (Pi) is not progress")
+	}
 	if StallKey(Tail("● Read 2 files\n", 15)) == StallKey(Tail("● Read 3 files\n", 15)) {
 		t.Fatal("new transcript text is progress")
 	}

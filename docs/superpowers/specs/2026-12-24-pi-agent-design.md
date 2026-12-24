@@ -41,8 +41,10 @@ agents gg can start and run tasks with.
   review runs therefore use `--no-session`; conflict runs keep theirs.
 - Tail of the screen: rule, input, rule, folder, usage. The spinner stands IN
   the upper rule (`── ⠙ Working ───`), also for retries and compaction. A
-  dialog replaces the input (three or more lines, `↑↓ navigate  enter select
-  escape…`), spinner included. The last line is the usage, so the `Own` rules
+  dialog replaces the input (`↑↓ navigate  enter select
+  escape…`), spinner included; a several-line one has a box of its own, with
+  the hint `enter submit …`. An extension's loader stands there too, its
+  spinner the first line under the rule. The last line is the usage, so the `Own` rules
   (last line only) cannot serve Pi.
 - Pi asks "Trust project folder?" where `.pi/skills` exists; headless runs skip
   the project copy. With a global copy too it prints a collision warning.

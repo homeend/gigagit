@@ -333,6 +333,9 @@ const (
 	piTrust = piRule + "\n Trust project folder?\n /tmp/w\n\n This allows pi to load .pi settings and\n resources.\n\n" +
 		" → Trust\n   Trust parent folder (/tmp)\n   Trust (this session only)\n   Do not trust\n   Do not trust (this session only)\n\n" +
 		" ↑↓ navigate  enter select  escape/ctrl+c cancel\n\n" + piRule
+	// ctx.ui.editor: a box of its own inside the dialog's rules.
+	piEditor = piRule + "\n Edit the plan\n\n" + piRule + "one\ntwo\n" + piRule +
+		"\n enter submit  shift+enter/ctrl+j newline\n escape/ctrl+c cancel  ctrl+g external editor\n\n"
 	piModel = piRule + "\nOnly showing models from configured providers.\n\n>\n\n→ ✓ stub-model [stub] · default\n\n" +
 		"  Model Name: stub-model\n\n  Enter to select · Ctrl+S to set as default · Escape/Ctrl+C to cancel\n"
 	piSettings = piRule + "\n>\n\n→ Auto-compact                      true\n  Auto-resize images                true\n  (1/33)\n\n" +
@@ -358,6 +361,13 @@ func TestPiScreens(t *testing.T) {
 		{"text dialog", said + piRule + "\n Name?\n\n>\n\n enter submit  escape/ctrl+c cancel\n\n" + piFooter, Question},
 		{"trust at the start", piTrust, Question},
 		{"the hint quoted in an answer", " ↑↓ navigate  enter select  escape\n" + piRule + "\n" + piFooter, Waiting},
+		{"a spinner quoted in an answer", "── ⠇ Working ───\nlike this\n" + piRule + "\n" + piFooter, Waiting},
+		{"idle in a Windows network folder", said + piRule + "\n" + piRule + "\\\\srv\\share\\w (main)\n0.0%/128k\n", Waiting},
+		{"working, a completion list open", "── ⠇ Working ─────────\n/mo\n" + piRule + "→ model   Select model\n/tmp/w\n0.0%/128k\n", Working},
+		{"dialog of several lines", said + piEditor + piFooter, Question},
+		{"dialog of several lines, wide", said + piRule + "\n Edit the plan\n\n" + piRule + "one\ntwo\n" + piRule +
+			"\n enter submit  shift+enter/ctrl+j newline  escape/ctrl+c cancel  ctrl+g\n external editor\n\n" + piFooter, Question},
+		{"an extension's loader", said + piRule + "\n ⠙ Fetching things...\n\n escape/ctrl+c cancel\n\n" + piFooter, Working},
 		{"/model", said + piModel + piFooter, Unknown}, // the user's own menus: the session keeps its state
 		{"/settings", said + piSettings + piFooter, Unknown},
 	} {

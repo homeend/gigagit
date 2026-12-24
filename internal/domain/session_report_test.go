@@ -494,7 +494,7 @@ func TestTypedAgentIsReadByItsOwnRules(t *testing.T) {
 			t.Errorf("%s: %q, want %q", app, a.State, want)
 		}
 	}
-	for app, id := range map[string]string{"claude-code": "claude", "kimi-code": "kimi", "codex": "codex", "junie": "junie"} {
+	for app, id := range map[string]string{"claude-code": "claude", "kimi-code": "kimi", "codex": "codex", "junie": "junie", "pi": "pi"} {
 		if !reflect.DeepEqual(agentstate.ForApp(app), agentstate.ForAgent(id)) {
 			t.Errorf("%s is not read as %s", app, id)
 		}

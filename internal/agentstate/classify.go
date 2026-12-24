@@ -79,8 +79,8 @@ func StepDuration(lines []string) time.Duration {
 }
 
 // spinnerGlyphRe: a spinner frame leading a line — Claude Code's glyphs,
-// braille (junie, antigravity) and kimi's moon phases.
-var spinnerGlyphRe = regexp.MustCompile(`^(?:[·✢✳✶✻✽*]|[⠀-⣿]|[🌑🌒🌓🌔🌕🌖🌗🌘]) `)
+// braille (junie, antigravity) and kimi's moon phases; Pi's stands in a rule.
+var spinnerGlyphRe = regexp.MustCompile(`^(?:─+ )?(?:[·✢✳✶✻✽*]|[⠀-⣿]|[🌑🌒🌓🌔🌕🌖🌗🌘]) `)
 
 // timerRe: an elapsed-time counter ("5s", "7m 12s", "1h 2m 3s").
 var timerRe = regexp.MustCompile(`\b(?:\d+h )?(?:\d+m )?\d+s\b`)

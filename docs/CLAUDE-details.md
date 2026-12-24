@@ -5320,12 +5320,18 @@ sends none and Kimi is read from the screen alone, as before.
 Junie/agy send nothing usable.
 
 **Pi** (1.11.0, 2026-12-24; design `docs/superpowers/specs/
-2026-12-24-pi-agent-design.md`): its title is `π - <folder>` whatever it
-does, so it is read from the screen: the input between two rules with the
-folder under them, the spinner IN the upper rule. A dialog takes the input's
-place, so the idle rule allows two lines between the rules, no more. `Own`
-cannot serve Pi — it reads the last line, always the usage line there; its
-menus match nothing instead. Catalogue: no yolo rows (Pi has no approvals;
+2026-12-24-pi-agent-design.md`): it reports its state (OSC 7501, app
+`pi`), and that comes first; its title is `π - <folder>` whatever it does. The
+screen is the fallback: the input between two rules with the folder under
+them, the spinner IN the upper rule. A dialog or an extension's loader takes
+the input's place, so the idle rule allows two lines between the rules, no
+more, and `piQuestion` looks for a dialog's key hint first: a several-line
+dialog holds a box of its own that ends like an idle input. Spinner and hint
+count only above the screen's LAST rule, so a quoted one says nothing. Known
+gap, without reports only: an unsent message of three lines or more matches
+nothing, so the session keeps the state it had. `Own` cannot serve Pi — it
+reads the last line, always the usage line there; its menus match nothing
+instead. Catalogue: no yolo rows (Pi has no approvals;
 `SetYolo` leaves such an agent's command alone), `--no-session` on the commit
 and review runs (else `pi --continue` reopens them), never `--` before a
 prompt (`gg review --model` appends its flag). alt+r lists Pi as not
