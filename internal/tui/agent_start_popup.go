@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"strconv"
 	"strings"
 	"unicode"
 
@@ -287,7 +286,7 @@ func (p *agentStartPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 		}
 	default:
 		for i, tc := range p.cmds {
-			if d := agentDigit(i); d != "" && key == d {
+			if k := agentRowKey(i); k != "" && key == k {
 				nm, cmd := p.choose(m, tc)
 				return nm.(Model), cmd
 			}
@@ -296,13 +295,17 @@ func (p *agentStartPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// agentDigit is the key that picks row i of the chooser, and the number the
-// row shows: 1…9, then 0 for the tenth; "" past it.
-func agentDigit(i int) string {
-	if i > 9 {
+// agentRowKeys pick the chooser's rows in order: 1…9, 0 the tenth, then the
+// letters without j and k, which move the cursor.
+const agentRowKeys = "1234567890abcdefghilmnopqrstuvwxyz"
+
+// agentRowKey is the key that picks row i of the chooser, shown on the row;
+// "" past the last key.
+func agentRowKey(i int) string {
+	if i >= len(agentRowKeys) {
 		return ""
 	}
-	return strconv.Itoa((i + 1) % 10)
+	return agentRowKeys[i : i+1]
 }
 
 func (p *agentStartPopup) render(m Model, below string) string {
@@ -337,14 +340,18 @@ func (p *agentStartPopup) render(m Model, below string) string {
 		lines = []string{i18n.T("Start agent in %s", shortWorktreeName(p.worktree)), ""}
 		s := st()
 		for i, tc := range p.cmds {
-			row := fmt.Sprintf("%1s  %s", agentDigit(i), tc.Name)
+			row := fmt.Sprintf("%1s  %s", agentRowKey(i), tc.Name)
 			if i == p.sel {
 				lines = append(lines, s.selectedRow.Render(padRight("> "+row, textW)))
 			} else {
 				lines = append(lines, lipgloss.NewStyle().Render("  "+row))
 			}
 		}
-		lines = append(lines, "", i18n.T("[enter/1-9/0] start  [esc] cancel"))
+		hint := i18n.T("[enter/1-9/0] start  [esc] cancel")
+		if len(p.cmds) > 10 {
+			hint = i18n.T("[enter/1-9/0/a-z] start  [esc] cancel")
+		}
+		lines = append(lines, "", hint)
 	}
 	box := popupBox(inner, strings.Join(lines, "\n"))
 	return overlayCenter(clipToHeight(below, h), box, w, h)
@@ -354,7 +361,7 @@ func (p *agentStartPopup) render(m Model, below string) string {
 // start an agent or a terminal in: a Worktrees row's own, a branch's when it
 // is checked out in one, a detached worktree's. ok is false on every other
 // row (a session or task sub-row, a branch no worktree has) and panel. The
-// `.` menu rows, the A / T keys and their footer hints all ask it.
+// `.` menu rows ask it; the A / T keys ask startKeyPath.
 func (m Model) sessionTargetPath() (string, bool) {
 	switch m.focus {
 	case panelWorktrees:
@@ -372,13 +379,23 @@ func (m Model) sessionTargetPath() (string, bool) {
 	return "", false
 }
 
+// startKeyPath is where A / T start: sessionTargetPath's rows, and a session's
+// sub-row, which stands for the worktree it is listed under. The sub-row's `.`
+// menu stays the session's own.
+func (m Model) startKeyPath() (string, bool) {
+	if info, ok := m.selectedSession(); ok {
+		return info.Dir, info.Dir != ""
+	}
+	return m.sessionTargetPath()
+}
+
 // canStartSessionHere gates the A / T footer hints: the focused row names a
 // worktree. The keys themselves also work while gg is busy, as the . menu does.
 func (m Model) canStartSessionHere() bool {
 	if !m.opsIdle() {
 		return false
 	}
-	_, ok := m.sessionTargetPath()
+	_, ok := m.startKeyPath()
 	return ok
 }
 
@@ -388,7 +405,7 @@ func (m Model) startSessionKey(terminal bool) (tea.Model, tea.Cmd) {
 	if m.focus != panelBranches && m.focus != panelWorktrees {
 		return m, nil
 	}
-	path, ok := m.sessionTargetPath()
+	path, ok := m.startKeyPath()
 	if !ok {
 		m.statusMsg = i18n.T("no worktree on this row: pick a worktree, or a branch checked out in one")
 		return m, nil

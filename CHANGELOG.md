@@ -39,11 +39,13 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
 - **`A` and `T` on the Branches and Worktrees tabs.** `A` opens the Start agent
   list for the row's worktree, `T` opens a terminal in it — what the `.` menu's
   Start agent and Open terminal do. They work on every Worktrees row, on a branch
-  checked out in a worktree and on a detached worktree's row; on any other row
-  the status line says why nothing starts. In a workspace, a row of another
+  checked out in a worktree, on a detached worktree's row, and on an agent's or
+  terminal's row for the worktree it runs in; on any other row the status line
+  says why nothing starts. In a workspace, a row of another
   repository switches there first. `A` on the Pull requests tab still searches.
-- **`0` picks the tenth agent** in the Start agent list, as `1`–`9` pick the
-  first nine: no arrows, no enter. The rows show the key that picks them.
+- **Every agent in the Start agent list has a key**: `1`–`9` as before, now `0`
+  for the tenth and letters from the eleventh (without `j` and `k`, which move
+  the cursor): no arrows, no enter. The rows show the key that picks them.
 
 ## Windows: saved files survive being read
 

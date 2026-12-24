@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -328,27 +329,27 @@ func TestStartAgentApprovalNamesTheHook(t *testing.T) {
 	}
 }
 
-// 1…9 pick the first nine agents, 0 the tenth; a row past it has no number
-// and no key. The rows show the key that picks them.
-func TestStartAgentNumbersPickUpToTen(t *testing.T) {
+// 1…9 pick the first nine agents, 0 the tenth, then letters without j and k
+// (they move the cursor). The rows show the key that picks them.
+func TestStartAgentRowKeys(t *testing.T) {
 	m := loadedModel(t)
-	m.width, m.height = 120, 40
-	for i := range 11 {
+	m.width, m.height = 120, 60
+	for i := range 36 {
 		m.cfg.Tools.Command = append(m.cfg.Tools.Command, config.ToolCommand{
-			Category: "session", Name: "Agent" + string(rune('A'+i)), Mode: "session", Command: "sleep 5" + strconv.Itoa(i),
+			Category: "session", Name: fmt.Sprintf("Agent%02d", i+1), Mode: "session", Command: "sleep 5" + strconv.Itoa(i),
 		})
 	}
 	open, _ := m.startAgentFor(m.currentWorktree)
 	view := open.View()
-	for _, want := range []string{"1  AgentA", "9  AgentI", "0  AgentJ", "   AgentK"} {
+	for _, want := range []string{
+		"1  Agent01", "9  Agent09", "0  Agent10", "a  Agent11", "i  Agent19", "l  Agent20", "z  Agent34",
+		"     Agent35", "     Agent36", "[enter/1-9/0/a-z] start",
+	} {
 		if !strings.Contains(view, want) {
 			t.Errorf("chooser lacks %q:\n%s", want, view)
 		}
 	}
-	if strings.Contains(view, "10  ") || strings.Contains(view, "1  AgentK") {
-		t.Errorf("a row shows a number no key types:\n%s", view)
-	}
-	for k, want := range map[string]string{"1": "AgentA", "9": "AgentI", "0": "AgentJ"} {
+	for k, want := range map[string]string{"1": "Agent01", "9": "Agent09", "0": "Agent10", "a": "Agent11", "l": "Agent20", "z": "Agent34"} {
 		m, _ := m.startAgentFor(m.currentWorktree)
 		mm, _ := m.Update(keyMsg(k))
 		p, _ := mm.(Model).topLayer().(*agentStartPopup)
@@ -356,11 +357,22 @@ func TestStartAgentNumbersPickUpToTen(t *testing.T) {
 			t.Errorf("%s: %+v, want %s waiting for approval", k, p, want)
 		}
 	}
-	// With fewer than ten agents 0 is no key.
+	mm, _ := open.Update(keyMsg("j"))
+	mm, _ = mm.(Model).Update(keyMsg("j"))
+	mm, _ = mm.(Model).Update(keyMsg("k"))
+	if p, _ := mm.(Model).topLayer().(*agentStartPopup); p == nil || p.stage != stageChoose || p.sel != 1 {
+		t.Errorf("j and k must still move the cursor: %+v", p)
+	}
+	// With ten agents or fewer there are no letters, and with two no 0.
 	m.cfg.Tools.Command = m.cfg.Tools.Command[:2]
 	m, _ = m.startAgentFor(m.currentWorktree)
-	mm, _ := m.Update(keyMsg("0"))
-	if p, _ := mm.(Model).topLayer().(*agentStartPopup); p == nil || p.stage != stageChoose {
-		t.Errorf("0 with two agents: %+v, want the list unchanged", p)
+	for _, k := range []string{"0", "a"} {
+		mm, _ := m.Update(keyMsg(k))
+		if p, _ := mm.(Model).topLayer().(*agentStartPopup); p == nil || p.stage != stageChoose {
+			t.Errorf("%s with two agents: %+v, want the list unchanged", k, p)
+		}
+	}
+	if strings.Contains(m.View(), "a-z") {
+		t.Error("the hint names letters no row has")
 	}
 }
