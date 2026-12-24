@@ -44,7 +44,7 @@ var ggCrossReviewV2Body string
 
 // Version is bumped whenever using-gg.md (or the rendered wrappers) change.
 // Installed copies carry it so init can tell new/outdated/up-to-date apart.
-const Version = 188
+const Version = 189
 
 // ReviewVersion is the same counter for reviewing-with-gg, which starts at 1
 // and moves independently of Version.
@@ -58,7 +58,7 @@ const DelegateVersion = 12
 const GGReviewVersion = 9
 
 // GGCrossReviewVersion is the counter for the gg-cross-review skill.
-const GGCrossReviewVersion = 9
+const GGCrossReviewVersion = 10
 
 // GGOverviewVersion is the counter for the gg-overview skill.
 const GGOverviewVersion = 21
@@ -68,7 +68,7 @@ const GGOverviewVersion = 21
 const (
 	GGOverviewV2Version    = 7
 	GGReviewV2Version      = 3
-	GGCrossReviewV2Version = 3
+	GGCrossReviewV2Version = 4
 )
 
 // Skill is one embedded skill: its identity, its own version counter, and the

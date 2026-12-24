@@ -5,7 +5,7 @@ argument-hint: "<gg-link> [2|3] [what to focus on]"
 disable-model-invocation: true
 ---
 
-<!-- gg:gg-cross-review-v2:v3 -->
+<!-- gg:gg-cross-review-v2:v4 -->
 
 # /gg-cross-review-v2 — several models review, you settle it (experimental)
 
@@ -47,12 +47,12 @@ rule too.
    "2 or 3 reviewers?" — accept only 2 or 3.
 3. **Which models.** List the models you know are valid for YOUR OWN CLI —
    e.g. Claude Code: `opus`, `sonnet`, `haiku` (say which one you run on);
-   Codex, Junie, Kimi, Antigravity: the models your configuration offers
-   (Antigravity: `agy models` lists them). Ask the user to pick that many
+   Codex, Junie, Kimi, Antigravity, Pi: the models your configuration offers
+   (`agy models` and `pi --list-models` list them). Ask the user to pick that many
    DIFFERENT ones; accept names they type. Never pick for them.
 4. **Your own review tool.** `gg review --tools --json` lists the review
    tools: `name`, `agent` (`claude`, `codex`, `junie`, `kimi`,
-   `antigravity`, `""` for a custom command), `mode`, `model`. Take the one
+   `antigravity`, `pi`, `""` for a custom command), `mode`, `model`. Take the one
    with `mode: "capture"`, `agent` = you and `model: true`. More than one →
    ask the user which to use, naming them; every reviewer runs that one.
    None → tell the user to add your headless review tool (gg Settings →
