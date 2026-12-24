@@ -4792,7 +4792,9 @@ store while hooks write it, so it goes through `filelock.ReadFile`/`Rename`, whi
 wait out Windows' refusal to replace an open file. Every file gg replaces by a
 rename does (`archtest.TestStateFilesWaitForReaders`; its list names the four
 exceptions): `repos`, `promptstate` and `searchhist` read a refusal as an empty
-file, so without the wait the next write could drop the whole list. The switch
+file, so without the wait the next write could drop the whole list. Several are
+read on the UI thread, so a file that stays refused is waited for once, not per
+call (`filelock.blocked`; a success forgets it). The switch
 (`disable_session_history`, Settings → Agent session history) is read from the
 files by `beginLaunch`, never from a frontend's loaded config, so it counts at
 once in every gg; a config file that cannot be read counts as off. A resume is

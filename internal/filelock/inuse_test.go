@@ -70,3 +70,27 @@ func TestMissingFileIsNotWaitedFor(t *testing.T) {
 		t.Errorf("%v after %v", err, time.Since(start))
 	}
 }
+
+// A file that stays refused holds its callers once, not on every call: they
+// may sit on a UI thread. Once it works again, the next refusal is waited out.
+func TestABlockedFileIsWaitedForOnce(t *testing.T) {
+	// Serial: retryPermission is lifted, as in TestLockRetriesAPermissionRefusal.
+	retryPermission = true
+	t.Cleanup(func() { retryPermission = runtime.GOOS == "windows" })
+	refused := func() error { return fs.ErrPermission }
+	took := func(do func() error) time.Duration {
+		start := time.Now()
+		_ = waitInUse("read "+t.Name(), do)
+		return time.Since(start)
+	}
+	if d := took(refused); d < inUseWait {
+		t.Errorf("the first call gave up after %v", d)
+	}
+	if d := took(refused); d > inUseWait/2 {
+		t.Errorf("the second call waited %v", d)
+	}
+	took(func() error { return nil })
+	if d := took(refused); d < inUseWait {
+		t.Errorf("after a success it gave up after %v", d)
+	}
+}
