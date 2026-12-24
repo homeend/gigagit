@@ -19,7 +19,8 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   resume in the main checkout, Pi asks first whether to continue as a copy
   there; answer `y`. The copy gets a row of its own.
 - A Pi whose flags it cannot report (a very long text, or one of several lines)
-  is listed but cannot be resumed. One started with `--no-session` keeps no
+  is listed but cannot be resumed; so is a conversation whose file lies outside
+  Pi's own folders. One started with `--no-session` keeps no
   conversation and is not listed.
 - `ctrl+y` on a Pi row says that Pi has no other mode.
 

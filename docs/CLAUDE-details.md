@@ -4883,7 +4883,12 @@ it takes the id (`ValidConvID`) and the folders from it and builds its own.
 quit), and `ResumeGone` says that it was taken back: the row stays, but the
 launch shows no conversation any more (`Event.Left`), so it can be resumed beside
 the running Pi. A `clear` that takes back nothing is a Pi that cannot say its
-command (over 2048 bytes, or a flag of several lines): listed as not resumable.
+command (over 2048 bytes, or a flag of several lines): listed as not resumable, and so is
+a conversation it names by a path (`pi --session ./x.jsonl`, one continued from a
+folder that is gone) or by an id with a dot. The next one it can name is listed
+as usual (`putNoResume`). Known limit: a Pi started with restriction or resource flags
+(`--tools`, `-e`, …) says no command for a conversation `/resume`d from another
+folder, so gg does not see it running there.
 Started and typed Pis are both followed by `typedWatch` (`piState`; a typed one
 must name the pid on the screen); title and last prompt come from the
 conversation's file, read on from where the last look ended. `pi -p` reports nothing.
@@ -4893,7 +4898,8 @@ makes it ask whether to fork there. So the row's place comes from the report
 (`Event.Place`, `Sub` = the folder in the worktree; `ResumeSession` starts
 there), not from where Pi runs, and `Launch.OwnPlace` keeps a start or a claim
 from moving it: `/resume` of another worktree's conversation, a fork, or a declined
-fork (exit 0, so no undo) leaves the old row where it was. `--session-id` would
+fork (exit 0, so no undo) leaves the old row where it was. One held outside every repository is
+listed where Pi runs. `--session-id` would
 create an empty conversation, so it is not used. Pi has one mode: `SwitchesYolo`
 is false, ctrl+y says so. `AddsHook` (not `CanResume`) decides whether an approval
 speaks of a hook.

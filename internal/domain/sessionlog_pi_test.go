@@ -256,6 +256,28 @@ func TestPiThatCannotSay(t *testing.T) {
 	}
 }
 
+// A conversation Pi names by a path cannot be resumed; the next one can.
+func TestPiAfterOneItCannotName(t *testing.T) {
+	t.Parallel()
+	dir := cleanDir(t)
+	r := newPiRig(t, newHist(t), dir)
+	r.cmd = progresume.Command{PID: typedPID, Time: 1, Argv: []string{"pi", "--session", "/tmp/x.jsonl"}, Cwd: dir}
+	r.step()
+	if ls, cs := r.load(t); len(cs) != 1 || cs[0].NoResume != agenthist.NoResumeAgent || ls[0].NoResume == "" {
+		t.Fatalf("%+v %+v", ls, cs)
+	}
+	r.holds(t, "conv-1", dir)
+	ls, cs := r.load(t)
+	if len(cs) != 2 || len(ls) != 1 || ls[0].Conv != "conv-1" || ls[0].NoResume != "" {
+		t.Fatalf("%+v %+v", ls, cs)
+	}
+	for _, c := range cs {
+		if (c.ID == "conv-1") != (c.NoResume == "") {
+			t.Errorf("%+v", c)
+		}
+	}
+}
+
 // stubPi is a `pi` that reports its conversation as the real one does: the id
 // behind --session, else its own.
 func stubPi(t *testing.T) (bin, home string) {

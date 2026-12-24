@@ -36,7 +36,7 @@ func piFlag(c progresume.Command, flag string) string {
 }
 
 // piConversation is the id a reported command names. A conversation kept
-// outside Pi's folders is named by its path: gg cannot list that one.
+// outside Pi's folders is named by its path: gg cannot resume that one.
 func piConversation(c progresume.Command) (string, bool) {
 	id := piFlag(c, "--session")
 	return id, agenthist.ValidConvID(id)
@@ -161,26 +161,25 @@ func piText(content json.RawMessage) string {
 // come and go: only the one on the screen counts there.
 func (w *typedWatch) piState() (typedState, bool) {
 	r, f := w.run, &w.run.pi
-	if w.resume == nil || r.launch.NoResume != "" {
+	if w.resume == nil {
 		return typedState{}, false
 	}
 	says := func(c progresume.Command) bool { return c.PID != 0 && (w.own != nil || c.PID == r.prog.PID) }
 	cmd, gone := w.resume()
 	id, named := piConversation(cmd)
 	if says(cmd) && named && id != f.id {
+		if !w.putNoResume("") { // it showed one gg cannot name before
+			return typedState{}, false
+		}
 		*f = piFile{cmd: cmd, id: id}
 		f.place, f.sub = w.piPlace(cmd.Cwd)
 	}
 	left := says(gone) || (says(cmd) && !named)
 	if f.id == "" {
-		// Pi takes back what it never reported when it cannot say the command
-		// (a flag too long for it, or of several lines).
+		// One gg cannot name, or a command Pi cannot say: it takes back then
+		// what it never reported (a flag too long for it, or of several lines).
 		if (says(cmd) || says(gone)) && r.launch.Conv == "" {
-			l := r.launch
-			l.NoResume = agenthist.NoResumeAgent
-			if w.store.PutLaunch(l) == nil {
-				r.launch = l
-			}
+			w.putNoResume(agenthist.NoResumeAgent)
 		}
 		return typedState{}, false
 	}
@@ -194,6 +193,20 @@ func (w *typedWatch) piState() (typedState, bool) {
 		f.read()
 	}
 	return typedState{Conv: f.id, Title: f.title(), Used: f.used, Place: f.place, Sub: f.sub, Left: left}, true
+}
+
+// putNoResume stores why the launch itself is the row, "" = it is not.
+func (w *typedWatch) putNoResume(why string) bool {
+	l := w.run.launch
+	if l.NoResume == why {
+		return true
+	}
+	l.NoResume = why
+	if w.store.PutLaunch(l) != nil {
+		return false
+	}
+	w.run.launch = l
+	return true
 }
 
 // piPlace is the worktree a conversation belongs to and the folder in it: Pi
