@@ -18,7 +18,7 @@ import (
 
 // stubAgentMain is an agent without a shell script, for Windows too: it runs
 // the hook its settings file names through the shell GG_TEST_STUB_AGENT
-// names (cmd or bash), as the real agents do, and stays open.
+// names (cmd, bash or powershell), as the real agents do, and stays open.
 func stubAgentMain() {
 	var file string
 	for i, a := range os.Args {
@@ -50,7 +50,7 @@ func stubAgentMain() {
 func TestStartedAgentIsRecordedOnEveryOS(t *testing.T) {
 	shells := []string{"sh"}
 	if runtime.GOOS == "windows" {
-		shells = []string{"cmd", "bash"} // Claude Code runs hooks in Git Bash
+		shells = []string{"cmd", "bash", "powershell"} // Claude Code: Git Bash, or PowerShell where it finds none
 	}
 	for _, agent := range []string{"claude", "junie"} {
 		for _, shell := range shells {

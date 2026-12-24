@@ -103,11 +103,29 @@ func TestQuotedWindowsPath(t *testing.T) {
 	if !ok || out != `"C:\Program Files\x\claude.exe" --settings "C:\st\claude-hooks.json" <prompt>` {
 		t.Errorf("%q", out)
 	}
-	if !strings.Contains(files["claude-hooks.json"], `\"C:/gg/gg.exe\" __session-hook claude`) {
+	if !strings.Contains(files["claude-hooks.json"], `"command": "C:/gg/gg.exe __session-hook claude"`) {
 		t.Errorf("%s", files["claude-hooks.json"])
 	}
 	if out, _, _ := instrumentFor("codex", `codex.exe`, h, "windows"); out != `codex.exe -c "notify=['C:\gg\gg.exe','__session-hook','codex']"` {
 		t.Errorf("%q", out)
+	}
+}
+
+// The agent may run the hook in Git Bash, cmd or PowerShell, and PowerShell
+// takes a quoted path at the start of a line for a text.
+func TestWindowsHookExe(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ exe, short, want string }{
+		{`T:\others\gigagit\gg.exe`, "", `T:/others/gigagit/gg.exe`},
+		{`C:\Users\Zoë\go-bin\gg.exe`, "", `C:/Users/Zoë/go-bin/gg.exe`},
+		{`C:\Program Files\gg\gg.exe`, `C:\PROGRA~1\gg\gg.exe`, `C:/PROGRA~1/gg/gg.exe`},
+		{`D:\a dir\gg.exe`, `D:\a dir\gg.exe`, `"D:/a dir/gg.exe"`}, // no short names on this volume
+		{`C:\a&b\gg.exe`, "", `"C:/a&b/gg.exe"`},
+		{`C:\a$b\gg.exe`, "", `"C:/a$b/gg.exe"`},
+	} {
+		if got := windowsHookExe(HookSpec{Exe: c.exe, Short: c.short}); got != c.want {
+			t.Errorf("%s (short %s): got %s, want %s", c.exe, c.short, got, c.want)
+		}
 	}
 }
 

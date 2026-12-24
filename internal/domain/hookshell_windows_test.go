@@ -8,6 +8,9 @@ import (
 )
 
 func hookShell(shell, line string) *exec.Cmd {
+	if shell == "powershell" {
+		return exec.Command(shell, "-NoProfile", "-NonInteractive", "-Command", line)
+	}
 	if shell != "cmd" {
 		return exec.Command(shell, "-c", line)
 	}
