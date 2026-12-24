@@ -290,6 +290,10 @@ func codexNotifies(home string) bool {
 
 var claudeTitleRe = regexp.MustCompile(`^(?:✳|[◐◑◒◓⠀-⣿]) (.+)$`)
 
+// codexTitleState is what Codex puts before the name while it works (a
+// spinner frame) or waits for the user.
+var codexTitleState = regexp.MustCompile(`^(?:[⠀-⣿] |\[ . \] Action Required \| )`)
+
 // agentTitle is the conversation's name in an agent's window title, "" when
 // the title says something else (the program's own name, a shell's folder).
 // reports: the agent reports its state itself. Claude then leaves the state
@@ -311,6 +315,7 @@ func agentTitle(agent, raw string, reports bool) string {
 			return raw
 		}
 	case "codex": // "<name> | <folder>"; the folder alone before it has a name
+		raw = codexTitleState.ReplaceAllString(raw, "")
 		if i := strings.LastIndex(raw, " | "); i > 0 {
 			return raw[:i]
 		}

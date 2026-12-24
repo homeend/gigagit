@@ -200,7 +200,9 @@ func TestAgentTitle(t *testing.T) {
 		{"claude", "✳ Race gate", "Race gate"}, {"claude", "⠐ Race gate", "Race gate"},
 		{"claude", "✳ Claude Code", ""}, {"claude", "", ""}, {"claude", "~/repo", ""},
 		{"junie", "Calculate the Product", "Calculate the Product"}, {"junie", "Junie", ""},
-		{"codex", "repo", ""}, {"codex", "Reply with pear | repo", "Reply with pear"}, {"", "vim", ""},
+		{"codex", "repo", ""}, {"codex", "Reply with pear | repo", "Reply with pear"},
+		{"codex", "⠧ Reply with pear | repo", "Reply with pear"}, {"codex", "[ . ] Action Required | Reply with pear | repo", "Reply with pear"},
+		{"codex", "⠋ repo", ""}, {"codex", "[ ! ] Action Required | repo", ""}, {"", "vim", ""},
 	} {
 		if got := agentTitle(c.agent, c.raw, false); got != c.want {
 			t.Errorf("%s %q → %q, want %q", c.agent, c.raw, got, c.want)
