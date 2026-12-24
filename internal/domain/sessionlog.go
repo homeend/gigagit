@@ -257,7 +257,7 @@ func instrumentLaunch(agent, line string) (string, bool) {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(exe))
 	dir := filepath.Join(base, strconv.FormatUint(uint64(h.Sum32()), 16))
-	out, files, ok := exttool.Instrument(agent, line, exttool.HookSpec{Exe: exe, Dir: dir})
+	out, files, ok := exttool.Instrument(agent, line, exttool.HookSpec{Exe: exe, Dir: dir, Short: shortPath(exe)})
 	if !ok {
 		return line, false
 	}

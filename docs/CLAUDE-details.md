@@ -4835,8 +4835,14 @@ a `Conversation` keyed `<agent>/<id>`. Hook files live in
 launch is alive while its session runs, plus 15 s before the id is known; a dead
 one without an id is dropped (`sweepLaunches`: at every recorded start and every
 read of the list). No agent settings file is ever written.
-`TestStartedAgentIsRecordedOnEveryOS` runs the hook line on Windows too (cmd and
-Git Bash; built with `GOOS=windows go test -c`). The switch
+The agent picks the hook's shell (Claude on Windows: Git Bash, or PowerShell when
+it finds none), so on Windows gg's path stands bare with forward slashes
+(`windowsHookExe`; the 8.3 name when it holds a space): PowerShell takes a quoted
+one for a text.
+`TestStartedAgentIsRecordedOnEveryOS` runs the hook line on Windows too (cmd, Git
+Bash and PowerShell; built with `GOOS=windows go test -c`). The window reads the
+store while hooks write it, so it goes through `filelock.ReadFile`/`Rename`, which
+wait out Windows' refusal to replace an open file. The switch
 (`disable_session_history`, Settings → Agent session history) is read from the
 files by `beginLaunch`, never from a frontend's loaded config, so it counts at
 once in every gg; a config file that cannot be read counts as off. A resume is

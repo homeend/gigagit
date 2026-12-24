@@ -14,9 +14,10 @@ import (
 // text and refuses (ok=false) any shape it does not understand: the caller
 // then runs the command as it is.
 
-// HookSpec is what a hook needs: gg's own absolute path and the directory
-// its generated hook files live in.
-type HookSpec struct{ Exe, Dir string }
+// HookSpec is what a hook needs: gg's own absolute path, the directory its
+// generated hook files live in and, on Windows, the short (8.3) spelling of
+// Exe ("" = none).
+type HookSpec struct{ Exe, Dir, Short string }
 
 type agentHistory struct {
 	yolo      []string // spellings of the skip-approvals flag; the first is the one gg writes
@@ -150,21 +151,40 @@ func instrumentFor(agentID, command string, h HookSpec, goos string) (string, ma
 	if !ok {
 		return command, nil, false
 	}
-	exe := h.Exe
+	exe := quote(h.Exe)
 	if goos == "windows" {
-		exe = strings.ReplaceAll(exe, `\`, "/") // the hook may run in Git Bash or in cmd
+		exe = windowsHookExe(h)
 	}
 	type cmd struct {
 		Type    string `json:"type"`
 		Command string `json:"command"`
 		Timeout int    `json:"timeout"`
 	}
-	entry := []map[string][]cmd{{"hooks": {{Type: "command", Command: quote(exe) + " __session-hook " + agentID, Timeout: 5}}}}
+	entry := []map[string][]cmd{{"hooks": {{Type: "command", Command: exe + " __session-hook " + agentID, Timeout: 5}}}}
 	data, err := json.MarshalIndent(map[string]any{"hooks": map[string]any{"SessionStart": entry, "UserPromptSubmit": entry}}, "", "  ")
 	if err != nil {
 		return command, nil, false
 	}
 	return out, map[string]string{file: string(data) + "\n"}, true
+}
+
+// bareExe is a Windows path every shell reads as one word without quotes.
+var bareExe = regexp.MustCompile(`^[\pL\pN_.:/~-]+$`)
+
+// windowsHookExe is gg's path as the first word of a hook line. The agent
+// picks the shell: Claude takes Git Bash, or PowerShell where it finds none.
+// Backslashes break in the first, and in the second a quoted path is a text
+// and not a program, so the path goes bare — the short spelling when the long
+// one holds a space. Only a path with no bare spelling is quoted (Git Bash
+// and cmd run that, PowerShell does not).
+func windowsHookExe(h HookSpec) string {
+	long := strings.ReplaceAll(h.Exe, `\`, "/")
+	for _, p := range []string{long, strings.ReplaceAll(h.Short, `\`, "/")} {
+		if bareExe.MatchString(p) {
+			return p
+		}
+	}
+	return `"` + long + `"`
 }
 
 // promptSlot is the prompt's place, with the quotes a hand-edited command may
