@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/homeend/gigagit/internal/filelock"
 )
 
 // Touch records (or refreshes) a live session's presence. The common case —
@@ -46,7 +48,7 @@ func Live(dir, name string) (Presence, bool) {
 		os.Remove(path)
 		return Presence{}, false
 	}
-	data, err := os.ReadFile(path)
+	data, err := filelock.ReadFile(path)
 	if err != nil {
 		return Presence{}, false
 	}

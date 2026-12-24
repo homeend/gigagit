@@ -3,7 +3,6 @@ package config
 import (
 	"errors"
 	"fmt"
-	"os"
 	"reflect"
 	"strings"
 
@@ -55,7 +54,7 @@ func ReplaceToolCommandIf(path, key, want string, tc ToolCommand) (bool, error) 
 		return false, err
 	}
 	defer release()
-	raw, err := os.ReadFile(path)
+	raw, err := filelock.ReadFile(path)
 	if err != nil {
 		return false, err
 	}
@@ -259,7 +258,7 @@ func dropToolCommands(doc map[string]any) {
 // header whose (category, name) is key in the file at path; 0 when there is
 // none or the file cannot be read. The review's "edit" opens the editor here.
 func ToolBlockLine(path, key string) int {
-	raw, err := os.ReadFile(path)
+	raw, err := filelock.ReadFile(path)
 	if err != nil {
 		return 0
 	}

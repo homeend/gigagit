@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/pelletier/go-toml/v2"
+
+	"github.com/homeend/gigagit/internal/filelock"
 )
 
 // NoRemote is Entry.Remote's "this checkout has no remote" sentinel. It is
@@ -68,7 +70,7 @@ func DefaultStatePath() string {
 // registry is best-effort history and must never block gg.
 func read(statePath string) registry {
 	var reg registry
-	data, err := os.ReadFile(statePath)
+	data, err := filelock.ReadFile(statePath)
 	if err != nil {
 		return reg
 	}
@@ -217,7 +219,7 @@ func write(statePath string, reg registry) error {
 		os.Remove(tmpName)
 		return err
 	}
-	if err := os.Rename(tmpName, statePath); err != nil {
+	if err := filelock.Rename(tmpName, statePath); err != nil {
 		os.Remove(tmpName)
 		return err
 	}

@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sort"
 	"time"
+
+	"github.com/homeend/gigagit/internal/filelock"
 )
 
 // The docs directory (spec 2026-10-18-gg-session-docs §2, §5): a reader
@@ -80,7 +82,7 @@ func readEntry(dir, id, kind string) (Doc, error) {
 	if st.Size() > MaxDocBytes {
 		return Doc{}, errors.New("over 512 KiB")
 	}
-	data, err := os.ReadFile(filepath.Join(dir, name))
+	data, err := filelock.ReadFile(filepath.Join(dir, name))
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return Doc{}, fs.ErrNotExist
@@ -131,7 +133,7 @@ func WriteDoc(dir, id, kind string, data []byte, replace bool) error {
 	}
 	final := filepath.Join(dir, FileName(id, kind))
 	if replace {
-		if err := os.Rename(tmp, final); err != nil {
+		if err := filelock.Rename(tmp, final); err != nil {
 			os.Remove(tmp)
 			return err
 		}
@@ -151,7 +153,7 @@ func WriteDoc(dir, id, kind string, data []byte, replace bool) error {
 		os.Remove(tmp)
 		return fs.ErrExist
 	}
-	if rerr := os.Rename(tmp, final); rerr != nil {
+	if rerr := filelock.Rename(tmp, final); rerr != nil {
 		os.Remove(tmp)
 		return rerr
 	}

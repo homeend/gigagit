@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/homeend/gigagit/internal/branchfilter"
+	"github.com/homeend/gigagit/internal/filelock"
 )
 
 // BranchesConfig is the [branches] section: the five branch-filter slots as
@@ -154,7 +155,7 @@ func SetBranchFilter(path string, s branchfilter.Slot) error {
 	if c := branchfilter.Compile(s); c.Err != nil {
 		return fmt.Errorf("config: branch filter slot %d: %w", s.Slot, c.Err)
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := filelock.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -216,7 +217,7 @@ func RemoveBranchFilter(path string, slot int) error {
 	if path == "" {
 		return fmt.Errorf("config: no config path; refusing to write")
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := filelock.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil

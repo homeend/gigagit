@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/homeend/gigagit/internal/filelock"
 )
 
 // ToolCommand is one external-tool command ([[tools.command]] block): a menu
@@ -178,7 +180,7 @@ func AppendToolCommands(path string, cmds []ToolCommand) error {
 		return err
 	}
 	defer release()
-	raw, err := os.ReadFile(path)
+	raw, err := filelock.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -284,7 +286,7 @@ func ReplaceToolCommandBodies(path string, replace func(body string) (string, bo
 		return 0, err
 	}
 	defer release()
-	raw, err := os.ReadFile(path)
+	raw, err := filelock.ReadFile(path)
 	if os.IsNotExist(err) {
 		return 0, nil
 	}

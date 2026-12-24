@@ -156,7 +156,7 @@ func (s *Store) locked(f func() error) error {
 // readJSON decodes path into v; a corrupt file is quarantined and reads as
 // absent, a missing one as absent.
 func (s *Store) readJSON(path string, v any) bool {
-	b, err := os.ReadFile(path)
+	b, err := filelock.ReadFile(path)
 	if err != nil {
 		return false
 	}

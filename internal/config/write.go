@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	toml "github.com/pelletier/go-toml/v2"
+
+	"github.com/homeend/gigagit/internal/filelock"
 )
 
 // SetGlobalDebugLogOperations persists `[debug] log_operations` to the global
@@ -200,7 +202,7 @@ func RemoveThemeTable(path, themeName string) error {
 	if path == "" {
 		return fmt.Errorf("config: no config path; refusing to write")
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := filelock.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
@@ -368,7 +370,7 @@ func setLineInSection(path, section, key, rendered string, remove bool) error {
 	if path == "" {
 		return fmt.Errorf("config: no config path; refusing to write")
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := filelock.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -465,7 +467,7 @@ func setScalarLine(path, section, key, value string) error {
 	if path == "" {
 		return fmt.Errorf("config: no global config path; refusing to write")
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := filelock.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -557,7 +559,7 @@ func setMultilineLiteral(path, section, key, value string) error {
 	if path == "" {
 		return fmt.Errorf("config: no config path; refusing to write")
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := filelock.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -663,7 +665,7 @@ func atomicWriteFile(path string, data []byte) error {
 		os.Remove(tmpName)
 		return err
 	}
-	return os.Rename(tmpName, path)
+	return filelock.Rename(tmpName, path)
 }
 
 // CopyRepoConfig copies the whole config file src → dst, creating dst's parent
@@ -672,7 +674,7 @@ func atomicWriteFile(path string, data []byte) error {
 // committed .gg.toml and the private file share the exact schema, this is a
 // verbatim byte copy — no merge.
 func CopyRepoConfig(src, dst string) error {
-	data, err := os.ReadFile(src)
+	data, err := filelock.ReadFile(src)
 	if err != nil {
 		return err
 	}
@@ -727,7 +729,7 @@ func SetWebToolbar(path string, labels []string) error {
 	if path == "" {
 		return fmt.Errorf("config: no config path; refusing to write")
 	}
-	raw, err := os.ReadFile(path)
+	raw, err := filelock.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}

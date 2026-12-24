@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/homeend/gigagit/internal/config"
+	"github.com/homeend/gigagit/internal/filelock"
 )
 
 type uiStateOut struct {
@@ -38,7 +38,7 @@ func (s *Server) registerStateTool(srv *sdk.Server) {
 		if err := s.repoCheck(); err != nil {
 			return nil, out, err
 		}
-		data, err := os.ReadFile(config.SessionSnapshotPath(s.commonDir))
+		data, err := filelock.ReadFile(config.SessionSnapshotPath(s.commonDir))
 		if err != nil {
 			out.Hint = "no gg TUI session snapshot for this repository"
 			return nil, out, nil
