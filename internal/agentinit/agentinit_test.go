@@ -303,6 +303,32 @@ func TestKimiDetectedAndInstallsSkillFile(t *testing.T) {
 	}
 }
 
+// Pi reads <agent-dir>/skills (~/.pi/agent) and .pi/skills, the same SKILL.md
+// form as Claude (its docs/skills.md; probed with pi 1.11.0).
+func TestPiDetectedAndInstallsSkillFile(t *testing.T) {
+	proj, home := fixture(t, []string{".pi"}, []string{".pi/agent"})
+	dets := Detect(proj, home)
+	for id, want := range map[string]string{
+		"pi":        filepath.Join(proj, ".pi", "skills", "using-gg", "SKILL.md"),
+		"pi-global": filepath.Join(home, ".pi", "agent", "skills", "using-gg", "SKILL.md"),
+	} {
+		d, ok := byID(dets, id)
+		if !ok {
+			t.Fatalf("%s not detected", id)
+		}
+		if err := Install(d); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), "name: using-gg") || agentskill.InstalledVersion(data) != agentskill.Version {
+			t.Errorf("%s: no frontmatter or version marker", id)
+		}
+	}
+}
+
 func TestAntigravityDetectedFromHome(t *testing.T) {
 	// agy's home is the agy-specific ~/.gemini/antigravity-cli (created by
 	// its install), NOT plain ~/.gemini — a dead gemini-cli install also
