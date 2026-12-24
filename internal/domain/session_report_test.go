@@ -116,14 +116,14 @@ func TestReportedPermission(t *testing.T) {
 	r.want(actWorking, ActivityWorking)
 	r.report("state=blocked:" + claudeBase + ":kind=permission:msg=" + msg64("approve Bash: touch /tmp/x"))
 	act := r.want(actQuestion, ActivityQuestion)
-	if act.Kind != "permission" || act.Message != "approve Bash: touch /tmp/x" || len(act.Options) != 3 {
+	if act.Asks != "permission" || act.Message != "approve Bash: touch /tmp/x" || len(act.Options) != 3 {
 		t.Fatalf("%+v", act)
 	}
 	if len(r.last) != 1 || r.last[0].Asks != "permission" || r.last[0].Message != "approve Bash: touch /tmp/x" {
 		t.Fatalf("notices %+v", r.last)
 	}
 	r.report("state=idle:" + claudeBase) // esc
-	if act := r.see(100*time.Millisecond, actIdle); act.State != ActivityIdle || act.Kind != "" || act.Message != "" || act.Options != nil {
+	if act := r.see(100*time.Millisecond, actIdle); act.State != ActivityIdle || act.Asks != "" || act.Message != "" || act.Options != nil {
 		t.Fatalf("%+v", act)
 	}
 }
@@ -132,7 +132,7 @@ func TestReportedPermission(t *testing.T) {
 func TestReportedByAPart(t *testing.T) {
 	t.Parallel()
 	r := newRun(t, "codex").report("state=blocked:app=codex:kind=permission:id=startup/trust")
-	if act := r.want("whatever is on screen", ActivityQuestion); act.Kind != "permission" {
+	if act := r.want("whatever is on screen", ActivityQuestion); act.Asks != "permission" {
 		t.Fatalf("%+v", act)
 	}
 	r.report("state=clear:id=startup/trust", "state=idle:app=codex")
@@ -242,7 +242,7 @@ func TestUnreportedDialog(t *testing.T) {
 	r.want(actWorking, ActivityWorking)
 	r.want(actQuestion, ActivityWorking)
 	act := r.see(5*time.Second, actQuestion)
-	if act.State != ActivityQuestion || len(act.Options) != 3 || act.Kind != "" {
+	if act.State != ActivityQuestion || len(act.Options) != 3 || act.Asks != "" {
 		t.Fatalf("%+v", act)
 	}
 	moved := strings.Replace(strings.Replace(actQuestion, "❯ 1", "  1", 1), "  2", "❯ 2", 1)
@@ -371,7 +371,7 @@ func TestUnknownProgramGetsAState(t *testing.T) {
 	f.sig["s1"] = reports("state=blocked:app=opencode:kind=permission")
 	late := actT0.Add(time.Minute)
 	w.observe(late)
-	if a, ok := w.Get("s1"); !ok || a.State != ActivityQuestion || a.Kind != "permission" {
+	if a, ok := w.Get("s1"); !ok || a.State != ActivityQuestion || a.Asks != "permission" {
 		t.Fatalf("custom command: %+v %v", a, ok)
 	}
 	if _, ok := w.Get("s2"); ok {

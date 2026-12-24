@@ -26,6 +26,11 @@ func TestActivityText(t *testing.T) {
 		{domain.SessionActivity{State: domain.ActivityWorking, Since: since, Stalled: true}, "stalled · working 7m00s", true},
 		{domain.SessionActivity{Stalled: true}, "stalled · no output", true},
 		{domain.SessionActivity{}, "", false},
+		{domain.SessionActivity{State: domain.ActivityQuestion, AgentSaid: domain.AgentSaid{Asks: "permission"}}, "needs permission", true},
+		{domain.SessionActivity{State: domain.ActivityQuestion, AgentSaid: domain.AgentSaid{Asks: "auth"}}, "needs sign-in", true},
+		{domain.SessionActivity{State: domain.ActivityQuestion, AgentSaid: domain.AgentSaid{Asks: "question"}}, "needs input", true},
+		{domain.SessionActivity{State: domain.ActivityIdle, Since: since, AgentSaid: domain.AgentSaid{Failed: true}}, "failed 7m00s", true},
+		{domain.SessionActivity{State: domain.ActivityIdle, Since: since, AgentSaid: domain.AgentSaid{Background: 2}}, "idle 7m00s · 2 in background", false},
 	}
 	for _, c := range cases {
 		if got := activityText(c.a, now); got != c.want {
@@ -200,6 +205,22 @@ func TestSessionBadgeClearsOnInput(t *testing.T) {
 	}
 	if line := sessionReportLine(id); line != "" {
 		t.Fatalf("line must clear too: %q", line)
+	}
+}
+
+func TestActivityNoticeTextOfWhatTheAgentSaid(t *testing.T) {
+	for want, n := range map[string]domain.ActivityNotice{
+		"Claude in wt needs your permission: approve Bash: ls": {Kind: "question", AgentSaid: domain.AgentSaid{Asks: "permission", Message: "approve Bash: ls"}},
+		"Claude in wt needs your permission":                   {Kind: "question", AgentSaid: domain.AgentSaid{Asks: "permission"}},
+		"Claude in wt needs your input: Red or blue?":          {Kind: "question", AgentSaid: domain.AgentSaid{Asks: "question", Message: "Red or blue?"}},
+		"Claude in wt needs you to sign in":                    {Kind: "question", AgentSaid: domain.AgentSaid{Asks: "auth", Message: "Sign in required"}},
+		"Claude in wt: its turn failed":                        {Kind: "idle", AgentSaid: domain.AgentSaid{Failed: true}},
+		"Claude in wt finished its turn — idle":                {Kind: "idle", AgentSaid: domain.AgentSaid{Message: "all tests pass"}},
+	} {
+		n.Label, n.Dir = "Claude", "/a/b/wt"
+		if got := activityNoticeText(n); got != want {
+			t.Errorf("got %q want %q", got, want)
+		}
 	}
 }
 

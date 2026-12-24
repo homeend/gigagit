@@ -106,13 +106,11 @@ const (
 // decision is a reading weighed against the agent's own report.
 type decision struct {
 	agentstate.Reading // State is the decided one
+	AgentSaid
 	// sure: the agent said so itself, or its idle screen has stood still for
 	// reportDoubt. Such an idle is held only briefly, such a question needs
 	// no start grace.
-	sure          bool
-	kind, message string
-	failed        bool
-	background    int
+	sure bool
 }
 
 // reportArbiter weighs a session's report against its screen over time. The
@@ -138,7 +136,7 @@ func (a *reportArbiter) decide(rd agentstate.Reading, now time.Time) decision {
 		a.tail, a.tailSince = rd.StallKey, now
 	}
 	p := rd.Program
-	d := decision{Reading: rd, background: p.Background}
+	d := decision{Reading: rd, AgentSaid: AgentSaid{Background: p.Background}}
 	if a.dead && p.RootSeq == a.deadSeq {
 		return d
 	}
@@ -151,12 +149,12 @@ func (a *reportArbiter) decide(rd agentstate.Reading, now time.Time) decision {
 	}
 	switch {
 	case p.Blocked:
-		d.State, d.sure, d.kind, d.message = agentstate.Question, true, p.Kind, p.Msg
+		d.State, d.sure, d.Asks, d.Message = agentstate.Question, true, p.Kind, p.Msg
 	case p.Root == progstatus.Working:
 		a.weighWorking(rd, now)
 		switch d.State = a.over; a.over {
 		case agentstate.Unknown:
-			d.State, d.sure, d.message = agentstate.Working, true, p.Msg
+			d.State, d.sure, d.Message = agentstate.Working, true, p.Msg
 		case agentstate.Waiting:
 			d.sure = true
 		}
@@ -165,7 +163,7 @@ func (a *reportArbiter) decide(rd agentstate.Reading, now time.Time) decision {
 			a.dead, a.deadSeq = true, p.RootSeq
 			return d
 		}
-		d.State, d.sure, d.message, d.failed = agentstate.Waiting, true, p.Msg, p.Root == progstatus.Failed
+		d.State, d.sure, d.Message, d.Failed = agentstate.Waiting, true, p.Msg, p.Root == progstatus.Failed
 	}
 	if d.State != agentstate.Question {
 		d.Options = nil

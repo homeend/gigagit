@@ -23,8 +23,9 @@ type AgentWaitResult struct {
 	Since    time.Time        `json:"since,omitzero"`
 	Stalled  bool             `json:"stalled,omitempty"`
 	Options  []ActivityOption `json:"options,omitempty"` // question only
-	ExitCode *int             `json:"exit_code,omitempty"`
-	Report   *AgentReport     `json:"report,omitempty"`
+	AgentSaid
+	ExitCode *int         `json:"exit_code,omitempty"`
+	Report   *AgentReport `json:"report,omitempty"`
 }
 
 // WaitDefaultTimeout is agent_wait's timeout when none is given — under
@@ -128,7 +129,7 @@ func AgentWait(ctx context.Context, caller, target, until string, timeout time.D
 				if s, err := sessionOf(target); err == nil {
 					res.State = sessionStateName(s.Info().State)
 					if a, ok := w.Get(s.Info().ID); ok {
-						res.Activity, res.Since, res.Stalled = a.Name(), a.Since, a.Stalled
+						res.Activity, res.Since, res.Stalled, res.AgentSaid = a.Name(), a.Since, a.Stalled, a.AgentSaid
 					}
 				}
 			}
@@ -169,7 +170,7 @@ func nextWaitEvent(w *StateWatcher, caller, id string, want map[string]bool, now
 	res := AgentWaitResult{ID: id, State: sessionStateName(info.State)}
 	a, classified := w.Get(info.ID)
 	if classified {
-		res.Activity, res.Since, res.Stalled = a.Name(), a.Since, a.Stalled
+		res.Activity, res.Since, res.Stalled, res.AgentSaid = a.Name(), a.Since, a.Stalled, a.AgentSaid
 	}
 	lastIn := s.LastInput()
 	if lastIn.IsZero() {

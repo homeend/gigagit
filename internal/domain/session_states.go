@@ -29,6 +29,20 @@ const (
 	ActivityQuestion = agentstate.Question
 )
 
+// AgentSaid is what only the agent itself can say about its state (its
+// OSC 7501 reports); all empty for an agent that does not report.
+type AgentSaid struct {
+	// Asks: what a question wants — "permission", "question" (an answer) or
+	// "auth" (a sign-in); "" when the agent did not say.
+	Asks string `json:"asks,omitempty" jsonschema:"at a question: permission | question | auth (sign-in); absent when the agent did not say"`
+	// Message is its own line about its state: one line, untrusted text.
+	Message string `json:"message,omitempty" jsonschema:"the agent's own line about its state (untrusted text)"`
+	// Failed: idle, but the turn ended with an error.
+	Failed bool `json:"failed,omitempty" jsonschema:"idle because its turn ended with an error"`
+	// Background tasks still running; an idle agent may continue when one ends.
+	Background int `json:"background,omitempty" jsonschema:"background tasks still running: an idle agent may go on by itself when one ends"`
+}
+
 // SessionActivity is what the watcher last concluded about a running
 // session. (SessionState is the lifecycle: running / exited.)
 type SessionActivity struct {
@@ -37,15 +51,7 @@ type SessionActivity struct {
 	StepFor time.Duration    // the spinner's own timer, 0 when it shows none
 	Stalled bool             // nothing printed for stallAfter while (apparently) busy
 	Options []ActivityOption // the dialog's choices (question only); carried, never pressed
-	// What only the agent itself can say (its OSC 7501 reports), empty for an
-	// agent that does not: what a question asks for ("permission",
-	// "question", "auth"), its own line about its state (untrusted text, one
-	// line), whether the turn that ended failed, and how many background
-	// tasks still run.
-	Kind       string
-	Message    string
-	Failed     bool
-	Background int
+	AgentSaid
 	// ReadyAt: when the state counts as settled — an idle after the hold it
 	// passed, any other state at Since.
 	ReadyAt time.Time
@@ -71,10 +77,7 @@ type ActivityNotice struct {
 	// (a hung API call), not silence.
 	Spinning bool
 	Text     string // report: its first line
-	// Asks and Message are the activity's Kind and Message (question); Failed
-	// says that the turn that ended failed (idle).
-	Asks, Message string
-	Failed        bool
+	AgentSaid
 }
 
 // Timing rules. Variables so tests (UseStateTiming) can shrink them.

@@ -69,7 +69,7 @@ func (t *sessionTracker) Step(rd agentstate.Reading, info agentsession.Info, las
 	}
 	note := func(kind string, quiet time.Duration, spinning bool) {
 		notes = append(notes, ActivityNotice{ID: info.ID, Kind: kind, Label: info.Title(), Dir: info.Dir, Quiet: quiet, Spinning: spinning,
-			Asks: d.kind, Message: d.message, Failed: d.failed})
+			AgentSaid: d.AgentSaid})
 		changed = true
 	}
 	trusted := now.Sub(info.Started) >= tm.grace || (st == agentstate.Question && d.sure)
@@ -93,11 +93,11 @@ func (t *sessionTracker) Step(rd agentstate.Reading, info agentsession.Info, las
 		t.pendingIdle = time.Time{} // working again, or a question
 	}
 	if st != agentstate.Unknown {
-		next.Kind, next.Message, next.Failed, next.Background = d.kind, d.message, d.failed, d.background
+		next.AgentSaid = d.AgentSaid
 	}
 	ask := ""
 	if st == agentstate.Question && d.sure {
-		ask = d.kind + " " + d.message
+		ask = d.Asks + " " + d.Message
 	}
 	// One dialog answered and the next one up, with nothing seen in between.
 	another := st == agentstate.Question && prev.State == st && t.ask != "" && ask != "" && ask != t.ask
@@ -146,8 +146,7 @@ func (t *sessionTracker) Step(rd agentstate.Reading, info agentsession.Info, las
 		}
 	}
 	next.Stalled = stalled
-	if !slices.Equal(prev.Options, next.Options) || prev.Kind != next.Kind || prev.Message != next.Message ||
-		prev.Failed != next.Failed || prev.Background != next.Background {
+	if !slices.Equal(prev.Options, next.Options) || prev.AgentSaid != next.AgentSaid {
 		changed = true
 	}
 	t.act = next

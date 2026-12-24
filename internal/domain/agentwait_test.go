@@ -82,9 +82,9 @@ func TestAgentWaitQuestionCarriesOptions(t *testing.T) {
 	done := make(chan AgentWaitResult, 1)
 	go func() { done <- doWait(t, ov, w1, "any", 3*time.Second) }()
 	time.Sleep(100 * time.Millisecond)
-	setStatic(w, s1.Info().ID, SessionActivity{State: ActivityQuestion, Since: time.Now(), Options: []ActivityOption{{Key: "1", Label: "Yes"}}})
+	setStatic(w, s1.Info().ID, SessionActivity{State: ActivityQuestion, Since: time.Now(), Options: []ActivityOption{{Key: "1", Label: "Yes"}}, AgentSaid: AgentSaid{Asks: "auth", Message: "sign in"}})
 	res := <-done
-	if res.Event != "question" || len(res.Options) != 1 || res.Activity != "question" {
+	if res.Event != "question" || res.AgentSaid != (AgentSaid{Asks: "auth", Message: "sign in"}) || len(res.Options) != 1 || res.Activity != "question" {
 		t.Fatalf("%+v", res)
 	}
 }
