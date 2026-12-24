@@ -55,3 +55,12 @@ kimi	review	Kimi	1	=sha256:1e23c7403d8fd7577cc207f29120c057aca97f2117bea9763888f
 kimi	session	Kimi	1	=sha256:c953d5442e05b2370f9ee417cba95d00925c3ec997d7806887a76cdb062f36ae;optin=false
 kimi	session	Kimi (yolo)	1	=sha256:652c94b9fcca6e2038948d743dbb4d79f2cff0d8ad1c91889d61cf001332625f;optin=true
 meld	conflict	Meld	1	=sha256:517715e9adea51bace080e8147c08b259ea91c43a00022359ec6f0adce405c66;optin=false
+pi	commit_message	Pi	1	=sha256:20b3b409afcd8084afeddcac3563991727039541f9339e052324a9daf1494550;optin=false
+pi	commit_message	Pi (interactive)	1	=sha256:5c1687d23fb56cc32b2482d39b773641952ae4ab18f5d77ed0e32ad87e1a4e5a;optin=false
+pi	conflict	Pi	1	=sha256:c732ca6d19e00b2db421309e858808a999a1b26802635c7cccc47b7440d1c23b;optin=false
+pi	conflict	Pi (headless)	1	=sha256:b2c16b6dcb908197333cfe35557853943e76bc46e9b725c7da1e2e972ef33811;optin=false
+pi	conflict_complete	Pi — resolve & complete	1	=sha256:4d2891bbfbf3bdf649c76e56e339f8a8c0e436fef16ee288c544f1a26fffe0a1;optin=false
+pi	conflict_complete	Pi — resolve & complete (headless)	1	=sha256:cbc5aea74ea7f1e31cb484f01ada084df0a430397a6b2c0ea6ed26cb86052497;optin=false
+pi	review	Pi	1	=sha256:c3719f5b358099fea094c3f0dee21888446c640fe8699eb1f85de9db599edd8f;optin=false
+pi	review	Pi (interactive)	1	=sha256:255112f35722b46ed2ede7b261dc2c65a264a11f393defe6854feb8550362289;optin=false
+pi	session	Pi	1	=sha256:657d6769b7a25b7d74ea61ed4d403130c9b0a6502ad5928d1bb509900fb1853e;optin=false

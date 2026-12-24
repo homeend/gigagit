@@ -194,6 +194,12 @@ func TestSetYoloRoundTrip(t *testing.T) {
 		if st.OptIn {
 			continue
 		}
+		if _, has := byName[st.Name+" (yolo)"]; !has { // an agent without approvals
+			if got := SetYolo(st.Agent, st.Command, true); got != st.Command {
+				t.Errorf("%s has no yolo mode, yet: %q", st.Name, got)
+			}
+			continue
+		}
 		on := SetYolo(st.Agent, st.Command, true)
 		if on != byName[st.Name+" (yolo)"] {
 			t.Errorf("%s on: %q", st.Name, on)
