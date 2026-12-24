@@ -166,7 +166,8 @@ gg review --notes [--tool <name>] [<rev>|<A..B>]
                                       # also import the review's notes as permanent notes (not with --working)
 gg review [--tool <name>] [--model <m>] [--link <gg-link>] --no-save [--json]
                                       # run a review and print it, storing nothing: --model picks the agent's model (gg adds
-                                      # its own flag — Claude --model, Codex -m, Junie --model=, Kimi -m, Antigravity --model —
+                                      # its own flag — Claude --model, Codex -m, Junie --model=, Kimi -m, Antigravity --model,
+                                      # Pi --model —
                                       # or fills <model> in a custom command); --link reviews what a gg:// link names;
                                       # --json prints the review document (prose → exit 1)
 gg review --focus <text> …           # any review: tell the reviewer what to look at hardest; written into its
@@ -1553,11 +1554,14 @@ a `--mirror` clone/push (which copies *all* refs), or a hand-written refspec
 
 Settings (`,`) → **"External tools…"** probes PATH (plus a few known install
 locations) for supported agents/mergetools — currently Claude Code, Junie,
-Meld, OpenAI Codex, Antigravity, and Kimi Code — and lets you check off
+Meld, OpenAI Codex, Antigravity, Kimi Code, and Pi — and lets you check off
 which ones to write as default commands into the **global** config
 (`~/.config/gg/config.toml`); rows already configured are shown checked and
 skipped, so the wizard never overwrites an edited command. Manual commands
 use the same shape, in either the global config or the repo `.gg.toml`.
+Pi has no "(yolo)" rows because it has no approvals: it never asks before it
+runs a command or changes a file, so a plain Pi row acts as the yolo rows of
+the other agents do.
 `gg web` has its own External tools window (settings → **external tools →
 open…**, ☰, the palette, or the notice): updates to review on top, the tools
 found here on the left, the chosen tool's commands on the right, grouped by what
@@ -1582,13 +1586,14 @@ keeps running as is.
 
 In the conflict window (`x`), press **`t`** (shown only when at least one
 `conflict` command is configured) to pick one: repo-level agent commands
-(Claude Code, Junie, Kimi Code) are always listed while an op is paused, get a per-run
+(Claude Code, Junie, Kimi Code, Pi) are always listed while an op is paused, get a per-run
 temp **context file** — the paused op, source, target, and the conflicted
 paths, one per line — exposed as `<context-file>`/`GG_CONTEXT_FILE` plus ten
 more `GG_*` env vars, and either hand over the terminal (interactive agents
-like Claude Code and Junie) or run **headless in the background** (`mode =
+like Claude Code, Junie and Pi) or run **headless in the background** (`mode =
 "capture"` — Kimi Code, whose `kimi -p` draws no terminal UI of its own, and
-the opt-in "Claude (yolo, headless)" and "Junie (headless)" rows)
+the opt-in "Claude (yolo, headless)", and the "Junie (headless)" and "Pi
+(headless)" rows)
 while gg keeps its TUI up with a "Running … [esc] cancel" box; a failed
 capture run shows the tail of the agent's output in the error box. Per-file
 commands (Meld) are listed when the focused file is a both-sides conflict and
@@ -1622,12 +1627,13 @@ via `$GG_MESSAGE_FILE`, which gg opens in a read-only report viewer on a
 clean exit (the conflict window closes first). Catalog defaults ship for
 Claude Code, Junie, Codex, and Antigravity (terminal handover with their
 bypass-permissions flag) and Kimi Code (headless capture, since `kimi -p`
-has no bypass flag to combine with). Claude Code and Junie also ship a
+has no bypass flag to combine with). Pi ships both, without a flag: it has no
+approvals to bypass. Claude Code, Junie and Pi also ship a
 **headless** resolve-and-complete row for the TUI and web (`claude -p …
---dangerously-skip-permissions`, `junie --task …`); Codex and Antigravity's
-headless rows are web-only. Every row is deliberately **yolo-only
-and unchecked by default** in the wizard — completing your paused operation
-autonomously is an explicit opt-in, checked or not.
+--dangerously-skip-permissions`, `junie --task …`, `pi -p …`); Codex and
+Antigravity's headless rows are web-only. Every row is deliberately
+**unchecked by default** in the wizard — completing your paused operation
+autonomously is an explicit opt-in, bypass flag or not.
 
 **Commit-message generation.** Press **`ctrl+g`** in the commit popup (`c`/`C`)
 to draft a message from the staged diff with a configured `commit_message`
@@ -1640,7 +1646,8 @@ stdout is parsed into a subject + body pair that fills the popup's editable
 fields; nothing commits until you press `ctrl+s` yourself. The same chooser,
 first-run approval, and per-repo remembering as conflict commands apply; a
 confirm-replace prompt also guards against overwriting text already typed
-into the fields. Catalog defaults ship for Claude Code, Junie, and Kimi Code
+into the fields. Catalog defaults ship for Claude Code, Junie, Codex,
+Antigravity, Kimi Code, and Pi
 — Junie's is best-effort, since its `--output-format json` `.result` is a
 markdown report rather than a clean message, and the parser/editable fields
 absorb whatever comes back; Kimi's print-mode stdout is likewise a report,
@@ -1727,7 +1734,7 @@ in the overview viewer with its anchors opening the files at the reviewed
 commit, read-only review notes in the diffs), and a right-click offers
 **Delete review**. A reply that is not the document is kept as text and opens
 rendered as markdown. Catalog defaults ship for Claude Code, Codex, Junie,
-Kimi Code and Antigravity; their documents come back through
+Kimi Code, Antigravity and Pi; their documents come back through
 `$GG_MESSAGE_FILE`, fed the diff via `$GG_REVIEW_DIFF`. Review commands an
 older gg wrote into your config are upgraded by a one-time migration that
 asks first (edited commands are left alone).
@@ -1913,7 +1920,7 @@ leaves the terminal where it is.
 ### Agent sessions (embedded consoles)
 
 On a **Worktrees** row, `A` (or the `.` menu's **Start agent**) runs an interactive
-agent (Claude Code, Codex, Junie, Antigravity, Kimi Code — or any command you
+agent (Claude Code, Codex, Junie, Antigravity, Kimi Code, Pi — or any command you
 configure) **inside gg**, in that worktree, in a live console that takes the
 Commits column. Type to it as in any terminal: while the console is
 **bound, every key goes to the agent** — `esc`, `ctrl+t`, `ctrl+o`, `q`
@@ -2017,7 +2024,7 @@ When a session starts needing you, finishes its turn, or stalls, the status
 line says so once (`Claude in feat-x needs your input`) — unless you are
 typing into that very console.
 
-Claude Code, Codex, Junie, Antigravity and Kimi Code also tell gg their state
+Claude Code, Codex, Junie, Antigravity, Kimi Code and Pi also tell gg their state
 themselves (the Program Status Protocol, OSC 7501), and gg believes that over
 the screen. You then see more: **needs permission** or **needs sign-in**
 instead of needs input, with the agent's own line in the status line (`Claude
@@ -2027,7 +2034,7 @@ over but a background task still runs. Any other program that uses the protocol
 gets a state too, also one you typed into a gg terminal; terminals and custom
 commands that do not are not read.
 
-For an agent that does not report, gg knows the screens of the five above; a `[[tools.command]]` block may bring its own rules (RE2, matched
+For an agent that does not report, gg knows the screens of the six above; a `[[tools.command]]` block may bring its own rules (RE2, matched
 against the last 15 non-empty screen lines, in this order):
 
 ```toml

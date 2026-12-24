@@ -5,7 +5,7 @@ import "testing"
 // Every agent with a headless review template can take a model.
 func TestReviewAgentsHaveAModelFlag(t *testing.T) {
 	t.Parallel()
-	want := map[string]string{"claude": "--model ", "codex": "-m ", "junie": "--model=", "kimi": "-m ", "antigravity": "--model "}
+	want := map[string]string{"claude": "--model ", "codex": "-m ", "junie": "--model=", "kimi": "-m ", "antigravity": "--model ", "pi": "--model "}
 	seen := 0
 	for _, tl := range Builtins() {
 		capture := false

@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Pi is one of gg's agents
+
+### Added
+- **[Pi](https://pi.dev) can be started and given gg's tasks**, in the TUI and
+  gg web: `Pi` in Start agent (also as a worker of another agent), `Pi` and `Pi
+  (interactive)` for commit messages and reviews, `Pi` and `Pi (headless)` for
+  conflicts and for resolve & complete. gg shows when Pi works, is idle or needs
+  input; `gg review --model` picks its model; `gg init` installs gg's skills for
+  it (`~/.pi/agent/skills`, `.pi/skills`).
+- Pi has no "(yolo)" rows: it never asks before it runs a command or changes a
+  file, so a plain Pi row acts as the other agents' yolo rows do.
+- If you already have agents in your config, add Pi in Settings → External
+  tools. `alt+r` lists Pi's sessions but cannot resume them.
+
 ## Agents tell gg their state themselves
 
 ### Added

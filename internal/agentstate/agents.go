@@ -18,6 +18,7 @@ var agents = map[string]recipe{
 	"kimi":        {signals: []Detector{ProgressReport{}}, screen: kimiScreen},
 	"junie":       {screen: junieScreen},
 	"antigravity": {screen: agyScreen},
+	"pi":          {signals: []Detector{piQuestion}, screen: piScreen},
 	"":            {screen: genericScreen},
 }
 
@@ -88,11 +89,36 @@ var (
 		Waiting:  []string{`^│ >[^\n]*\n╰`},
 		Question: []string{`Trust this folder\?`, `Enter select`, `Esc exit`},
 	}
+	// Pi 1.11.0, captured live from gg's emulator 2026-12-24: the input stands
+	// between two rules with the folder under them, and the spinner IN the
+	// upper rule ("── ⠙ Working ───", also for a retry or a compaction). A
+	// dialog takes the input's place, and so does an extension's loader, whose
+	// spinner is the first line under the rule. Spinner and dialog hint count
+	// only above the screen's last rule (piLastRule): the same words quoted in
+	// an answer have both rules of the input below them. A longer unsent
+	// message, and Pi's own menus, match nothing and keep the session's state
+	// (Own reads the last line only, which is always Pi's usage line).
+	piScreen = ScreenPatterns{
+		Working:  []string{`^─+[ \n][⠁-⣿] [^\n]*` + piLastRule},
+		Waiting:  []string{`^─{8,}\n(?:[^\n]*\n){0,2}─{8,}\n(?:[~/]|\\\\|[A-Za-z]:)`},
+		Question: []string{piDialogHint},
+	}
 	genericScreen = ScreenPatterns{
 		Waiting:  []string{`^[❯›>$]\s*$`},
 		Question: []string{`\(y/n\)`, `\[Y/n\]`, `Press Enter`, `Do you want to`},
 	}
 )
+
+// piLastRule: lines that are no rule, one rule, and no rule after it.
+const piLastRule = `(?:\n[^─\n][^\n]*)*\n─{3,}[^\n]*(?:\n[^─\n][^\n]*)*\z`
+
+// piDialogHint: the key hint that closes every dialog of Pi's.
+const piDialogHint = `^(?:↑↓ navigate\s+enter select|enter submit)\b[^\n]*` + piLastRule
+
+// piQuestion reads a dialog before the screen rules do: one that asks for
+// several lines of text has a box of its own, and the lines under that box
+// look like an idle input.
+var piQuestion = mustScreen(ScreenPatterns{Question: []string{piDialogHint}})
 
 // Title rules, from live captures (2026-10-04). Claude Code 2.1.289 titles a
 // turn "◐ <topic>" / "◑ <topic>" (◒◓ reserved; braille up to 2.1.227) and an
@@ -111,11 +137,7 @@ var (
 var compiled = func() map[string]Profile {
 	out := map[string]Profile{}
 	for id, r := range agents {
-		s, err := CompileScreen(r.screen)
-		if err != nil {
-			panic(err) // built-ins are constants; a bad one is a programming error
-		}
-		out[id] = r.profile(s, id != "")
+		out[id] = r.profile(mustScreen(r.screen), id != "") // built-ins are constants; a bad one is a programming error
 	}
 	return out
 }()
@@ -189,4 +211,12 @@ func mustTitle(p TitlePatterns) *Title {
 		panic(err)
 	}
 	return t
+}
+
+func mustScreen(p ScreenPatterns) *Screen {
+	s, err := CompileScreen(p)
+	if err != nil {
+		panic(err)
+	}
+	return s
 }

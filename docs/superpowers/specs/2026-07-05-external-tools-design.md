@@ -10,9 +10,9 @@ user-definable commands plus auto-detected defaults for known tools:
 
 | Category (config value) | Known tools with defaults |
 |---|---|
-| `conflict` — resolve merge/rebase/cherry-pick/revert conflicts | Claude Code, Junie, Kimi Code, Meld |
-| `commit_message` — generate a commit message (stage 2) | Claude Code, Junie, Kimi Code |
-| `review` — review a branch / commit range (stage 3) | Claude Code, Junie, Kimi Code |
+| `conflict` — resolve merge/rebase/cherry-pick/revert conflicts | Claude Code, Junie, Kimi Code, Pi, Meld |
+| `commit_message` — generate a commit message (stage 2) | Claude Code, Junie, Kimi Code, Pi |
+| `review` — review a branch / commit range (stage 3) | Claude Code, Junie, Kimi Code, Pi |
 
 The context-provisioning insight (from research): agentic CLIs need cwd +
 a precise task statement rendered from state gg already has — not piped
@@ -243,6 +243,10 @@ is the same `kimi -p "<prompt>"` shape under terminal handover — kimi has no
 rejected in combination with `-p`, but print mode approves the edits itself
 (live probe: against a real paused merge, `kimi -p` read the context file,
 edited the conflicted file, ran `git add`, exit 0). No yolo variant exists.
+
+**Pi** (added 2026-12-24, probed with pi 1.11.0) — `pi "<prompt>"` stays
+open, `pi -p "<prompt>"` answers once; Pi has no approvals, so no yolo
+variant exists. See `2026-12-24-pi-agent-design.md`.
 
 **Yolo variants (opt-in)** — each agent additionally ships an
 auto-approve/yolo alternative, but only where the agent exposes it as a

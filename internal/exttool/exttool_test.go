@@ -435,6 +435,51 @@ func TestKimiTemplates(t *testing.T) {
 	}
 }
 
+// TestPiTemplates pins the rows probed against pi 1.11.0 (2026-12-24): -p for
+// the headless ones, a plain message for those that stay open, no yolo variant
+// (Pi has no approvals), no `--` (an appended --model would become a message),
+// and one-shot commit/review runs that leave no conversation behind.
+func TestPiTemplates(t *testing.T) {
+	want := map[string]string{ // "category/name" → what stands before the prompt
+		"conflict/Pi":            `<bin> "`,
+		"conflict/Pi (headless)": `<bin> -p "`,
+		"conflict_complete/Pi — resolve & complete":            `<bin> "`,
+		"conflict_complete/Pi — resolve & complete (headless)": `<bin> -p "`,
+		"commit_message/Pi":               `<bin> --no-session -p "`,
+		"review/Pi":                       `<bin> --no-session -p "`,
+		"commit_message/Pi (interactive)": `<bin> "`,
+		"review/Pi (interactive)":         `<bin> "`,
+		"session/Pi":                      `<bin> <prompt>`,
+	}
+	for _, tl := range Builtins() {
+		if tl.ID != "pi" {
+			continue
+		}
+		for _, ct := range tl.Commands {
+			key := string(ct.Category) + "/" + ct.Name
+			prefix, ok := want[key]
+			delete(want, key)
+			if !ok || !strings.HasPrefix(ct.Command, prefix) || ct.OptIn {
+				t.Errorf("%s: OptIn=%v command %.40q, want prefix %q", key, ct.OptIn, ct.Command, prefix)
+			}
+			if strings.Contains(ct.Command, " -- ") {
+				t.Errorf("%s: `--` would turn an appended flag into a message", key)
+			}
+			if ct.Category == CatConflict && !strings.Contains(ct.Command, "Do NOT run git commit") {
+				t.Errorf("%s: the sequencer boundary is gone", key)
+			}
+			for _, goos := range []string{"linux", "windows"} {
+				if err := template.ValidateCommandTokens(GenerateCommandFor(ct, "pi", goos), ct.PerFile); err != nil {
+					t.Errorf("%s on %s: %v", key, goos, err)
+				}
+			}
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("missing rows: %v", want)
+	}
+}
+
 // TestCodexTemplates pins the verified codex shapes (codex-cli 0.144.6,
 // probed 2026-07-20): exec is the capture lane, the final message arrives
 // via --output-last-message (the native GG_MESSAGE_FILE channel), and the
@@ -612,6 +657,7 @@ func TestConflictCompleteTemplates(t *testing.T) {
 		"junie":       {true, "--brave"},
 		"codex":       {true, "--dangerously-bypass-approvals-and-sandbox"},
 		"antigravity": {true, "--dangerously-skip-permissions"},
+		"pi":          {false, ""}, // never asks, so there is nothing to bypass
 	}
 	wantCapture := map[string]struct {
 		optIn bool
@@ -622,6 +668,7 @@ func TestConflictCompleteTemplates(t *testing.T) {
 		"codex":       {true, "--dangerously-bypass-approvals-and-sandbox"},
 		"antigravity": {true, "--dangerously-skip-permissions"},
 		"kimi":        {false, ""},
+		"pi":          {false, ""},
 	}
 	checkCompleteRow := func(t *testing.T, id, kind string, ct CommandTemplate, spec struct {
 		optIn bool
@@ -715,7 +762,7 @@ func TestConflictCompleteFrontendTags(t *testing.T) {
 // 2026-09-29); codex/antigravity stay web-only until live-verified there.
 func TestHeadlessCompleteRows(t *testing.T) {
 	want := map[string]bool{ // tool ID -> the capture complete row is offered in the TUI
-		"claude": true, "junie": true, "kimi": true,
+		"claude": true, "junie": true, "kimi": true, "pi": true,
 		"codex": false, "antigravity": false,
 	}
 	for _, tl := range Builtins() {
@@ -785,6 +832,7 @@ func TestSessionBuiltins(t *testing.T) {
 		"junie":       {"Junie", "Junie (yolo)"},
 		"antigravity": {"Antigravity", "Antigravity (yolo)"},
 		"kimi":        {"Kimi", "Kimi (yolo)"},
+		"pi":          {"Pi"},
 	}
 	for _, tl := range Builtins() {
 		var got []string
@@ -810,7 +858,7 @@ func TestSessionBuiltins(t *testing.T) {
 }
 
 func TestSessionRowsHavePromptSlot(t *testing.T) {
-	want := map[string]bool{"claude": true, "junie": true, "codex": true, "antigravity": true, "kimi": false}
+	want := map[string]bool{"claude": true, "junie": true, "codex": true, "antigravity": true, "kimi": false, "pi": true}
 	for _, tl := range Builtins() {
 		w, ok := want[tl.ID]
 		if !ok {

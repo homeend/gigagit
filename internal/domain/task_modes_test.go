@@ -58,7 +58,7 @@ func TestTaskChoicesGroupByAgent(t *testing.T) {
 
 func TestCatalogueInteractiveRows(t *testing.T) {
 	t.Parallel()
-	want := map[string]bool{"claude": true, "codex": true, "junie": true, "antigravity": true}
+	want := map[string]bool{"claude": true, "codex": true, "junie": true, "antigravity": true, "pi": true}
 	for _, tl := range exttool.Builtins() {
 		for _, ct := range tl.Commands {
 			if ct.Mode != exttool.ModeInteractive {

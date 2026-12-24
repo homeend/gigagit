@@ -65,9 +65,10 @@ func HasYoloArgs(agentID string, args []string) bool {
 }
 
 // SetYolo is the command in the asked mode: the flag added after the
-// program, or every spelling of it removed.
+// program, or every spelling of it removed. An agent without such a flag (Pi
+// never asks) keeps its command.
 func SetYolo(agentID, command string, on bool) string {
-	if HasYolo(agentID, command) == on {
+	if HasYolo(agentID, command) == on || len(histories[agentID].yolo) == 0 {
 		return command
 	}
 	if on {

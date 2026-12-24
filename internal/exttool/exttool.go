@@ -470,6 +470,30 @@ const agyCompleteHeadlessCommand = `<bin> -p ` + agyCompletePrompt + ` --dangero
 
 const junieCompleteHeadlessCommand = `<bin> --task ` + junieCompletePrompt + ` --skip-update-check`
 
+// Pi templates — verified against the REAL binary, pi 1.11.0, 2026-12-24, with
+// a stub model (a real model's obedience is not verified). `pi --help`: `pi
+// [options] [--] [@files...] [messages...]`, `--print, -p  Non-interactive
+// mode: process prompt and exit`. Pi never asks before a tool call and has no
+// flag about it (docs/security.md), so there is no yolo variant and no row is
+// OptIn. Probed with stdin closed: -p read a file outside the repository, ran
+// `git add` and `git merge --continue`, wrote the message file, printed only
+// its final message and exited 0; without a login it exits 1. A message
+// without -p is submitted and the session stays open. No `--` before a
+// prompt: `gg review --model` appends its flag at the end, where `--` would
+// make it a message. --no-session keeps gg's one-shot commit and review runs
+// out of `pi --continue`; a conflict run stays reopenable.
+const piConflictCommand = `<bin> ` + codexConflictPrompt
+
+const piConflictHeadlessCommand = `<bin> -p ` + codexConflictPrompt
+
+const piCompleteCommand = `<bin> ` + junieCompletePrompt
+
+const piCompleteHeadlessCommand = `<bin> -p ` + junieCompletePrompt
+
+const piCommitCommand = `<bin> --no-session -p ` + agyCommitPrompt
+
+const piReviewCommand = `<bin> --no-session -p "` + structuredReviewTask + `"`
+
 // Builtins is the hardcoded catalog. Stage 1 shipped conflict templates;
 // stage 2 added commit_message capture templates; stage 3 adds review
 // capture templates.
@@ -580,6 +604,24 @@ func builtins() []Tool {
 				{Category: CatReview, Name: "Kimi", Mode: ModeCapture, Command: kimiReviewCommand},
 				{Category: CatSession, Name: "Kimi", Mode: ModeSession, Command: "<bin>"},
 				{Category: CatSession, Name: "Kimi (yolo)", Mode: ModeSession, OptIn: true, Command: "<bin> --yolo"},
+			},
+		},
+		{
+			// ExtraProbes: Pi's own installer, whose PATH entry may live in a
+			// shell rc file only (as Kimi's).
+			ID: "pi", ModelFlag: "--model ", Label: "Pi", Bins: []string{"pi"},
+			VersionArgs: []string{"--version"},
+			ExtraProbes: []string{"~/.pi/agent/bin/pi"},
+			Commands: []CommandTemplate{
+				{Category: CatConflict, Name: "Pi", Mode: ModeTerminal, Command: piConflictCommand},
+				{Category: CatConflict, Name: "Pi (headless)", Mode: ModeCapture, Command: piConflictHeadlessCommand},
+				{Category: CatConflictComplete, Name: "Pi — resolve & complete", Mode: ModeTerminal, Frontends: []string{"tui"}, Command: piCompleteCommand},
+				{Category: CatConflictComplete, Name: "Pi — resolve & complete (headless)", Mode: ModeCapture, Frontends: []string{"tui", "web"}, Command: piCompleteHeadlessCommand},
+				{Category: CatCommitMessage, Name: "Pi", Mode: ModeCapture, Command: piCommitCommand},
+				{Category: CatReview, Name: "Pi", Mode: ModeCapture, Command: piReviewCommand},
+				{Category: CatCommitMessage, Name: "Pi (interactive)", Mode: ModeInteractive, Command: `<bin> ` + interactiveCommitPrompt},
+				{Category: CatReview, Name: "Pi (interactive)", Mode: ModeInteractive, Command: `<bin> ` + interactiveReviewPrompt},
+				{Category: CatSession, Name: "Pi", Mode: ModeSession, Command: "<bin> <prompt>"},
 			},
 		},
 		{

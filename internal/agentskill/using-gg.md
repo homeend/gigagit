@@ -65,7 +65,7 @@ guards against removing the worktree you are standing in.
   picks among configured `review` commands when more than one is set up.
   `--model <m>` runs the tool on that model: gg adds the agent's own flag
   (Claude `--model`, Codex `-m`, Junie `--model=`, Kimi `-m`, Antigravity
-  `--model`) or fills `<model:FLAG>` / `<model>` in a custom command; a
+  and Pi `--model`) or fills `<model:FLAG>` / `<model>` in a custom command; a
   tool with neither refuses it (exit 2), and so does one whose command goes
   on after the agent's own arguments — a `|`, `;`, `&`, `&&`, `||`, a further
   command line or a `#` comment would take the flag (use `<model:FLAG>`
