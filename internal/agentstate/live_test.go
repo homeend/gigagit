@@ -380,3 +380,12 @@ func TestPiDialogOptions(t *testing.T) {
 		}
 	}
 }
+
+// Pi reports itself as "pi" (OSC 7501, captured 2026-12-24): one typed into a
+// gg terminal gets its rules by that name.
+func TestPiIsKnownByTheNameItReports(t *testing.T) {
+	t.Parallel()
+	if !ForApp("pi").Dedicated {
+		t.Error("no rules for the app name pi")
+	}
+}

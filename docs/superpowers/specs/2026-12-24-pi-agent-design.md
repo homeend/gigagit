@@ -46,8 +46,9 @@ agents gg can start and run tasks with.
   (last line only) cannot serve Pi.
 - Pi asks "Trust project folder?" where `.pi/skills` exists; headless runs skip
   the project copy. With a global copy too it prints a collision warning.
-- It reports OSC 7501 as `app=pi`; the id `pi` is what
-  `feat/osc7501-status` looks up.
+- It reports OSC 7501 as `app=pi`, which gg looks up by the id `pi`. Seen in
+  gg's console: working, idle, needs permission (an extension's confirm),
+  failed (a refused request).
 
 ## Not in scope
 
