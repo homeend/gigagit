@@ -132,6 +132,19 @@ func ForAgent(id string) Profile {
 	return compiled[""]
 }
 
+// apps: the names agents report themselves under (Program.App) that differ
+// from their gg id.
+var apps = map[string]string{"claude-code": "claude", "kimi-code": "kimi"}
+
+// ForApp is the profile of a program gg did not start, by the name it
+// reports; an unknown one gets the generic rules.
+func ForApp(app string) Profile {
+	if id, ok := apps[app]; ok {
+		app = id
+	}
+	return ForAgent(app)
+}
+
 // Known reports whether gg ships dedicated rules for this agent id (the
 // generic set does not count).
 func Known(id string) bool { _, ok := agents[id]; return ok && id != "" }

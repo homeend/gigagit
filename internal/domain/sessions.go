@@ -15,6 +15,7 @@ import (
 	"github.com/homeend/gigagit/internal/config"
 	"github.com/homeend/gigagit/internal/exttool"
 	"github.com/homeend/gigagit/internal/template"
+	"github.com/homeend/gigagit/internal/termprocs"
 )
 
 // Aliases so frontends use sessions without importing agentsession
@@ -289,6 +290,7 @@ func (s *Service) StartTerminal(ctx context.Context, shell, worktreeDir, cwd str
 	})
 	if err == nil {
 		followSession(func() { s.watchTyped(sess) })
+		go dropGoneStatus(sess, func() ([]termprocs.Proc, error) { return termprocs.List(sess.PID()) }, typedPoll)
 	}
 	return sess, err
 }

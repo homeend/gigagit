@@ -149,6 +149,9 @@ type stateSource interface {
 	// Observe is the session's screen, title and progress as one
 	// observation, and when it last printed.
 	Observe(id agentsession.ID) (agentstate.Observation, time.Time, bool)
+	// Reports: the session's program reports its state itself. Cheap: asked
+	// of every terminal, without reading its screen.
+	Reports(id agentsession.ID) bool
 }
 
 type managerSource struct{ m *agentsession.Manager }
@@ -161,6 +164,11 @@ func (s managerSource) Observe(id agentsession.ID) (agentstate.Observation, time
 	}
 	text, sig := sess.Text(), sess.Signals()
 	return agentstate.Observation{Text: text, Lines: agentstate.Tail(text, stateTailLines), Title: sig.Title, Progress: sig.Progress, Program: programOf(sig.Status)}, sess.LastOutput(), true
+}
+
+func (s managerSource) Reports(id agentsession.ID) bool {
+	sess, ok := s.m.Get(id)
+	return ok && sess.Signals().Status.Any()
 }
 
 // ruleStore holds the profiles bound to sessions at start (a command with
@@ -247,7 +255,8 @@ func NewStaticStates(states map[SessionID]SessionActivity) *StateWatcher {
 }
 
 // Get is the session's activity; false for a session that is not classified
-// (a terminal, a custom command, an exited one).
+// (an exited one; a terminal or a custom command whose program does not
+// report its state).
 func (w *StateWatcher) Get(id SessionID) (SessionActivity, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -308,8 +317,8 @@ func (w *StateWatcher) post(n ActivityNotice) {
 }
 
 // profileFor: the bound profile, else the built-in one of a known agent.
-// Terminals and custom commands without a bound profile are never
-// classified.
+// Terminals and custom commands have none: they are classified only while
+// their program reports its state (observe).
 func (w *StateWatcher) profileFor(info agentsession.Info) (agentstate.Profile, bool) {
 	if p, bound := w.rules.get(info.ID); bound {
 		return p, true
@@ -340,19 +349,23 @@ func (w *StateWatcher) observe(now time.Time) (recheck time.Duration) {
 		last time.Time
 	}
 	var reads []read
-	live := map[SessionID]bool{}
+	live, silent := map[SessionID]bool{}, map[SessionID]bool{}
 	for _, info := range w.src.List() {
 		if info.State != agentsession.Running {
 			continue
 		}
 		live[info.ID] = true
-		prof, ok := w.profileFor(info)
-		if !ok {
+		prof, known := w.profileFor(info)
+		if !known && !w.src.Reports(info.ID) {
+			silent[info.ID] = true
 			continue
 		}
 		obs, last, ok := w.src.Observe(info.ID)
 		if !ok {
 			continue
+		}
+		if !known {
+			prof = agentstate.ForApp(obs.Program.App)
 		}
 		titles.see(info.ID, info.AgentID, obs.Title, obs.Program.Any)
 		reads = append(reads, read{info: info, rd: prof.Read(obs), last: last})
@@ -376,12 +389,12 @@ func (w *StateWatcher) observe(now time.Time) (recheck time.Duration) {
 		}
 	}
 	for id := range w.trackers {
-		if !live[id] {
+		if !live[id] || silent[id] {
 			delete(w.trackers, id)
 		}
 	}
 	for id := range w.states {
-		if !live[id] {
+		if !live[id] || silent[id] {
 			delete(w.states, id)
 			changed = true
 		}

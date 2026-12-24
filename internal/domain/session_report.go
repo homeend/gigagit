@@ -1,12 +1,15 @@
 package domain
 
 import (
+	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/homeend/gigagit/internal/agentstate"
 	"github.com/homeend/gigagit/internal/progstatus"
+	"github.com/homeend/gigagit/internal/termprocs"
 )
 
 // What an agent says about itself (OSC 7501) and when gg believes it.
@@ -56,6 +59,39 @@ func programOf(set progstatus.Set) agentstate.Program {
 	}
 	p.Msg = cleanStatusMessage(p.Msg)
 	return p
+}
+
+// dropGoneStatus forgets what a terminal's program reported once the program
+// is gone: one that was killed never takes its report back, and few shells
+// announce their prompt. Two looks in a row must find no program on the
+// terminal; where the system cannot tell, the report stands.
+func dropGoneStatus(sess *AgentSession, list func() ([]termprocs.Proc, error), every time.Duration) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	gone := 0
+	for {
+		select {
+		case <-sess.Done():
+			return
+		case <-tick.C:
+		}
+		if !sess.Signals().Status.Any() {
+			gone = 0
+			continue
+		}
+		ps, err := list()
+		switch {
+		case errors.Is(err, termprocs.ErrUnsupported):
+			return
+		case err != nil || slices.ContainsFunc(ps, func(p termprocs.Proc) bool { return p.Foreground }):
+			gone = 0
+		default:
+			gone++
+		}
+		if gone == 2 {
+			sess.DropStatus()
+		}
+	}
 }
 
 const (

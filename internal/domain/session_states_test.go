@@ -47,6 +47,7 @@ func (f *fakeStates) Observe(id agentsession.ID) (agentstate.Observation, time.T
 	sig, _ := f.Signals(id)
 	return agentstate.Observation{Text: text, Lines: agentstate.Tail(text, stateTailLines), Title: sig.Title, Progress: sig.Progress, Program: programOf(sig.Status)}, f.last[id], true
 }
+func (f *fakeStates) Reports(id agentsession.ID) bool { return f.sig[id].Status.Any() }
 func (f *fakeStates) Signals(id agentsession.ID) (agentsession.Signals, bool) {
 	if s, ok := f.sig[id]; ok {
 		return s, true

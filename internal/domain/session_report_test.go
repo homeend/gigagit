@@ -1,14 +1,19 @@
 package domain
 
 import (
+	"context"
 	"encoding/base64"
 	"fmt"
+	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/homeend/gigagit/internal/agentsession"
 	"github.com/homeend/gigagit/internal/agentstate"
 	"github.com/homeend/gigagit/internal/progstatus"
+	"github.com/homeend/gigagit/internal/termprocs"
 )
 
 // agentRun plays a session: what it reported, what its screen shows, what gg
@@ -345,6 +350,96 @@ func TestClearedReports(t *testing.T) {
 	r.see(time.Second, actIdle)
 	r.see(2*time.Second, actIdle)
 	r.want(actQuestion, ActivityQuestion)
+}
+
+func reports(payloads ...string) agentsession.Signals {
+	var r progstatus.Records
+	for _, p := range payloads {
+		rep, _ := progstatus.Parse(p)
+		r.Apply(rep)
+	}
+	return agentsession.Signals{Progress: -1, Status: r.Set()}
+}
+
+// A program gg has no rules for — a custom command, one typed into a gg
+// terminal — has a state for as long as it reports one.
+func TestUnknownProgramGetsAState(t *testing.T) {
+	t.Parallel()
+	w, f := oneSession("")
+	f.infos = append(f.infos, agentsession.Info{ID: "s2", Label: "Terminal", Terminal: true, Started: actT0})
+	f.text["s1"], f.text["s2"] = "any", "any"
+	f.sig["s1"] = reports("state=blocked:app=opencode:kind=permission")
+	late := actT0.Add(time.Minute)
+	w.observe(late)
+	if a, ok := w.Get("s1"); !ok || a.State != ActivityQuestion || a.Kind != "permission" {
+		t.Fatalf("custom command: %+v %v", a, ok)
+	}
+	if _, ok := w.Get("s2"); ok {
+		t.Fatal("a silent terminal was classified")
+	}
+	f.sig["s2"] = reports("state=working:app=terraform")
+	w.observe(late.Add(time.Second))
+	if a, ok := w.Get("s2"); !ok || a.State != ActivityWorking {
+		t.Fatalf("terminal: %+v %v", a, ok)
+	}
+	ch, cancel := w.Subscribe()
+	defer cancel()
+	f.sig["s2"] = reports()
+	w.observe(late.Add(2 * time.Second))
+	if a, ok := w.Get("s2"); ok || !woken(ch) {
+		t.Fatalf("its report is gone, its state is not: %+v", a)
+	}
+	f.sig["s2"] = reports("state=idle:app=x")
+	w.observe(late.Add(3 * time.Second))
+	if n := w.Notices(0); len(n) != 1 || n[0].ID != "s1" {
+		t.Fatalf("the next program inherited the last one's state: %+v", n)
+	}
+}
+
+// An agent typed into a terminal is read by its own rules, by the name it
+// reports: here a dialog it does not report.
+func TestTypedAgentIsReadByItsOwnRules(t *testing.T) {
+	t.Parallel()
+	for app, want := range map[string]ActivityState{"antigravity": ActivityQuestion, "someone-else": ActivityWorking} {
+		w, f := oneSession("")
+		f.infos[0].Terminal = true
+		f.sig["s1"] = reports("state=working:app=" + app)
+		f.text["s1"] = "Do you trust the contents of this project?\n"
+		late := actT0.Add(time.Minute)
+		w.observe(late)
+		w.observe(late.Add(6 * time.Second))
+		if a, _ := w.Get("s1"); a.State != want {
+			t.Errorf("%s: %q, want %q", app, a.State, want)
+		}
+	}
+	for app, id := range map[string]string{"claude-code": "claude", "kimi-code": "kimi", "codex": "codex", "junie": "junie"} {
+		if !reflect.DeepEqual(agentstate.ForApp(app), agentstate.ForAgent(id)) {
+			t.Errorf("%s is not read as %s", app, id)
+		}
+	}
+}
+
+// An agent that was killed never takes its report back.
+func TestTerminalReportGoesWithTheProgram(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("needs termprocs")
+	}
+	m := agentsession.NewManager()
+	defer m.KillAll(context.Background())
+	sess, err := m.Start(agentsession.StartSpec{Terminal: true, Dir: t.TempDir(), Argv: []string{"sh", "-i"}, Env: []string{"PS1=$ "}, Cols: 80, Rows: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go dropGoneStatus(sess, func() ([]termprocs.Proc, error) { return termprocs.List(sess.PID()) }, 50*time.Millisecond)
+	any := func() bool { return sess.Signals().Status.Any() }
+	sess.SendText("sh -c 'printf \"\\033]7501;state=working\\007\"; sleep 77; :'\r")
+	eventually(t, "the report", any)
+	time.Sleep(400 * time.Millisecond)
+	if !any() {
+		t.Fatal("dropped while its program runs")
+	}
+	sess.SendText("\x03")
+	eventually(t, "the report to go", func() bool { return !any() })
 }
 
 func TestProgramOf(t *testing.T) {
