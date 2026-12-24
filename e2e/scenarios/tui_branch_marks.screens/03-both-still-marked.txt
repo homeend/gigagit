@@ -36,5 +36,5 @@ local  branch main                                                              
 │                                                   ││                                                                                                         │
 │                                                   ││                                                                                                         │
 ╰───────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-[b]ranch [w]orktree [d]elete marked [enter] tip [ctrl+g] solo+tip [space] unmark [m] unmark [f]ind current [t] max [ctrl+t] full  •  [C] amend [p]ull … [?] help
+[b]ranch [w]orktree [d]elete marked [enter] tip [ctrl+g] solo+tip [space] unmark [m] unmark [f]ind current [t] max [ctrl+t] full  •  [A] agent … [?] help
 ◆ 2 branches marked

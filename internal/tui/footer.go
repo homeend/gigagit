@@ -248,6 +248,12 @@ func globalBindings() []footerBinding {
 			}
 			return m.canEnterConflict()
 		}, scopeGlobal},
+		// Row keys (Branches / Worktrees), but here and not in contextBindings:
+		// those tabs' own hints are long enough that two more would push
+		// [x] resolve off a 160-column line. The . menu has its own rows
+		// (branchSessionRows / sessionMenuRows).
+		{"row-agent", "A", i18n.T("[A] agent"), Model.canStartSessionHere, scopeGlobal},
+		{"row-terminal", "T", i18n.T("[T] terminal"), Model.canStartSessionHere, scopeGlobal},
 		{"commit", "c", i18n.T("[c] commit"), Model.canCommit, scopeGlobal},
 		{"amend", "C", i18n.T("[C] amend"), Model.canAmend, scopeGlobal},
 		{"pull", "p", i18n.T("[p]ull"), Model.opsIdle, scopeGlobal},

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -31,13 +32,15 @@ const (
 // agentStartPopup starts an agent session in a worktree: on a first run it
 // detects the installed agents (busy notice), then offers the configured
 // session commands, gates an unapproved one behind the shared approval box,
-// asks for an optional name, and opens the new session's console.
+// asks for an optional name (not when a number picked the agent), and opens
+// the new session's console.
 type agentStartPopup struct {
 	stage    agentStage
 	worktree string
 	cmds     []config.ToolCommand
 	sel      int
 	pick     config.ToolCommand
+	quick    bool // picked by its number: start at once, unnamed (enter asks for a name)
 	name     textfield
 	resume   *domain.ResumePlan // alt+r: reopen this conversation instead (no name step)
 	note     string             // said once the console opens
@@ -85,7 +88,7 @@ func (m Model) startAgentFor(worktree string) (Model, tea.Cmd) {
 	p := &agentStartPopup{stage: stageChoose, worktree: worktree, cmds: cmds}
 	m = m.pushLayer(p)
 	if len(cmds) == 1 {
-		nm, cmd := p.choose(m, cmds[0])
+		nm, cmd := p.choose(m, cmds[0], false)
 		return nm.(Model), cmd
 	}
 	return m, nil
@@ -135,15 +138,15 @@ func (m Model) applyAgentEnsure(msg agentEnsureMsg) (tea.Model, tea.Cmd) {
 	}
 	p.cmds, p.stage, p.sel = cmds, stageChoose, 0
 	if len(cmds) == 1 {
-		return p.choose(m, cmds[0])
+		return p.choose(m, cmds[0], false)
 	}
 	return m, nil
 }
 
-// choose moves past the chooser: straight to the name step when approved,
-// else to the approval box.
-func (p *agentStartPopup) choose(m Model, tc config.ToolCommand) (tea.Model, tea.Cmd) {
-	p.pick = tc
+// choose moves past the chooser: on to the name step (quick: to the start)
+// when approved, else to the approval box.
+func (p *agentStartPopup) choose(m Model, tc config.ToolCommand, quick bool) (tea.Model, tea.Cmd) {
+	p.pick, p.quick = tc, quick
 	if m.toolCommandApproved(tc.Command) {
 		return p.askName(m)
 	}
@@ -151,8 +154,12 @@ func (p *agentStartPopup) choose(m Model, tc config.ToolCommand) (tea.Model, tea
 	return m, nil
 }
 
-// askName moves to the optional name step for the picked command.
+// askName moves to the optional name step for the picked command; a quick
+// pick has none and starts.
 func (p *agentStartPopup) askName(m Model) (tea.Model, tea.Cmd) {
+	if p.quick {
+		return p.start(m, "")
+	}
 	p.stage, p.name = stageName, newTextField("")
 	return m.recallReset(), nil
 }
@@ -281,18 +288,27 @@ func (p *agentStartPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 		}
 	case "enter":
 		if p.sel < len(p.cmds) {
-			nm, cmd := p.choose(m, p.cmds[p.sel])
+			nm, cmd := p.choose(m, p.cmds[p.sel], false)
 			return nm.(Model), cmd
 		}
 	default:
-		if len(key) == 1 && key[0] >= '1' && key[0] <= '9' {
-			if i := int(key[0] - '1'); i < len(p.cmds) {
-				nm, cmd := p.choose(m, p.cmds[i])
+		for i, tc := range p.cmds {
+			if d := agentDigit(i); d != "" && key == d {
+				nm, cmd := p.choose(m, tc, true)
 				return nm.(Model), cmd
 			}
 		}
 	}
 	return m, nil
+}
+
+// agentDigit is the key that picks row i of the chooser, and the number the
+// row shows: 1…9, then 0 for the tenth; "" past it.
+func agentDigit(i int) string {
+	if i > 9 {
+		return ""
+	}
+	return strconv.Itoa((i + 1) % 10)
 }
 
 func (p *agentStartPopup) render(m Model, below string) string {
@@ -327,17 +343,66 @@ func (p *agentStartPopup) render(m Model, below string) string {
 		lines = []string{i18n.T("Start agent in %s", shortWorktreeName(p.worktree)), ""}
 		s := st()
 		for i, tc := range p.cmds {
-			row := fmt.Sprintf("%d  %s", i+1, tc.Name)
+			row := fmt.Sprintf("%1s  %s", agentDigit(i), tc.Name)
 			if i == p.sel {
 				lines = append(lines, s.selectedRow.Render(padRight("> "+row, textW)))
 			} else {
 				lines = append(lines, lipgloss.NewStyle().Render("  "+row))
 			}
 		}
-		lines = append(lines, "", i18n.T("[enter/1-9] start  [esc] cancel"))
+		lines = append(lines, "", i18n.T("[1-9/0] start  [enter] name, start  [esc] cancel"))
 	}
 	box := popupBox(inner, strings.Join(lines, "\n"))
 	return overlayCenter(clipToHeight(below, h), box, w, h)
+}
+
+// sessionTargetPath is the worktree the focused Branches / Worktrees row can
+// start an agent or a terminal in: a Worktrees row's own, a branch's when it
+// is checked out in one, a detached worktree's. ok is false on every other
+// row (a session or task sub-row, a branch no worktree has) and panel. The
+// `.` menu rows, the A / T keys and their footer hints all ask it.
+func (m Model) sessionTargetPath() (string, bool) {
+	switch m.focus {
+	case panelWorktrees:
+		wt, ok := m.selectedWorktree()
+		return wt.Path, ok && wt.Path != ""
+	case panelBranches:
+		if w, ok := m.selectedDetachedWorktree(); ok {
+			return w.Path, true
+		}
+		if b, ok := m.selectedBranch(); ok {
+			path, ok := m.worktreePathOf(b.Name)
+			return path, ok && path != ""
+		}
+	}
+	return "", false
+}
+
+// canStartSessionHere gates the A / T footer hints: the focused row names a
+// worktree. The keys themselves also work while gg is busy, as the . menu does.
+func (m Model) canStartSessionHere() bool {
+	if !m.opsIdle() {
+		return false
+	}
+	_, ok := m.sessionTargetPath()
+	return ok
+}
+
+// startSessionKey is A (Start agent) and T (Open terminal) on the Branches
+// and Worktrees tabs; a row with no worktree says why nothing starts.
+func (m Model) startSessionKey(terminal bool) (tea.Model, tea.Cmd) {
+	if m.focus != panelBranches && m.focus != panelWorktrees {
+		return m, nil
+	}
+	path, ok := m.sessionTargetPath()
+	if !ok {
+		m.statusMsg = i18n.T("no worktree on this row: pick a worktree, or a branch checked out in one")
+		return m, nil
+	}
+	if terminal {
+		return m.openTerminal(path)
+	}
+	return m.startAgentFor(path)
 }
 
 // sessionMenuRows are the Worktrees `.` menu's agent rows: Start agent on a
@@ -384,8 +449,8 @@ func (m Model) sessionMenuRows() []actionRow {
 	if m.focus != panelWorktrees {
 		return nil // a Branches row has its own, worktree-qualified rows (branchSessionRows)
 	}
-	if wt, ok := m.selectedWorktree(); ok && wt.Path != "" {
-		path := wt.Path
+	if path, ok := m.sessionTargetPath(); ok {
+		wt, _ := m.selectedWorktree()
 		rows := []actionRow{
 			{id: "start-agent", label: i18n.T("Start agent"), run: func(m Model) (tea.Model, tea.Cmd) {
 				return m.startAgentFor(path)
@@ -473,17 +538,9 @@ func (m Model) branchSessionRows() []actionRow {
 	if m.focus != panelBranches {
 		return nil
 	}
-	var path string
-	if w, ok := m.selectedDetachedWorktree(); ok {
-		path = w.Path // a detached worktree's own row names its checkout too
-	} else {
-		b, ok := m.selectedBranch()
-		if !ok {
-			return nil
-		}
-		if path, ok = m.worktreePathOf(b.Name); !ok || path == "" {
-			return nil
-		}
+	path, ok := m.sessionTargetPath()
+	if !ok {
+		return nil
 	}
 	name := shortWorktreeName(path)
 	return []actionRow{
