@@ -38,16 +38,16 @@ func sessionLogStore() *agenthist.FileStore {
 	return agenthist.NewFileStore(root)
 }
 
-// RecordsConversation reports a command gg adds its hook to when it is
-// started with Start agent; an approval says so.
-func RecordsConversation(tc config.ToolCommand) bool { return exttool.CanResume(ToolAgentID(tc)) }
+// AddsHook reports a command gg adds its hook to when it is started with
+// Start agent; an approval says so.
+func AddsHook(tc config.ToolCommand) bool { return exttool.AddsHook(ToolAgentID(tc)) }
 
 // launchLog is one recorded launch on its way: made before the program
 // starts, so a hook that fires at once finds it.
 type launchLog struct {
 	store  *agenthist.FileStore
 	launch agenthist.Launch
-	follow bool                    // no hook, but gg finds the conversation itself (codex)
+	follow bool                    // no hook, but gg finds the conversation itself (codex, pi)
 	was    *agenthist.Conversation // a resume: the row before it
 }
 
@@ -79,6 +79,9 @@ func (s *Service) beginLaunch(ctx context.Context, tc config.ToolCommand, dir st
 func (l *launchLog) amend(line string) (out string, env []string, ok bool, err error) {
 	out, hooked := instrumentLaunch(l.launch.Agent, line)
 	env = []string{LaunchIDEnv + "=" + l.launch.ID}
+	if l.launch.Agent == "pi" { // it says itself which conversation it holds
+		l.follow, l.launch.Typed, l.launch.OwnPlace = true, true, true
+	}
 	if l.launch.Conv != "" {
 		was, err := l.store.ClaimResume(l.launch, launchAlive)
 		l.was = was
@@ -93,7 +96,7 @@ func (l *launchLog) amend(line string) (out string, env []string, ok bool, err e
 		return out, env, true, nil
 	}
 	switch {
-	case hooked:
+	case hooked, l.follow:
 	case l.launch.Agent == "codex" && !slices.ContainsFunc(strings.Fields(line), func(f string) bool {
 		return slices.Contains([]string{"resume", "fork", "exec", "e", "review"}, f)
 	}):
@@ -124,7 +127,7 @@ func (l *launchLog) started(sess *AgentSession, err error) {
 			sweepLaunches(l.store, launches, readLive(SessionRegistryDir()))
 		}
 		if l.follow {
-			l.followCodex(sess)
+			l.followOwn(sess)
 		}
 		<-sess.Done()
 		// The shell starts even when the agent does not: a quick failure is
@@ -166,11 +169,12 @@ func sweepLaunches(store *agenthist.FileStore, launches []agenthist.Launch, lv l
 	return live
 }
 
-// followCodex finds the conversation of a Codex that has the user's own
-// notify: by its folder and start time. gg started it, so it knows both.
-func (l *launchLog) followCodex(sess *AgentSession) {
-	p := termprocs.Proc{PID: sess.PID(), Args: []string{"codex"}, Cwd: l.launch.Worktree, Started: l.launch.Started, Foreground: true}
-	w := &typedWatch{store: l.store, homes: currentAgentHomes(), own: &l.launch, alive: launchAlive,
+// followOwn finds the conversation of an agent that has no hook of gg's: a
+// Codex with the user's own notify by its folder and start time (gg started
+// it, so it knows both), a Pi by its reports.
+func (l *launchLog) followOwn(sess *AgentSession) {
+	p := termprocs.Proc{PID: sess.PID(), Args: []string{l.launch.Agent}, Cwd: l.launch.Worktree, Started: l.launch.Started, Foreground: true}
+	w := &typedWatch{store: l.store, homes: currentAgentHomes(), own: &l.launch, alive: launchAlive, resume: resumeOf(sess), place: placeOf,
 		list: func() ([]termprocs.Proc, error) { return []termprocs.Proc{p}, nil }}
 	w.follow(sess)
 }

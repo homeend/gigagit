@@ -27,6 +27,7 @@ func TestFrontendsDoNotImportGit(t *testing.T) {
 		"github.com/homeend/gigagit/internal/agentsession": "frontends must reach agent sessions through internal/domain",
 		"github.com/homeend/gigagit/internal/agentstate":   "frontends must reach session activity through internal/domain",
 		"github.com/homeend/gigagit/internal/progstatus":   "frontends must reach session activity through internal/domain",
+		"github.com/homeend/gigagit/internal/progresume":   "frontends must reach the agent session history through internal/domain",
 		"github.com/homeend/gigagit/internal/agenthist":    "frontends must reach the agent session history through internal/domain",
 		"github.com/homeend/gigagit/internal/taskhist":     "frontends must reach the AI-task history through internal/domain",
 		"github.com/homeend/gigagit/internal/sessionreg":   "frontends must reach the session registry through internal/domain",
@@ -248,6 +249,16 @@ func TestProgstatusIsAStdlibLeaf(t *testing.T) {
 	for _, imp := range directImports(t, "github.com/homeend/gigagit/internal/progstatus") {
 		if first := strings.SplitN(imp, "/", 2)[0]; strings.Contains(first, ".") {
 			t.Errorf("internal/progstatus imports %s — it must stay stdlib only", imp)
+		}
+	}
+}
+
+// TestProgresumeIsAStdlibLeaf pins internal/progresume, as progstatus is.
+func TestProgresumeIsAStdlibLeaf(t *testing.T) {
+	t.Parallel()
+	for _, imp := range directImports(t, "github.com/homeend/gigagit/internal/progresume") {
+		if first := strings.SplitN(imp, "/", 2)[0]; strings.Contains(first, ".") {
+			t.Errorf("internal/progresume imports %s — it must stay stdlib only", imp)
 		}
 	}
 }

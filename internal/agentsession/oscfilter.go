@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/homeend/gigagit/internal/progresume"
 	"github.com/homeend/gigagit/internal/progstatus"
 )
 
@@ -24,7 +25,7 @@ import (
 // or 2) and the last OSC 9;4 progress state: agents announce working and
 // idle there (agentstate's title rules). Only those payloads are buffered,
 // the title capped at titleCap. The program's own status reports (OSC 7501)
-// queue up for the reader in stream order.
+// and resume commands (OSC 7577) queue up for the reader in stream order.
 type oscFilter struct {
 	state filterState
 	out   []byte
@@ -45,6 +46,8 @@ type oscFilter struct {
 	clipChanged bool   // a clipboard write committed since the reader last cleared it
 
 	statusBuf []byte               // the OSC 7501 payload read so far (one past the cap = too long)
+	resumeBuf []byte               // the OSC 7577 payload read so far (one past the cap = too long)
+	resumes   []string             // resume reports since the reader last took them, unchecked
 	reports   []*progstatus.Report // status reports since the reader last took them, in stream order; nil = every record is gone
 }
 
@@ -66,6 +69,7 @@ const (
 	oscProgress                // OSC 9 (a progress report only if it reads "4;<state>")
 	oscClip                    // OSC 52: a clipboard write
 	oscStatus                  // OSC 7501: a program status report
+	oscResume                  // OSC 7577: the command that brings the program back
 	oscPrompt                  // OSC 133: a shell's marks; "A" begins a new prompt
 )
 
@@ -148,6 +152,8 @@ func (f *oscFilter) record(b byte) {
 				f.osc, f.clipBuf, f.clipLong = oscClip, f.clipBuf[:0], false
 			case "7501":
 				f.osc, f.statusBuf = oscStatus, f.statusBuf[:0]
+			case "7577":
+				f.osc, f.resumeBuf = oscResume, f.resumeBuf[:0]
 			case "133":
 				f.osc = oscPrompt
 			default:
@@ -167,6 +173,10 @@ func (f *oscFilter) record(b byte) {
 	case oscStatus:
 		if len(f.statusBuf) <= progstatus.MaxPayload {
 			f.statusBuf = append(f.statusBuf, b)
+		}
+	case oscResume:
+		if len(f.resumeBuf) <= progresume.MaxPayload {
+			f.resumeBuf = append(f.resumeBuf, b)
 		}
 	case oscProgress, oscPrompt:
 		if len(f.pay) < 16 {
@@ -209,6 +219,8 @@ func (f *oscFilter) commit() {
 		if rep, ok := progstatus.Parse(string(f.statusBuf)); ok {
 			f.reports = append(f.reports, &rep)
 		}
+	case oscResume:
+		f.resumes = append(f.resumes, string(f.resumeBuf))
 	case oscPrompt: // the shell is back: whatever reported is gone
 		if mark, _, _ := strings.Cut(string(f.pay), ";"); mark == "A" {
 			f.reports = append(f.reports, nil)

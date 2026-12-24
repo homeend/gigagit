@@ -322,7 +322,7 @@ func (p *agentStartPopup) render(m Model, below string) string {
 			ask = i18n.T("Resume this session?  (%s)", p.pick.Name)
 		}
 		lines = []string{ask, "", approvalBoxView(p.pick.Command, textW)}
-		if p.resume != nil || domain.RecordsConversation(p.pick) && !m.cfg.Console.DisableSessionHistory { // a resume always is
+		if domain.AddsHook(p.pick) && (p.resume != nil || !m.cfg.Console.DisableSessionHistory) { // a resume always gets it
 			lines = append(lines, "", st().dim.Render(i18n.T("gg adds a hook that records this session for %s", m.historyKey())))
 		}
 	case stageName:

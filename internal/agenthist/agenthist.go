@@ -59,6 +59,9 @@ type Launch struct {
 	Command string `toml:"command"` // the command template as launched; "" = typed in a terminal
 	Yolo    bool   `toml:"yolo"`
 	Typed   bool   `toml:"typed"` // no hook of gg's: it finds the conversation itself
+	// OwnPlace: the agent itself says where a conversation belongs
+	// (Event.Place), so running it from elsewhere moves no row.
+	OwnPlace bool `toml:"own_place,omitempty"`
 	Place
 	Started  time.Time `toml:"started"`
 	Conv     string    `toml:"conv"`      // the conversation it shows now
@@ -76,6 +79,7 @@ type Conversation struct {
 	Yolo    bool   `toml:"yolo"`
 	Typed   bool   `toml:"typed"`
 	Place
+	Sub      string    `toml:"sub,omitempty"` // the folder in the worktree it is held in, "" = the root
 	Created  time.Time `toml:"created"`
 	LastUsed time.Time `toml:"last_used"`
 	Launch   string    `toml:"launch"` // the launch it last ran under
@@ -98,6 +102,9 @@ type Event struct {
 	Conv, Prompt, Title string
 	Used                bool // prompted at At, the prompt's text unknown
 	At                  time.Time
+	Place               Place  // where the agent says Conv belongs; zero = it does not say
+	Sub                 string // … and the folder in it
+	Left                bool   // the launch shows Conv no longer, and no other
 }
 
 // Store persists the history. Every write is one locked read-merge-write.

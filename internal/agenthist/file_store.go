@@ -161,12 +161,18 @@ func (d *doc) touch(l Launch, id string, at time.Time) *Conversation {
 			i = n
 		}
 	}
-	if i < 0 {
+	known := i >= 0
+	if !known {
 		d.Conversations = append(d.Conversations, Conversation{Agent: l.Agent, ID: id, Created: at, LastUsed: at})
 		i = len(d.Conversations) - 1
 	}
 	c := &d.Conversations[i]
-	c.Label, c.Command, c.Yolo, c.Typed, c.Place = l.Label, l.Command, l.Yolo, l.Typed, l.Place
+	c.Label, c.Yolo, c.Typed = l.Label, l.Yolo, l.Typed
+	if stays := known && l.OwnPlace; !stays {
+		c.Command, c.Place, c.Sub = l.Command, l.Place, ""
+	} else if l.Command != "" {
+		c.Command = l.Command
+	}
 	c.Launch, c.NoResume = l.ID, l.NoResume
 	if l.Name != "" {
 		c.Name = l.Name
@@ -224,11 +230,18 @@ func (s *FileStore) Apply(launchID string, e Event) error {
 		if e.Conv != "" {
 			l.Conv = e.Conv
 		}
-		prompt, title := CleanTitle(e.Prompt), CleanTitle(e.Title)
-		if l.Conv == "" || (e.Prompt == "" && title == "" && !e.Used) {
-			return e.Conv != "", nil
+		id := l.Conv
+		if e.Left {
+			l.Conv = ""
 		}
-		c := d.touch(*l, l.Conv, e.At)
+		prompt, title := CleanTitle(e.Prompt), CleanTitle(e.Title)
+		if id == "" || (e.Prompt == "" && title == "" && !e.Used) {
+			return e.Conv != "" || e.Left, nil
+		}
+		c := d.touch(*l, id, e.At)
+		if e.Place != (Place{}) {
+			c.Place, c.Sub = e.Place, e.Sub
+		}
 		if title != "" {
 			c.Title = title
 		} else if c.Title == "" {

@@ -14,22 +14,24 @@ import (
 	"github.com/homeend/gigagit/internal/agenthist"
 	"github.com/homeend/gigagit/internal/config"
 	"github.com/homeend/gigagit/internal/exttool"
+	"github.com/homeend/gigagit/internal/progresume"
 	"github.com/homeend/gigagit/internal/termprocs"
 )
 
 // Agents typed into a gg terminal. gg did not write their command line, so
 // it reads what each agent publishes about its running program: Claude and
-// Junie a file per process, Codex the first line of its session files.
+// Junie a file per process, Codex the first line of its session files. Pi
+// tells the terminal (sessionlog_pi.go).
 
 // typedPoll is how often a terminal is looked at.
 var typedPoll = 2 * time.Second
 
 // agentHomes is where the agents keep their own files.
-type agentHomes struct{ claude, junie, codex string }
+type agentHomes struct{ claude, junie, codex, pi string }
 
 func currentAgentHomes() agentHomes {
 	home, _ := os.UserHomeDir()
-	h := agentHomes{claude: filepath.Join(home, ".claude"), junie: filepath.Join(home, ".junie"), codex: codexHomeDir(os.Getenv)}
+	h := agentHomes{claude: filepath.Join(home, ".claude"), junie: filepath.Join(home, ".junie"), codex: codexHomeDir(os.Getenv), pi: filepath.Join(home, ".pi", "agent")}
 	if d := os.Getenv("CLAUDE_CONFIG_DIR"); d != "" {
 		h.claude = d
 	}
@@ -107,7 +109,10 @@ func startedByProgram(byPID map[int]termprocs.Proc, p termprocs.Proc) bool {
 type typedState struct {
 	Conv, Title string
 	Used        time.Time
-	OneShot     bool // answers once and exits: not a session
+	OneShot     bool            // answers once and exits: not a session
+	Place       agenthist.Place // where the agent says Conv belongs; zero = it does not say
+	Sub         string          // … and the folder in it
+	Left        bool            // Conv is not on the screen any more
 }
 
 func flagSet(args []string, names ...string) bool {
@@ -233,6 +238,8 @@ func typedPlace(ctx context.Context, cwd string) (agenthist.Place, bool) {
 	return svc.sessionPlaceOf(ctx, best), true
 }
 
+func placeOf(cwd string) (agenthist.Place, bool) { return typedPlace(context.Background(), cwd) }
+
 // typedWatch follows the agents typed into one terminal.
 type typedWatch struct {
 	store   *agenthist.FileStore
@@ -241,6 +248,7 @@ type typedWatch struct {
 	list    func() ([]termprocs.Proc, error)
 	place   func(cwd string) (agenthist.Place, bool)
 	alive   func(agenthist.Launch) bool
+	resume  func() (last, gone progresume.Command) // the resume reports of the session's programs
 	run     *typedRun
 	own     *agenthist.Launch // a session gg started itself: its launch, stored already
 }
@@ -253,6 +261,7 @@ type typedRun struct {
 	ignore bool // not a session, or nowhere to list it
 	last   typedState
 	file   string // codex: the session file of the id it was given
+	pi     piFile
 }
 
 // step looks once; false = this system cannot tell.
@@ -277,6 +286,9 @@ func (w *typedWatch) step() bool {
 }
 
 func (w *typedWatch) end() {
+	if w.run != nil && w.run.agent == "pi" && !w.run.ignore {
+		w.read() // what it wrote since the last look
+	}
 	if w.run != nil && w.run.launch.ID != "" {
 		_ = w.store.DropLaunches(func(l agenthist.Launch) bool { return l.ID == w.run.launch.ID })
 	}
@@ -301,7 +313,7 @@ func (w *typedWatch) begin(agent string, p termprocs.Proc) {
 		}
 	}
 	w.run.launch = agenthist.Launch{ID: newLaunchID(), Session: w.session, Agent: agent, Label: label,
-		Yolo: exttool.HasYoloArgs(agent, p.Args), Typed: true, Place: place, Started: p.Started}
+		Yolo: exttool.HasYoloArgs(agent, p.Args), Typed: true, OwnPlace: agent == "pi", Place: place, Started: p.Started}
 	_ = w.store.PutLaunch(w.run.launch)
 }
 
@@ -311,6 +323,9 @@ func (w *typedWatch) read() {
 	if r.agent == "codex" && !ok {
 		st, ok = w.codexState()
 	}
+	if r.agent == "pi" {
+		st, ok = w.piState()
+	}
 	switch {
 	case !ok || st == r.last:
 		return
@@ -319,7 +334,7 @@ func (w *typedWatch) read() {
 		w.run = &typedRun{prog: r.prog, agent: r.agent, ignore: true}
 		return
 	}
-	err := w.store.Apply(r.launch.ID, agenthist.Event{Conv: st.Conv, Title: st.Title, Used: !st.Used.IsZero(), At: st.Used})
+	err := w.store.Apply(r.launch.ID, agenthist.Event{Conv: st.Conv, Title: st.Title, Used: !st.Used.IsZero(), At: st.Used, Place: st.Place, Sub: st.Sub, Left: st.Left})
 	switch {
 	case err == nil:
 		r.last = st
@@ -404,8 +419,8 @@ func (s *Service) watchTyped(sess *AgentSession) {
 	}
 	w := &typedWatch{store: store, homes: currentAgentHomes(), session: FullSessionID(sess.Info().ID),
 		list:  func() ([]termprocs.Proc, error) { return termprocs.List(sess.PID()) },
-		place: func(cwd string) (agenthist.Place, bool) { return typedPlace(context.Background(), cwd) },
-		alive: launchAlive,
+		place: placeOf,
+		alive: launchAlive, resume: resumeOf(sess),
 	}
 	w.follow(sess)
 }

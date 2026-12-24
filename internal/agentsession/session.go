@@ -2,6 +2,7 @@ package agentsession
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"github.com/charmbracelet/x/vt"
 	"github.com/charmbracelet/x/xpty"
 
+	"github.com/homeend/gigagit/internal/progresume"
 	"github.com/homeend/gigagit/internal/progstatus"
 )
 
@@ -53,6 +55,7 @@ type Session struct {
 	sig     Signals            // the title/progress osc recorded; under sigMu
 	status  progstatus.Records // what the program reported, sig.Status is its copy; under sigMu
 	clip    Clip               // the last OSC 52 write; under sigMu
+	token   string             // signs the child's resume reports (progresume.TokenEnv)
 	job     uintptr            // Windows job object handle; 0 elsewhere
 }
 
@@ -74,7 +77,9 @@ func start(id ID, spec StartSpec) (*Session, error) {
 	if spec.Cwd != "" {
 		cmd.Dir = spec.Cwd
 	}
-	cmd.Env = append(statusEnv(append(childEnv(os.Environ()), spec.Env...)), "GG_SESSION_ID="+ProcTag()+"/"+string(id), "TERM=xterm-256color")
+	token := rand.Text()
+	cmd.Env = append(statusEnv(append(childEnv(os.Environ()), spec.Env...)), "GG_SESSION_ID="+ProcTag()+"/"+string(id), "TERM=xterm-256color",
+		progresume.TokenEnv+"="+token)
 	var trace, traceEv *os.File
 	if spec.TracePath != "" {
 		if trace, err = os.Create(spec.TracePath); err != nil {
@@ -110,6 +115,7 @@ func start(id ID, spec StartSpec) (*Session, error) {
 		done:    make(chan struct{}),
 		outDone: make(chan struct{}),
 		sig:     Signals{Progress: -1},
+		token:   token,
 	}
 	// Callbacks run inside emu.Write under the emulator's lock: store only.
 	emu.SetCallbacks(vt.Callbacks{
@@ -176,6 +182,7 @@ func (s *Session) setMouseMode(m ansi.Mode, on bool) {
 // console must not hand ITS agent-channel identity (GG_SESSION_ID,
 // GG_MCP_URL, GG_SESSION_TOKEN, GG_PARENT_SESSION) on, nor a GG_SESSION_TO
 // an IDE terminal exported: an agent gg starts steers the gg that hosts it.
+// The host's resume token is the host's: the child gets gg's own.
 func childEnv(env []string) []string {
 	out := make([]string, 0, len(env))
 	for _, kv := range env {
@@ -183,6 +190,7 @@ func childEnv(env []string) []string {
 		switch {
 		case k == "TMUX", k == "TMUX_PANE", k == "STY", k == "TERM",
 			k == "GG_SESSION_ID", k == "GG_MCP_URL", k == "GG_SESSION_TOKEN", k == "GG_PARENT_SESSION", k == "GG_SESSION_TO", k == "GG_LAUNCH_ID",
+			k == progresume.TokenEnv,
 			strings.HasPrefix(k, "ZELLIJ"):
 			continue
 		}
@@ -235,6 +243,10 @@ func (s *Session) pumpOut() {
 			if len(s.osc.reports) > 0 {
 				s.applyStatus(s.osc.reports)
 				s.osc.reports = s.osc.reports[:0]
+			}
+			if len(s.osc.resumes) > 0 {
+				s.applyResume(s.osc.resumes)
+				s.osc.resumes = s.osc.resumes[:0]
 			}
 			if s.osc.clipChanged {
 				s.osc.clipChanged = false
@@ -393,6 +405,24 @@ func (s *Session) Signals() Signals {
 	s.sigMu.Lock()
 	defer s.sigMu.Unlock()
 	return s.sig
+}
+
+// applyResume keeps the last resume command that is signed with this
+// session's token, and whether it was taken back since. A report older than
+// what is known changes nothing.
+func (s *Session) applyResume(reports []string) {
+	s.sigMu.Lock()
+	defer s.sigMu.Unlock()
+	for _, r := range reports {
+		c, ok := progresume.Parse(r, s.token)
+		switch {
+		case !ok || c.Time < max(s.sig.Resume.Time, s.sig.ResumeGone.Time):
+		case len(c.Argv) > 0:
+			s.sig.Resume, s.sig.ResumeGone = c, progresume.Command{}
+		default:
+			s.sig.ResumeGone = c
+		}
+	}
 }
 
 // applyStatus folds status reports in, in order; nil = every record goes.
