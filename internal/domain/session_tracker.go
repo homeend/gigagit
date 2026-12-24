@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"slices"
 	"time"
 
@@ -97,7 +98,7 @@ func (t *sessionTracker) Step(rd agentstate.Reading, info agentsession.Info, las
 	}
 	ask := ""
 	if st == agentstate.Question && d.sure {
-		ask = d.Asks + " " + d.Message
+		ask = fmt.Sprint(rd.Program.AskSeq, d.Asks, " ", d.Message)
 	}
 	// One dialog answered and the next one up, with nothing seen in between.
 	another := st == agentstate.Question && prev.State == st && t.ask != "" && ask != "" && ask != t.ask
@@ -106,8 +107,15 @@ func (t *sessionTracker) Step(rd agentstate.Reading, info agentsession.Info, las
 	}
 	if st != agentstate.Unknown && (st != prev.State || another) {
 		next.State, next.Since, next.ReadyAt = st, since, since
-		if st == agentstate.Waiting {
+		switch {
+		case st == agentstate.Waiting && d.sure && prev.State != agentstate.Working:
+			// Not after work: an agent that starts up says idle before it
+			// takes the prompt it was started with.
+			next.ReadyAt = since.Add(tm.idleSettle)
+		case st == agentstate.Waiting:
 			next.ReadyAt = since.Add(hold)
+		case st == agentstate.Question && d.sure:
+			next.ReadyAt = since.Add(tm.titleSettle) // the dialog may not be drawn yet
 		}
 		changed = true
 		switch {
@@ -118,6 +126,10 @@ func (t *sessionTracker) Step(rd agentstate.Reading, info agentsession.Info, las
 		case st == agentstate.Waiting && prev.State == agentstate.Working && since.Sub(info.Started) >= tm.grace:
 			note("idle", 0, false)
 		}
+	} else if st == agentstate.Waiting && prev.Background > 0 && next.Background == 0 {
+		// Its last background task ended and it did not go on: only now is
+		// there nothing left to wait for.
+		next.ReadyAt = now.Add(tm.idleSettle)
 	} else if t.pendingQ && trusted {
 		// The question that opened inside the grace is still up: the user
 		// must hear about it (a trust dialog at start).

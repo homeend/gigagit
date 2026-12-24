@@ -28,8 +28,8 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
 - Claude's `/model` list no longer counts as a question.
 - A question whose choices have a line of description offers all of them, not
   only the first.
-- A second dialog right after the first is announced, and `agent_wait` returns
-  it.
+- A second dialog right after the first is announced when the agent reports it,
+  and `agent_wait` returns it.
 - Codex's spinner no longer becomes part of the conversation's name in the
   `alt+r` window.
 

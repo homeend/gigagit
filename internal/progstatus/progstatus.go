@@ -7,6 +7,7 @@ package progstatus
 
 import (
 	"encoding/base64"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -170,6 +171,7 @@ func text(v string, encoded, decoded int) (string, bool) {
 type Records struct {
 	list    []Report // least recently updated first
 	rootSeq uint64
+	askSeq  uint64
 }
 
 // Apply takes one parsed report: it replaces its record whole, or clears it
@@ -183,6 +185,10 @@ func (r *Records) Apply(rep Report) {
 			return rep.ID == "" || o.ID == rep.ID || strings.HasPrefix(o.ID, rep.ID+"/")
 		})
 		return
+	}
+	asked := slices.ContainsFunc(r.list, func(o Report) bool { return o.ID == rep.ID && o.State == Blocked })
+	if rep.State == Blocked && !asked {
+		r.askSeq++
 	}
 	r.drop(func(o Report) bool { return o.ID == rep.ID })
 	if len(r.list) >= maxRecords {
@@ -216,6 +222,9 @@ type Set struct {
 	// RootSeq counts what was said about the root, a clear included: a new
 	// number is a new word from the program.
 	RootSeq uint64
+	// AskSeq counts the times a record became blocked: a new number is a new
+	// question, also one that reads like the last.
+	AskSeq uint64
 }
 
 // Any reports whether a record exists.
@@ -223,7 +232,7 @@ func (s Set) Any() bool { return s.Root.State != "" || len(s.Children) > 0 }
 
 // Set copies the current records.
 func (r *Records) Set() Set {
-	s := Set{RootSeq: r.rootSeq}
+	s := Set{RootSeq: r.rootSeq, AskSeq: r.askSeq}
 	for _, o := range r.list {
 		if o.ID == "" {
 			s.Root = o

@@ -283,3 +283,29 @@ func TestAgentWaitZeroReadyAtFallsBackToIdleSettle(t *testing.T) {
 		t.Fatalf("delivered before idleSettle: %+v after %v", res, time.Since(start))
 	}
 }
+
+// An idle is returned again when it becomes ready anew (its last background
+// task ended), and a question only once its dialog can be on the screen.
+func TestAgentWaitReadyAnew(t *testing.T) {
+	ov, w1, _, s1, _, w := waitFixture(t)
+	start := time.Now()
+	act := SessionActivity{State: ActivityIdle, Since: start, ReadyAt: start, AgentSaid: AgentSaid{Background: 1}}
+	setStatic(w, s1.Info().ID, act)
+	if res := doWait(t, ov, w1, "idle", time.Second); res.Event != "idle" || res.Background != 1 {
+		t.Fatalf("%+v", res)
+	}
+	if res := doWait(t, ov, w1, "idle", time.Second); !res.TimedOut {
+		t.Fatalf("returned twice: %+v", res)
+	}
+	act.ReadyAt, act.Background = time.Now().Add(100*time.Millisecond), 0
+	setStatic(w, s1.Info().ID, act)
+	if res := doWait(t, ov, w1, "idle", 2*time.Second); res.Event != "idle" || res.Background != 0 {
+		t.Fatalf("%+v", res)
+	}
+
+	start = time.Now()
+	setStatic(w, s1.Info().ID, SessionActivity{State: ActivityQuestion, Since: start, ReadyAt: start.Add(300 * time.Millisecond)})
+	if res := doWait(t, ov, w1, "question", 2*time.Second); res.Event != "question" || time.Since(start) < 300*time.Millisecond {
+		t.Fatalf("%+v after %v", res, time.Since(start))
+	}
+}

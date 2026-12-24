@@ -13,7 +13,6 @@ import (
 	"github.com/homeend/gigagit/internal/agentsession"
 	"github.com/homeend/gigagit/internal/agentstate"
 	"github.com/homeend/gigagit/internal/progstatus"
-	"github.com/homeend/gigagit/internal/termprocs"
 )
 
 // agentRun plays a session: what it reported, what its screen shows, what gg
@@ -341,6 +340,89 @@ func TestSecondReportedDialogIsNew(t *testing.T) {
 	}
 }
 
+// Also when both read the same, or say nothing at all.
+func TestSecondDialogOfTheSameText(t *testing.T) {
+	t.Parallel()
+	r := newRun(t, "codex").report("state=blocked:app=codex:kind=permission")
+	first := r.want(actStreaming, ActivityQuestion)
+	r.report("state=working:app=codex", "state=blocked:app=codex:kind=permission")
+	if act := r.want(actStreaming, ActivityQuestion); !act.Since.After(first.Since) {
+		t.Fatalf("%+v", act)
+	}
+	if r.notes != "question,question," {
+		t.Fatalf("notices %q", r.notes)
+	}
+}
+
+// A list the agent wrote is not the choices of a dialog that is not drawn yet,
+// or that has none: a parent would press a key for something else.
+func TestTranscriptListIsNoChoice(t *testing.T) {
+	t.Parallel()
+	r := newRun(t, "claude").report("state=blocked:" + claudeBase + ":kind=permission:msg=" + msg64("approve Bash: rm x"))
+	act := r.see(0, "1. Delete the branch\n2. Keep it\n────────────────────\n")
+	if act.State != ActivityQuestion || len(act.Options) != 0 {
+		t.Fatalf("%+v", act)
+	}
+	if !act.ReadyAt.Equal(act.Since.Add(trkTiming.titleSettle)) {
+		t.Fatal("a parent must not be told before the dialog can be drawn")
+	}
+	if act = r.see(100*time.Millisecond, actQuestion); len(act.Options) == 0 {
+		t.Fatal("the drawn dialog has choices")
+	}
+}
+
+// What the agent just said is believed over a screen that stood still before.
+func TestNewReportBeatsAnOldScreen(t *testing.T) {
+	t.Parallel()
+	r := newRun(t, "claude").report("state=working:"+claudeBase, "state=working:id=server")
+	r.want(actWorking, ActivityWorking)
+	r.report("state=done:" + claudeBase)
+	r.want(actIdle, ActivityIdle)
+	r.see(time.Minute, actIdle)
+	r.report("state=working:" + claudeBase)
+	if act := r.see(0, actIdle); act.State != ActivityWorking {
+		t.Fatalf("a new turn: %+v", act)
+	}
+
+	r = newRun(t, "claude").report("state=blocked:" + claudeBase + ":kind=permission")
+	r.want(actQuestion, ActivityQuestion)
+	r.see(time.Minute, actQuestion)
+	r.report("state=working:" + claudeBase)
+	if act := r.see(0, actQuestion); act.State != ActivityWorking {
+		t.Fatalf("an approved dialog: %+v", act)
+	}
+}
+
+// Repeating itself is no news: the idle beside a background task stands.
+func TestRepeatedReportIsNoNews(t *testing.T) {
+	t.Parallel()
+	r := background(t)
+	r.report("state=working:" + claudeBase + ":msg=" + msg64("1 shell still running"))
+	if act := r.see(0, actIdle); act.State != ActivityIdle || r.notes != "idle," {
+		t.Fatalf("%+v, notices %q", act, r.notes)
+	}
+}
+
+func TestIdleSettles(t *testing.T) {
+	t.Parallel()
+	r := newRun(t, "claude").report("state=idle:" + claudeBase)
+	if act := r.see(0, actIdle); !act.ReadyAt.Equal(act.Since.Add(trkTiming.idleSettle)) {
+		t.Fatalf("before any work: %+v", act)
+	}
+	r.report("state=working:"+claudeBase, "state=working:id=server")
+	r.want(actWorking, ActivityWorking)
+	r.report("state=done:" + claudeBase)
+	idle := r.want(actIdle, ActivityIdle)
+	if !idle.ReadyAt.Equal(idle.Since.Add(trkTiming.titleSettle)) {
+		t.Fatalf("after work: %+v", idle)
+	}
+	r.report("state=clear:id=server")
+	act := r.see(time.Minute, actIdle)
+	if !act.Since.Equal(idle.Since) || !act.ReadyAt.Equal(r.now.Add(trkTiming.idleSettle)) {
+		t.Fatalf("its last background task ended: %+v", act)
+	}
+}
+
 // Reports taken back: the screen decides again.
 func TestClearedReports(t *testing.T) {
 	t.Parallel()
@@ -430,7 +512,7 @@ func TestTerminalReportGoesWithTheProgram(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	go dropGoneStatus(sess, func() ([]termprocs.Proc, error) { return termprocs.List(sess.PID()) }, 50*time.Millisecond)
+	go dropGoneStatus(sess, 50*time.Millisecond)
 	any := func() bool { return sess.Signals().Status.Any() }
 	sess.SendText("sh -c 'printf \"\\033]7501;state=working\\007\"; sleep 77; :'\r")
 	eventually(t, "the report", any)
@@ -442,11 +524,33 @@ func TestTerminalReportGoesWithTheProgram(t *testing.T) {
 	eventually(t, "the report to go", func() bool { return !any() })
 }
 
+// The shell replaced by the agent is the agent.
+func TestReportOfAReplacedShell(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("needs termprocs")
+	}
+	m := agentsession.NewManager()
+	defer m.KillAll(context.Background())
+	sess, err := m.Start(agentsession.StartSpec{Terminal: true, Dir: t.TempDir(), Argv: []string{"sh", "-i"}, Env: []string{"PS1=$ "}, Cols: 80, Rows: 24})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go dropGoneStatus(sess, 50*time.Millisecond)
+	time.Sleep(300 * time.Millisecond) // the first look
+	sess.SendText("exec sh -c 'printf \"\\033]7501;state=working\\007\"; while :; do read x; done'\r")
+	any := func() bool { return sess.Signals().Status.Any() }
+	eventually(t, "the report", any)
+	time.Sleep(400 * time.Millisecond)
+	if !any() {
+		t.Fatal("dropped while its program runs")
+	}
+}
+
 func TestProgramOf(t *testing.T) {
 	t.Parallel()
 	r := newRun(t, "claude").report("state=working:msg="+msg64("root"), "state=blocked:id=a:kind=auth:app=x:msg="+msg64("a"),
 		"state=blocked:id=b:kind=permission:msg="+msg64("b"), "state=working:id=c", "state=done:id=d")
-	if got, want := programOf(r.records.Set()), (agentstate.Program{Any: true, Root: "working", RootSeq: 1, Blocked: true, Kind: "permission", Msg: "b", Background: 1, App: "x"}); got != want {
+	if got, want := programOf(r.records.Set()), (agentstate.Program{Any: true, Root: "working", RootSeq: 1, AskSeq: 2, Blocked: true, Kind: "permission", Msg: "b", Background: 1, App: "x"}); got != want {
 		t.Fatalf("got %+v", got)
 	}
 	r.report("state=blocked:kind=question:msg=" + msg64("root asks"))

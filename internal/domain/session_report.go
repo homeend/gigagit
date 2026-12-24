@@ -38,7 +38,7 @@ func cleanStatusMessage(s string) string {
 
 // programOf reduces a session's records to what state detection reads.
 func programOf(set progstatus.Set) agentstate.Program {
-	p := agentstate.Program{Any: set.Any(), Root: set.Root.State, RootSeq: set.RootSeq, App: set.Root.App, Msg: set.Root.Msg}
+	p := agentstate.Program{Any: set.Any(), Root: set.Root.State, RootSeq: set.RootSeq, AskSeq: set.AskSeq, App: set.Root.App, Msg: set.Root.Msg}
 	var ask *progstatus.Report
 	for i, c := range set.Children {
 		switch c.State {
@@ -65,21 +65,29 @@ func programOf(set progstatus.Set) agentstate.Program {
 // is gone: one that was killed never takes its report back, and few shells
 // announce their prompt. Two looks in a row must find no program on the
 // terminal; where the system cannot tell, the report stands.
-func dropGoneStatus(sess *AgentSession, list func() ([]termprocs.Proc, error), every time.Duration) {
+//
+// The shell itself is never such a program, unless it was replaced (`exec
+// claude`): its command line is no longer the one of the first look, by when
+// a start file that replaces the shell has run.
+func dropGoneStatus(sess *AgentSession, every time.Duration) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	gone := 0
+	var shell []string
 	for {
 		select {
 		case <-sess.Done():
 			return
 		case <-tick.C:
 		}
+		if shell == nil {
+			shell, _ = termprocs.Args(sess.PID())
+		}
 		if !sess.Signals().Status.Any() {
 			gone = 0
 			continue
 		}
-		ps, err := list()
+		ps, err := termprocs.List(sess.PID())
 		switch {
 		case errors.Is(err, termprocs.ErrUnsupported):
 			return
@@ -87,9 +95,13 @@ func dropGoneStatus(sess *AgentSession, list func() ([]termprocs.Proc, error), e
 			gone = 0
 		default:
 			gone++
+			if now, err := termprocs.Args(sess.PID()); err == nil && shell != nil && !slices.Equal(now, shell) {
+				gone = 0
+			}
 		}
-		if gone == 2 {
+		if gone >= 2 {
 			sess.DropStatus()
+			gone = 0
 		}
 	}
 }
@@ -122,6 +134,9 @@ type reportArbiter struct {
 	tail      string // the screen without its spinner, and since when it reads so
 	tailSince time.Time
 
+	said      said // what the agent says, and since when
+	saidSince time.Time
+
 	over    agentstate.State // the screen's state that is believed over a "working" report
 	overSeq uint64           // the root report it was decided under
 
@@ -131,11 +146,21 @@ type reportArbiter struct {
 	deadSeq   uint64
 }
 
+// said is what makes an agent's report a new one: repeating it is no news.
+type said struct {
+	root, msg string
+	blocked   bool
+	askSeq    uint64
+}
+
 func (a *reportArbiter) decide(rd agentstate.Reading, now time.Time) decision {
 	if rd.StallKey != a.tail || a.tailSince.IsZero() {
 		a.tail, a.tailSince = rd.StallKey, now
 	}
 	p := rd.Program
+	if s := (said{p.Root, p.Msg, p.Blocked, p.AskSeq}); s != a.said || a.saidSince.IsZero() {
+		a.said, a.saidSince = s, now
+	}
 	d := decision{Reading: rd, AgentSaid: AgentSaid{Background: p.Background}}
 	if a.dead && p.RootSeq == a.deadSeq {
 		return d
@@ -173,7 +198,8 @@ func (a *reportArbiter) decide(rd agentstate.Reading, now time.Time) decision {
 
 // weighWorking decides whether the screen is believed over "working": it
 // shows a dialog, or an idle prompt beside a background task, and nothing on
-// it has moved for reportDoubt. Once believed it holds while the screen
+// it has moved for reportDoubt since the agent last said something new (its
+// next screen may not be drawn yet). Once believed it holds while the screen
 // reads the same (typing into the prompt changes the screen, not the state)
 // and the agent says nothing new.
 func (a *reportArbiter) weighWorking(rd agentstate.Reading, now time.Time) {
@@ -184,7 +210,7 @@ func (a *reportArbiter) weighWorking(rd agentstate.Reading, now time.Time) {
 			a.over = agentstate.Unknown
 		}
 	}
-	if a.over != agentstate.Unknown || now.Sub(a.tailSince) < reportDoubt {
+	if a.over != agentstate.Unknown || now.Sub(a.tailSince) < reportDoubt || now.Sub(a.saidSince) < reportDoubt {
 		return
 	}
 	if rd.State == agentstate.Question || (rd.State == agentstate.Waiting && p.Background > 0) {

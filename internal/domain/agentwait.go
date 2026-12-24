@@ -206,14 +206,14 @@ func nextWaitEvent(w *StateWatcher, caller, id string, want map[string]bool, now
 	if !classified || !a.Since.After(lastIn) {
 		return AgentWaitResult{}, false, nil
 	}
-	if want["question"] && a.State == ActivityQuestion && !m.questionSince.Equal(a.Since) {
+	if want["question"] && a.State == ActivityQuestion && !now.Before(a.ReadyAt) && !m.questionSince.Equal(a.Since) {
 		m.questionSince = a.Since
 		r.setMark(caller, id, m)
 		res.Event, res.Options = "question", a.Options
 		return res, true, nil
 	}
-	if want["idle"] && a.State == ActivityIdle && !now.Before(readyAt(a, settle)) && !m.idleSince.Equal(a.Since) {
-		m.idleSince = a.Since
+	if want["idle"] && a.State == ActivityIdle && !now.Before(readyAt(a, settle)) && !m.idleReady.Equal(readyAt(a, settle)) {
+		m.idleReady = readyAt(a, settle)
 		r.setMark(caller, id, m)
 		res.Event = "idle"
 		return res, true, nil

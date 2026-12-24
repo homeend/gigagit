@@ -4592,7 +4592,9 @@ evidence per agent), plan `docs/superpowers/plans/2026-12-24-agent-program-statu
   first verdict, and the exceptions need both). `reportArbiter.decide`, inside
   `sessionTracker.Step`: blocked (root or child) → question; root working →
   working; idle/done/error → idle (`Failed` on error). Exceptions, after
-  `reportDoubt` 5 s of an unchanged tail: root working + a child working + idle
+  `reportDoubt` 5 s of an unchanged tail AND nothing new said (`said`; a
+  repeated report is no news, a new one may come before its screen is drawn):
+  root working + a child working + idle
   screen → idle with `Background` (latched until the screen stops reading idle,
   a new root report, or the children end, so typing into the prompt does not
   flip it); root working + a dialog on screen → question (Claude's `--add-dir`
@@ -4600,13 +4602,21 @@ evidence per agent), plan `docs/superpowers/plans/2026-12-24-agent-program-statu
   "finished" report means the reports stopped: the screen decides until the
   next root report. A child working under a finished root is only a count (a dev
   server keeps one all session).
-- **Over time**: a reported idle holds `titleSettle`; a reported question skips
-  the start grace; a second reported dialog (other `Asks`/`Message`) without
+- **Over time**: a reported idle after work holds `titleSettle` (one at start-up
+  is ready only after `idleSettle`: agents say idle before they take their
+  prompt); a reported question skips the start grace; a second reported dialog
+  (other `Asks`/`Message`, or `AskSeq`: a record became blocked again) without
   anything seen in between restarts `Since` and posts again.
+- **`agent_wait`**: a reported question is returned `titleSettle` after it
+  began, so its dialog is drawn; its options come from the screen only when the
+  screen reads as a dialog or a numbered row carries the cursor (never a list
+  in the transcript). An idle is marked delivered by its `ReadyAt`, which moves
+  when the last background task ends without a new turn: one more event.
 - **Programs without a profile** (terminals, custom commands): classified while
   `Signals().Status.Any()`, by `agentstate.ForApp(app)`. `dropGoneStatus` clears
   a terminal's records after two looks without a foreground program (a killed
-  agent never clears its own); needs `termprocs`, elsewhere the report stands.
+  agent never clears its own; a shell replaced by `exec` counts as the program,
+  told by its changed command line); needs `termprocs`, elsewhere the report stands.
 - **`AgentSaid`** (`asks`, `message`, `failed`, `background`) is embedded in
   `SessionActivity`, `ActivityNotice`, the agent verbs' results and the page's
   wire rows. `message` is untrusted: `cleanStatusMessage` makes it one line of

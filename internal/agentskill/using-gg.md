@@ -1428,7 +1428,9 @@ except `gg agent list`, which lists the sessions of the running gg TUIs.
   `agent_report`, text included), `exit` (with `exit_code`), `question`
   (with `options` — answer with `agent_send`; `asks: auth` → tell the
   user), `idle` (its turn ended without a report — read `agent_screen`;
-  with `background` above 0 its work may still be running: wait again). Without `id`: any worker you
+  with `background` above 0 its work may still be running: wait again, a
+  new `idle` comes when the last task ends; timed out and still idle, read
+  `agent_screen`: a server never ends). Without `id`: any worker you
   started directly. Each event comes once; an `idle` or `question` only if
   it began after the last input to that worker. An `exit` ends every wait,
   whatever `until` asked — a dead worker reports nothing more.
@@ -1439,7 +1441,7 @@ except `gg agent list`, which lists the sessions of the running gg TUIs.
   call again; with an `id` it carries the worker's `state` (`running` /
   `exited`) and `activity`. A turn too short for gg to see it working
   (a fraction of a second) ends without an `idle`: a `timed_out` whose
-  `activity` is `idle` after you sent something — read `agent_screen`.
+  `activity` is `idle` — read `agent_screen`.
   The CLI exits 0 on an event, 3 on a timeout. A wait that was killed
   outright can swallow one event — if a worker seems silent for long,
   look at `agent_list` (`report_at`, `state`) or `agent_screen`.

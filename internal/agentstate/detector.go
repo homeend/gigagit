@@ -22,6 +22,7 @@ type Program struct {
 	Any     bool   // it has reported, and not taken everything back
 	Root    string // its own state: idle, working, blocked, done, error; "" none
 	RootSeq uint64 // a new number is a new word about the root
+	AskSeq  uint64 // a new number is a new question
 	// Blocked: the program or one of its parts waits for the user; Kind says
 	// for what (permission, question, auth, "" not said).
 	Blocked    bool
@@ -78,8 +79,13 @@ func (p Profile) Read(o Observation) Reading {
 		v = p.Detector.Read(o)
 	}
 	rd := Reading{Verdict: v, StepFor: StepDuration(o.Lines), StallKey: StallKey(o.Lines), Dedicated: p.Dedicated, Program: o.Program}
-	if v.State == Question || o.Program.Blocked {
+	switch {
+	case v.State == Question:
 		rd.Options = DialogOptions(o.Text, o.Lines)
+	case o.Program.Blocked && slices.ContainsFunc(o.Lines, cursorNumberedRe.MatchString):
+		// No dialog the rules know, perhaps none yet: a list in the
+		// transcript must not pass for its choices.
+		rd.Options = Options(o.Lines)
 	}
 	return rd
 }
