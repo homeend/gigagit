@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -285,14 +286,23 @@ func (p *agentStartPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 			return nm.(Model), cmd
 		}
 	default:
-		if len(key) == 1 && key[0] >= '1' && key[0] <= '9' {
-			if i := int(key[0] - '1'); i < len(p.cmds) {
-				nm, cmd := p.choose(m, p.cmds[i])
+		for i, tc := range p.cmds {
+			if d := agentDigit(i); d != "" && key == d {
+				nm, cmd := p.choose(m, tc)
 				return nm.(Model), cmd
 			}
 		}
 	}
 	return m, nil
+}
+
+// agentDigit is the key that picks row i of the chooser, and the number the
+// row shows: 1…9, then 0 for the tenth; "" past it.
+func agentDigit(i int) string {
+	if i > 9 {
+		return ""
+	}
+	return strconv.Itoa((i + 1) % 10)
 }
 
 func (p *agentStartPopup) render(m Model, below string) string {
@@ -327,17 +337,65 @@ func (p *agentStartPopup) render(m Model, below string) string {
 		lines = []string{i18n.T("Start agent in %s", shortWorktreeName(p.worktree)), ""}
 		s := st()
 		for i, tc := range p.cmds {
-			row := fmt.Sprintf("%d  %s", i+1, tc.Name)
+			row := fmt.Sprintf("%1s  %s", agentDigit(i), tc.Name)
 			if i == p.sel {
 				lines = append(lines, s.selectedRow.Render(padRight("> "+row, textW)))
 			} else {
 				lines = append(lines, lipgloss.NewStyle().Render("  "+row))
 			}
 		}
-		lines = append(lines, "", i18n.T("[enter/1-9] start  [esc] cancel"))
+		lines = append(lines, "", i18n.T("[enter/1-9/0] start  [esc] cancel"))
 	}
 	box := popupBox(inner, strings.Join(lines, "\n"))
 	return overlayCenter(clipToHeight(below, h), box, w, h)
+}
+
+// sessionTargetPath is the worktree the focused Branches / Worktrees row can
+// start an agent or a terminal in: a Worktrees row's own, a branch's when it
+// is checked out in one, a detached worktree's. ok is false on every other
+// row (a session or task sub-row, a branch no worktree has) and panel. The
+// `.` menu rows, the A / T keys and their footer hints all ask it.
+func (m Model) sessionTargetPath() (string, bool) {
+	switch m.focus {
+	case panelWorktrees:
+		wt, ok := m.selectedWorktree()
+		return wt.Path, ok && wt.Path != ""
+	case panelBranches:
+		if w, ok := m.selectedDetachedWorktree(); ok {
+			return w.Path, true
+		}
+		if b, ok := m.selectedBranch(); ok {
+			path, ok := m.worktreePathOf(b.Name)
+			return path, ok && path != ""
+		}
+	}
+	return "", false
+}
+
+// canStartSessionHere gates A / T: the focused row names a worktree.
+func (m Model) canStartSessionHere() bool {
+	if !m.opsIdle() {
+		return false
+	}
+	_, ok := m.sessionTargetPath()
+	return ok
+}
+
+// startSessionKey is A (Start agent) and T (Open terminal) on the Branches
+// and Worktrees tabs; a row with no worktree says why nothing starts.
+func (m Model) startSessionKey(terminal bool) (tea.Model, tea.Cmd) {
+	if (m.focus != panelBranches && m.focus != panelWorktrees) || !m.opsIdle() {
+		return m, nil
+	}
+	path, ok := m.sessionTargetPath()
+	if !ok {
+		m.statusMsg = i18n.T("no worktree on this row: pick a worktree, or a branch checked out in one")
+		return m, nil
+	}
+	if terminal {
+		return m.openTerminal(path)
+	}
+	return m.startAgentFor(path)
 }
 
 // sessionMenuRows are the Worktrees `.` menu's agent rows: Start agent on a
@@ -384,8 +442,8 @@ func (m Model) sessionMenuRows() []actionRow {
 	if m.focus != panelWorktrees {
 		return nil // a Branches row has its own, worktree-qualified rows (branchSessionRows)
 	}
-	if wt, ok := m.selectedWorktree(); ok && wt.Path != "" {
-		path := wt.Path
+	if path, ok := m.sessionTargetPath(); ok {
+		wt, _ := m.selectedWorktree()
 		rows := []actionRow{
 			{id: "start-agent", label: i18n.T("Start agent"), run: func(m Model) (tea.Model, tea.Cmd) {
 				return m.startAgentFor(path)
@@ -473,17 +531,9 @@ func (m Model) branchSessionRows() []actionRow {
 	if m.focus != panelBranches {
 		return nil
 	}
-	var path string
-	if w, ok := m.selectedDetachedWorktree(); ok {
-		path = w.Path // a detached worktree's own row names its checkout too
-	} else {
-		b, ok := m.selectedBranch()
-		if !ok {
-			return nil
-		}
-		if path, ok = m.worktreePathOf(b.Name); !ok || path == "" {
-			return nil
-		}
+	path, ok := m.sessionTargetPath()
+	if !ok {
+		return nil
 	}
 	name := shortWorktreeName(path)
 	return []actionRow{

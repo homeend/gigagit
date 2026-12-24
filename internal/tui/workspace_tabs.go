@@ -63,14 +63,14 @@ func (m Model) cursorRowMember(p panel) (member int, heading bool, path string, 
 
 // memberSwitchKey reports a key that ACTS ON THE ROW under the cursor
 // (the Branches/Worktrees row keys: enter, switch, branch, worktree,
-// delete, mark, rename, the session row keys, the . menu, go-to-worktree,
+// delete, mark, rename, start agent / terminal, the session row keys, the . menu, go-to-worktree,
 // solo, the per-group branch-filter slots) and so switches to the row's
 // member first. Every other key — navigation, focus moves, global actions
 // such as undo, push, commit, find current — acts on the repository on
 // screen and never switches.
 func memberSwitchKey(key string) bool {
 	switch key {
-	case "enter", ".", "s", "b", "B", "w", "W", "d", "D", "m", "e", "x", "X", "p", "ctrl+s", "ctrl+g",
+	case "enter", ".", "s", "b", "B", "w", "W", "d", "D", "m", "e", "x", "X", "p", "A", "T", "ctrl+s", "ctrl+g",
 		"alt+1", "alt+2", "alt+3", "alt+4", "alt+5":
 		return true
 	}

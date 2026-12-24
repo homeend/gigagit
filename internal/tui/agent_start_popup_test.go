@@ -3,6 +3,7 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -324,5 +325,42 @@ func TestStartAgentApprovalNamesTheHook(t *testing.T) {
 		if got := strings.Contains(m.View(), says); got != c.want {
 			t.Errorf("%q off=%v: shown=%v", c.command, c.off, got)
 		}
+	}
+}
+
+// 1…9 pick the first nine agents, 0 the tenth; a row past it has no number
+// and no key. The rows show the key that picks them.
+func TestStartAgentNumbersPickUpToTen(t *testing.T) {
+	m := loadedModel(t)
+	m.width, m.height = 120, 40
+	for i := range 11 {
+		m.cfg.Tools.Command = append(m.cfg.Tools.Command, config.ToolCommand{
+			Category: "session", Name: "Agent" + string(rune('A'+i)), Mode: "session", Command: "sleep 5" + strconv.Itoa(i),
+		})
+	}
+	open, _ := m.startAgentFor(m.currentWorktree)
+	view := open.View()
+	for _, want := range []string{"1  AgentA", "9  AgentI", "0  AgentJ", "   AgentK"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("chooser lacks %q:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "10  ") || strings.Contains(view, "1  AgentK") {
+		t.Errorf("a row shows a number no key types:\n%s", view)
+	}
+	for k, want := range map[string]string{"1": "AgentA", "9": "AgentI", "0": "AgentJ"} {
+		m, _ := m.startAgentFor(m.currentWorktree)
+		mm, _ := m.Update(keyMsg(k))
+		p, _ := mm.(Model).topLayer().(*agentStartPopup)
+		if p == nil || p.stage != stageApprove || p.pick.Name != want {
+			t.Errorf("%s: %+v, want %s waiting for approval", k, p, want)
+		}
+	}
+	// With fewer than ten agents 0 is no key.
+	m.cfg.Tools.Command = m.cfg.Tools.Command[:2]
+	m, _ = m.startAgentFor(m.currentWorktree)
+	mm, _ := m.Update(keyMsg("0"))
+	if p, _ := mm.(Model).topLayer().(*agentStartPopup); p == nil || p.stage != stageChoose {
+		t.Errorf("0 with two agents: %+v, want the list unchanged", p)
 	}
 }
