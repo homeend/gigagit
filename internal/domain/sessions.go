@@ -63,6 +63,7 @@ func Sessions() *agentsession.Manager {
 	defer sessionsMu.Unlock()
 	if sessionsMgr == nil {
 		sessionsMgr = agentsession.NewManager()
+		sessionsMgr.GuardKills(holdSessionLog)
 	}
 	return sessionsMgr
 }
@@ -72,6 +73,9 @@ func Sessions() *agentsession.Manager {
 // tokens, reports, wait marks) is keyed by session ids the new manager
 // hands out again from s1, so it is swapped for a fresh one too.
 func UseSessionManager(m *agentsession.Manager) func() {
+	if m != nil {
+		m.GuardKills(holdSessionLog)
+	}
 	sessionsMu.Lock()
 	prev := sessionsMgr
 	sessionsMgr = m

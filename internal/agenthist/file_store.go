@@ -111,6 +111,17 @@ func (s *FileStore) update(change func(*doc) (bool, error)) error {
 	return s.write(d)
 }
 
+// Hold keeps every writer out for a moment, waiting up to wait for one at
+// work; ok=false: the lock could not be had. Without a file there is nothing
+// to hold: a launch is stored before its agent starts, so no hook writes.
+func (s *FileStore) Hold(wait time.Duration) (release func(), ok bool) {
+	if _, err := os.Stat(s.path()); err != nil {
+		return func() {}, true
+	}
+	release, err := filelock.AcquireWithin(s.path()+".lock", wait)
+	return release, err == nil
+}
+
 // Load reads without the lock: a rename makes every read whole, and on
 // Windows filelock waits out the moment the two meet.
 func (s *FileStore) Load() ([]Launch, []Conversation, error) {

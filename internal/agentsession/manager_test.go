@@ -3,6 +3,7 @@ package agentsession
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -199,5 +200,36 @@ func TestKillAndRemove(t *testing.T) {
 	}
 	if _, ok := m.Get(b.Info().ID); ok {
 		t.Fatal("exited session still listed after KillAndRemove")
+	}
+}
+
+// The guard spans the signals of one kill call, and only runs for something
+// that runs.
+func TestKillsRunUnderTheGuard(t *testing.T) {
+	t.Parallel()
+	needSh(t)
+	m := NewManager()
+	var steps []string
+	m.GuardKills(func() func() {
+		steps = append(steps, "in")
+		return func() { steps = append(steps, "out") }
+	})
+	var ss []*Session
+	for range 3 {
+		s, err := m.Start(StartSpec{Dir: t.TempDir(), Argv: []string{"sh", "-c", "sleep 30"}, Cols: 40, Rows: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ss = append(ss, s)
+	}
+	_ = m.Kill(ss[0].Info().ID)
+	waitDone(t, ss[0])
+	_ = m.Kill(ss[0].Info().ID) // exited
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	m.KillAll(ctx)
+	m.KillAll(ctx) // nothing left
+	if got := strings.Join(steps, " "); got != "in out in out" {
+		t.Errorf("guard ran %q", got)
 	}
 }
