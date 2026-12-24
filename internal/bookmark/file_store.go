@@ -13,6 +13,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/homeend/gigagit/internal/clock"
+	"github.com/homeend/gigagit/internal/filelock"
 	"github.com/homeend/gigagit/internal/model"
 )
 
@@ -30,7 +31,7 @@ func (fs *FileStore) path() string { return filepath.Join(fs.root, "bookmarks.to
 
 func (fs *FileStore) read() index {
 	var idx index
-	data, err := os.ReadFile(fs.path())
+	data, err := filelock.ReadFile(fs.path())
 	if err != nil {
 		return idx
 	}
@@ -63,7 +64,7 @@ func (fs *FileStore) write(idx index) error {
 		os.Remove(name)
 		return err
 	}
-	if err := os.Rename(name, fs.path()); err != nil {
+	if err := filelock.Rename(name, fs.path()); err != nil {
 		os.Remove(name)
 		return err
 	}

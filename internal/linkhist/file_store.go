@@ -39,7 +39,7 @@ func (fs *FileStore) lockPath() string { return fs.path() + ".lock" }
 // from an empty base and silently destroy the whole store (the rule
 // internal/preview.FileStore.read already states).
 func (fs *FileStore) read() ([]Entry, error) {
-	data, err := os.ReadFile(fs.path())
+	data, err := filelock.ReadFile(fs.path())
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -77,7 +77,7 @@ func (fs *FileStore) write(es []Entry) error {
 		os.Remove(name)
 		return err
 	}
-	if err := os.Rename(name, fs.path()); err != nil {
+	if err := filelock.Rename(name, fs.path()); err != nil {
 		os.Remove(name)
 		return err
 	}

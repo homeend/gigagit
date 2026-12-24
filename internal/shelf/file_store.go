@@ -13,6 +13,7 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/homeend/gigagit/internal/clock"
+	"github.com/homeend/gigagit/internal/filelock"
 	"github.com/homeend/gigagit/internal/model"
 )
 
@@ -36,7 +37,7 @@ func (fs *FileStore) blobPath(sha string) string {
 
 func (fs *FileStore) read() index {
 	var idx index
-	data, err := os.ReadFile(fs.indexPath())
+	data, err := filelock.ReadFile(fs.indexPath())
 	if err != nil {
 		return idx
 	}
@@ -70,7 +71,7 @@ func (fs *FileStore) write(idx index) error {
 		os.Remove(name)
 		return err
 	}
-	if err := os.Rename(name, fs.indexPath()); err != nil {
+	if err := filelock.Rename(name, fs.indexPath()); err != nil {
 		os.Remove(name)
 		return err
 	}
@@ -124,7 +125,7 @@ func (fs *FileStore) writeBlob(data []byte) (string, error) {
 		return "", err
 	}
 	tmp.Close()
-	if err := os.Rename(name, fs.blobPath(sha)); err != nil {
+	if err := filelock.Rename(name, fs.blobPath(sha)); err != nil {
 		os.Remove(name)
 		return "", err
 	}
@@ -248,7 +249,7 @@ func (fs *FileStore) Get(entryID string) ([]byte, error) {
 	idx := fs.read()
 	for _, e := range idx.Entries {
 		if e.ID == entryID {
-			return os.ReadFile(fs.blobPath(e.SHA))
+			return filelock.ReadFile(fs.blobPath(e.SHA))
 		}
 	}
 	return nil, ErrNotFound
@@ -263,7 +264,7 @@ func (fs *FileStore) GetPatch(entryID string) ([]byte, error) {
 			if e.PatchSHA == "" {
 				return nil, ErrNoPatch
 			}
-			return os.ReadFile(fs.blobPath(e.PatchSHA))
+			return filelock.ReadFile(fs.blobPath(e.PatchSHA))
 		}
 	}
 	return nil, ErrNotFound

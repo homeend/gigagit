@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/homeend/gigagit/internal/filelock"
 )
 
 // LiveWindow is how stale a registry may get before it counts as belonging
@@ -64,7 +66,7 @@ func Write(dir, proc string, r Registry) error {
 		os.Remove(tmp.Name())
 		return err
 	}
-	if err := os.Rename(tmp.Name(), file(dir, proc)); err != nil {
+	if err := filelock.Rename(tmp.Name(), file(dir, proc)); err != nil {
 		os.Remove(tmp.Name())
 		return err
 	}
@@ -102,7 +104,7 @@ func Live(dir string) []Registry {
 			os.Remove(p)
 			continue
 		}
-		data, err := os.ReadFile(p)
+		data, err := filelock.ReadFile(p)
 		if err != nil {
 			continue
 		}
