@@ -42,9 +42,11 @@ var (
 		// Claude Code's own menus (2.1.289, captured live 2026-10-04): a
 		// server menu "Esc to back", the login screens "Press Esc to go
 		// back", /config "Esc to close" / "Esc to clear". Its permission
-		// dialogs say "Esc to cancel" — a question.
-		Own:      []string{`Esc to (?:go )?back\b`, `Esc to close\b`, `Esc to clear\b`},
-		Question: []string{`^❯ \d+\.`, `Esc to cancel`, `\(y/n\)`, `\[Y/n\]`, `Do you want to proceed`},
+		// dialogs say "Esc to cancel" — a question. 2.1.357 writes them all in
+		// lower case, and its /model list, numbered like a dialog, is told by
+		// what its footer offers (captured 2026-12-24).
+		Own:      []string{`(?i)esc to (?:go )?back\b`, `(?i)esc to close\b`, `(?i)esc to clear\b`, `to use this session only\b`},
+		Question: []string{`^❯ \d+\.`, `(?i)esc to cancel`, `\(y/n\)`, `\[Y/n\]`, `Do you want to proceed`},
 	}
 	codexScreen = ScreenPatterns{
 		Working: []string{`Working \(\d+`, `(?i)esc to interrupt`},
@@ -54,8 +56,10 @@ var (
 		// in the transcript also starts with › but is followed by other
 		// text. Captured live 2026-09-08 (codex 0.153.4).
 		// At startup (codex 0.160.0, captured 2026-10-03) the status line is
-		// not there yet: the box sits over "? for shortcuts".
-		Waiting:  []string{`^›[^\n]*\n[^\n]*· (?:/|[A-Za-z]:)`, `^›[^\n]*\n\s*\? for shortcuts`},
+		// not there yet: the box sits over "? for shortcuts". In a terminal
+		// that does not tell its background colour, 0.180 draws the box
+		// between two rules (captured 2026-12-24).
+		Waiting:  []string{`^›[^\n]*\n[^\n]*· (?:/|[A-Za-z]:)`, `^›[^\n]*\n\s*\? for shortcuts`, `^─{8,}\n›[^\n]*\n─{8,}`},
 		Question: []string{`\(y/n\)`, `\[Y/n\]`, `Press Enter`, `^\s*[›>] \d+\.`},
 	}
 	// Antigravity CLI 1.2.15, captured live from gg's emulator 2026-10-03: a
