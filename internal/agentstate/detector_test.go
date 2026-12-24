@@ -90,7 +90,7 @@ func TestWithScreen(t *testing.T) {
 
 func TestKnown(t *testing.T) {
 	t.Parallel()
-	for _, id := range []string{"claude", "codex", "junie", "kimi", "antigravity"} {
+	for _, id := range []string{"claude", "codex", "junie", "kimi", "antigravity", "pi"} {
 		if !Known(id) || ForAgent(id).Dedicated != true {
 			t.Errorf("%s not known", id)
 		}

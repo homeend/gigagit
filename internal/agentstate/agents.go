@@ -18,6 +18,7 @@ var agents = map[string]recipe{
 	"kimi":        {signals: []Detector{ProgressReport{}}, screen: kimiScreen},
 	"junie":       {screen: junieScreen},
 	"antigravity": {screen: agyScreen},
+	"pi":          {screen: piScreen},
 	"":            {screen: genericScreen},
 }
 
@@ -83,6 +84,18 @@ var (
 		Working:  []string{`^[🌑🌒🌓🌔🌕🌖🌗🌘] `, `Retrying \(\d+/\d+\)`},
 		Waiting:  []string{`^│ >[^\n]*\n╰`},
 		Question: []string{`Trust this folder\?`, `Enter select`, `Esc exit`},
+	}
+	// Pi 1.11.0, captured live from gg's emulator 2026-12-24: the input stands
+	// between two rules with the folder under them, and the spinner IN the
+	// upper rule ("── ⠙ Working ───", also for a retry or a compaction). A
+	// dialog takes the input's place, so an idle input is told by its few
+	// lines: a dialog has three or more. A longer unsent message, and Pi's own
+	// menus, match nothing and keep the session's state (Own reads the last
+	// line only, which is always Pi's usage line).
+	piScreen = ScreenPatterns{
+		Working:  []string{`^─+ [⠁-⣿] `},
+		Waiting:  []string{`^─{8,}\n(?:[^\n]*\n){0,2}─{8,}\n(?:[~/]|[A-Za-z]:)`},
+		Question: []string{`^↑↓ navigate\s+enter select\b`, `^enter submit\s+escape`},
 	}
 	genericScreen = ScreenPatterns{
 		Waiting:  []string{`^[❯›>$]\s*$`},

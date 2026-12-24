@@ -279,7 +279,7 @@ func TestClassifyJunieAndKimi(t *testing.T) {
 }
 
 func TestKnownAndGenericFallback(t *testing.T) {
-	for _, id := range []string{"claude", "codex", "junie", "kimi", "antigravity"} {
+	for _, id := range []string{"claude", "codex", "junie", "kimi", "antigravity", "pi"} {
 		if !Known(id) {
 			t.Errorf("%s has no rules", id)
 		}
