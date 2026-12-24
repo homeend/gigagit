@@ -9,12 +9,11 @@ search in it and enter. It should take one key, and one more to pick the agent.
   worktree. The same as the `.` menu's Open terminal.
 - **`A`** there: the Start agent popup for the row's worktree. The same as the
   `.` menu's Start agent.
-- **In the popup a number starts the agent at once**, unnamed: `1`–`9`, and `0`
-  the tenth, whose row reads `0`. Rows past the tenth carry no number.
-- **`enter` on a row asks for the optional name first**, as before; so does a
-  list of one agent, which opens on that step.
-- A command that has not run in this repository still asks for approval, and
-  starts from there when a number picked it.
+- **In the popup a number picks the agent**, with no arrows and no enter.
+  `1`–`9` did so already; `0` now picks the tenth, and its row reads `0`. Rows
+  past the tenth carry no number.
+- What follows the pick is unchanged: the approval box for a command that has
+  not run in this repository, then the optional name.
 
 Rows with a worktree: every Worktrees row; a Branches row whose branch is
 checked out in a worktree; a detached worktree's own row. On any other row of
@@ -28,7 +27,7 @@ row keys do. `A` on the Pull requests tab still searches pull requests.
 
 - Keys that start agent N straight from a tab (`alt+shift+digit`): dropped by the
   user; terminals send the layout's shifted symbol, not the digit.
-- gg web: no `T` / `A`, and a number in its dialog still leads to the name.
+- gg web: its dialog has 1–9 already and no `T` / `A`.
 
 ## Approaches
 
