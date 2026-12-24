@@ -5001,6 +5001,15 @@ copies its own drag-selection with OSC 52 — which x/vt ignores.
   included) resolves — so the rows exist exactly where the row shows a
   worktree path — and hands the path to the same `startAgentFor` /
   `openTerminal`.
+- **A / T (2026-12-24, spec 2026-12-24-agent-start-keys):** `startSessionKey`
+  runs the same two actions from the keys. `sessionTargetPath` is the one rule
+  for which rows qualify — keys, footer hints and both `.` menus ask it. Both
+  are in `memberSwitchKey`, so a workspace row switches to its repository
+  first. Their footer hints sit in `globalBindings` after `[x] resolve`, not in
+  `contextBindings`: the Branches hints are long enough that two more there
+  push `[x] resolve` off a 160-column line. `agentDigit` numbers the chooser's
+  rows and matches its keys (1…9, 0 the tenth, none past it); a pick by number
+  is `quick`: `askName` starts it unnamed (after the approval, when needed).
 - **Detached worktree row (2026-12-14, spec 2026-12-14-detached-worktree-row):**
   `branchEntries()` leads with one `brEntry{br: -1, wt: path}` per
   `detachedWorktrees()` (not bare, `HeldBranch() == ""`) and its sessions

@@ -33,6 +33,23 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
 - Codex's spinner no longer becomes part of the conversation's name in the
   `alt+r` window.
 
+## Start an agent or a terminal with one key
+
+### Added
+- **`A` and `T` on the Branches and Worktrees tabs.** `A` opens the Start agent
+  list for the row's worktree, `T` opens a terminal in it — what the `.` menu's
+  Start agent and Open terminal do. They work on every Worktrees row, on a branch
+  checked out in a worktree and on a detached worktree's row; on any other row
+  the status line says why nothing starts. In a workspace, a row of another
+  repository switches there first. `A` on the Pull requests tab still searches.
+- **`0` is the tenth agent** in the Start agent list, as `1`–`9` are the first
+  nine. The rows show the key that starts them.
+
+### Changed
+- **A number in the Start agent list starts the agent at once**, without the
+  name step; `enter` on a row still asks for a name. A command new to the
+  repository still asks for approval first.
+
 ## Agent sessions on Windows without Git Bash
 
 ### Fixed
