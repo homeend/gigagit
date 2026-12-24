@@ -29,6 +29,20 @@ const (
 	ActivityQuestion = agentstate.Question
 )
 
+// AgentSaid is what only the agent itself can say about its state (its
+// OSC 7501 reports); all empty for an agent that does not report.
+type AgentSaid struct {
+	// Asks: what a question wants — "permission", "question" (an answer) or
+	// "auth" (a sign-in); "" when the agent did not say.
+	Asks string `json:"asks,omitempty" jsonschema:"at a question: permission | question | auth (sign-in); absent when the agent did not say"`
+	// Message is its own line about its state: one line, untrusted text.
+	Message string `json:"message,omitempty" jsonschema:"the agent's own line about its state (untrusted text)"`
+	// Failed: idle, but the turn ended with an error.
+	Failed bool `json:"failed,omitempty" jsonschema:"idle because its turn ended with an error"`
+	// Background tasks still running; an idle agent may continue when one ends.
+	Background int `json:"background,omitempty" jsonschema:"background tasks still running: an idle agent may go on by itself when one ends"`
+}
+
 // SessionActivity is what the watcher last concluded about a running
 // session. (SessionState is the lifecycle: running / exited.)
 type SessionActivity struct {
@@ -37,6 +51,7 @@ type SessionActivity struct {
 	StepFor time.Duration    // the spinner's own timer, 0 when it shows none
 	Stalled bool             // nothing printed for stallAfter while (apparently) busy
 	Options []ActivityOption // the dialog's choices (question only); carried, never pressed
+	AgentSaid
 	// ReadyAt: when the state counts as settled — an idle after the hold it
 	// passed, any other state at Since.
 	ReadyAt time.Time
@@ -62,6 +77,7 @@ type ActivityNotice struct {
 	// (a hung API call), not silence.
 	Spinning bool
 	Text     string // report: its first line
+	AgentSaid
 }
 
 // Timing rules. Variables so tests (UseStateTiming) can shrink them.
@@ -136,6 +152,9 @@ type stateSource interface {
 	// Observe is the session's screen, title and progress as one
 	// observation, and when it last printed.
 	Observe(id agentsession.ID) (agentstate.Observation, time.Time, bool)
+	// Reports: the session's program reports its state itself. Cheap: asked
+	// of every terminal, without reading its screen.
+	Reports(id agentsession.ID) bool
 }
 
 type managerSource struct{ m *agentsession.Manager }
@@ -147,7 +166,12 @@ func (s managerSource) Observe(id agentsession.ID) (agentstate.Observation, time
 		return agentstate.Observation{}, time.Time{}, false
 	}
 	text, sig := sess.Text(), sess.Signals()
-	return agentstate.Observation{Text: text, Lines: agentstate.Tail(text, stateTailLines), Title: sig.Title, Progress: sig.Progress}, sess.LastOutput(), true
+	return agentstate.Observation{Text: text, Lines: agentstate.Tail(text, stateTailLines), Title: sig.Title, Progress: sig.Progress, Program: programOf(sig.Status)}, sess.LastOutput(), true
+}
+
+func (s managerSource) Reports(id agentsession.ID) bool {
+	sess, ok := s.m.Get(id)
+	return ok && sess.Signals().Status.Any()
 }
 
 // ruleStore holds the profiles bound to sessions at start (a command with
@@ -234,7 +258,8 @@ func NewStaticStates(states map[SessionID]SessionActivity) *StateWatcher {
 }
 
 // Get is the session's activity; false for a session that is not classified
-// (a terminal, a custom command, an exited one).
+// (an exited one; a terminal or a custom command whose program does not
+// report its state).
 func (w *StateWatcher) Get(id SessionID) (SessionActivity, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -295,8 +320,8 @@ func (w *StateWatcher) post(n ActivityNotice) {
 }
 
 // profileFor: the bound profile, else the built-in one of a known agent.
-// Terminals and custom commands without a bound profile are never
-// classified.
+// Terminals and custom commands have none: they are classified only while
+// their program reports its state (observe).
 func (w *StateWatcher) profileFor(info agentsession.Info) (agentstate.Profile, bool) {
 	if p, bound := w.rules.get(info.ID); bound {
 		return p, true
@@ -311,7 +336,8 @@ func (w *StateWatcher) profileFor(info agentsession.Info) (agentstate.Profile, b
 // observes (stateSource.Observe: screen, title, progress), reads the
 // observation with the session's profile (agentstate: the screen, title and
 // progress detectors composed per agent), and folds the reading into the
-// session's tracker (sessionTracker.Step: holds, grace, stalls), publishing
+// session's tracker (sessionTracker.Step: the agent's own report weighed
+// against the screen, holds, grace, stalls), publishing
 // the activity and its notices. Screens are read before taking w.mu: each
 // read takes its session's emulator lock, and Get must not wait on that.
 // It returns how soon a pending idle wants another look (0: none).
@@ -326,21 +352,25 @@ func (w *StateWatcher) observe(now time.Time) (recheck time.Duration) {
 		last time.Time
 	}
 	var reads []read
-	live := map[SessionID]bool{}
+	live, silent := map[SessionID]bool{}, map[SessionID]bool{}
 	for _, info := range w.src.List() {
 		if info.State != agentsession.Running {
 			continue
 		}
 		live[info.ID] = true
-		prof, ok := w.profileFor(info)
-		if !ok {
+		prof, known := w.profileFor(info)
+		if !known && !w.src.Reports(info.ID) {
+			silent[info.ID] = true
 			continue
 		}
 		obs, last, ok := w.src.Observe(info.ID)
 		if !ok {
 			continue
 		}
-		titles.see(info.ID, info.AgentID, obs.Title)
+		if !known {
+			prof = agentstate.ForApp(obs.Program.App)
+		}
+		titles.see(info.ID, info.AgentID, obs.Title, obs.Program.Any)
 		reads = append(reads, read{info: info, rd: prof.Read(obs), last: last})
 	}
 	changed := false
@@ -362,12 +392,12 @@ func (w *StateWatcher) observe(now time.Time) (recheck time.Duration) {
 		}
 	}
 	for id := range w.trackers {
-		if !live[id] {
+		if !live[id] || silent[id] {
 			delete(w.trackers, id)
 		}
 	}
 	for id := range w.states {
-		if !live[id] {
+		if !live[id] || silent[id] {
 			delete(w.states, id)
 			changed = true
 		}

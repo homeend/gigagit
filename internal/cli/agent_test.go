@@ -189,19 +189,21 @@ func TestAgentListAndScreenShowActivity(t *testing.T) {
 	id := domain.SessionID(full[strings.LastIndex(full, "/")+1:])
 	restore := domain.UseSessionStates(domain.NewStaticStates(map[domain.SessionID]domain.SessionActivity{
 		id: {State: domain.ActivityQuestion, Since: time.Now(), Stalled: true,
-			Options: []domain.ActivityOption{{Key: "1", Label: "Yes"}, {Key: "2", Label: "No"}}},
+			Options:   []domain.ActivityOption{{Key: "1", Label: "Yes"}, {Key: "2", Label: "No"}},
+			AgentSaid: domain.AgentSaid{Asks: "permission", Message: "approve Bash: ls", Background: 1}},
 	}))
 	defer restore()
 	code, out, _ = runAgentCLI(t, dir, "", "list")
-	if code != 0 || !strings.Contains(out, "  running  question  stalled  ") {
+	if code != 0 || !strings.Contains(out, "  running  question  stalled  ") || !strings.Contains(out, "asks permission  background 1") {
 		t.Fatalf("list = %d %q", code, out)
 	}
 	code, out, _ = runAgentCLI(t, dir, "", "list", "--json")
-	if code != 0 || !strings.Contains(out, `"activity":"question"`) || !strings.Contains(out, `"stalled":true`) {
+	if code != 0 || !strings.Contains(out, `"activity":"question"`) || !strings.Contains(out, `"stalled":true`) ||
+		!strings.Contains(out, `"asks":"permission","message":"approve Bash: ls","background":1`) {
 		t.Fatalf("list --json = %d %q", code, out)
 	}
 	code, out, _ = runAgentCLI(t, dir, "", "screen", full)
-	if code != 0 || !strings.HasPrefix(out, "activity: question (1. Yes · 2. No)\n") {
+	if code != 0 || !strings.HasPrefix(out, "activity: question (1. Yes · 2. No)\nasks: permission\nsays: approve Bash: ls\nbackground tasks: 1\n") {
 		t.Fatalf("screen = %d %q", code, out)
 	}
 }
@@ -311,6 +313,11 @@ func TestWaitExitCodeAndPrint(t *testing.T) {
 	want := "event: report\nid: p/s1\nstate: running\nactivity: idle\nexit code: 7\nreport #3 (final) 01:02:03:\n  a\n  b\n"
 	if b.String() != want || waitExitCode(res) != 0 {
 		t.Fatalf("%q (code %d)", b.String(), waitExitCode(res))
+	}
+	b.Reset()
+	printWaitResult(&b, domain.AgentWaitResult{Event: "idle", Activity: "idle", AgentSaid: domain.AgentSaid{Failed: true, Message: "stream disconnected"}})
+	if b.String() != "event: idle\nactivity: idle\nsays: stream disconnected\nfailed: its turn ended with an error\n" {
+		t.Fatalf("%q", b.String())
 	}
 	b.Reset()
 	printWaitResult(&b, domain.AgentWaitResult{TimedOut: true, ID: "p/s1", Activity: "working"})

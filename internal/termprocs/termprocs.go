@@ -24,3 +24,7 @@ var ErrUnsupported = errors.New("termprocs: not supported on this system")
 // List is the descendants of root on root's terminal, parents first. An
 // error when root is gone.
 func List(root int) ([]Proc, error) { return list(root) }
+
+// Args is the command line pid runs now: another one than it was started
+// with after an exec. An error when it is gone.
+func Args(pid int) ([]string, error) { return args(pid) }

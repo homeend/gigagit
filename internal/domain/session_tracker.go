@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"slices"
 	"time"
 
@@ -34,6 +35,8 @@ type sessionTracker struct {
 	pendingQ    bool            // a question seen inside the grace, not yet announced
 	stall       stallMark       // the spinner-only stall clock
 	animated    bool            // a non-screen source has said working: its idle hint is trusted
+	arbiter     reportArbiter   // the agent's own report against its screen
+	ask         string          // the reported dialog the question state stands for ("": read off the screen)
 }
 
 // Step folds one reading in. It returns the new activity, the notices to
@@ -44,7 +47,9 @@ type sessionTracker struct {
 // watcher, so the redraw's end is read and a Waiting read re-arms the
 // re-check (an Unknown one needs none). A working session that reads idle
 // shows idle only once that has held — titleSettle when a trusted idle hint
-// agrees, else idleSettle — and then from when it began.
+// agrees or the agent said so itself, else idleSettle — and then from when it
+// began. A dialog the agent reports needs no grace: that exists because
+// start-up screens mislead.
 func (t *sessionTracker) Step(rd agentstate.Reading, info agentsession.Info, lastOut, now time.Time, tm stateTiming) (SessionActivity, []ActivityNotice, bool, time.Duration) {
 	var notes []ActivityNotice
 	changed := false
@@ -52,24 +57,26 @@ func (t *sessionTracker) Step(rd agentstate.Reading, info agentsession.Info, las
 	if rd.Spinning {
 		t.animated = true
 	}
+	d := t.arbiter.decide(rd, now)
 	prev := t.act
 	next := prev
-	st := rd.State
+	st := d.State
 	switch st {
 	case agentstate.Question:
-		next.Options = rd.Options
+		next.Options = d.Options
 	case agentstate.Unknown:
 	default:
 		next.Options = nil
 	}
 	note := func(kind string, quiet time.Duration, spinning bool) {
-		notes = append(notes, ActivityNotice{ID: info.ID, Kind: kind, Label: info.Title(), Dir: info.Dir, Quiet: quiet, Spinning: spinning})
+		notes = append(notes, ActivityNotice{ID: info.ID, Kind: kind, Label: info.Title(), Dir: info.Dir, Quiet: quiet, Spinning: spinning,
+			AgentSaid: d.AgentSaid})
 		changed = true
 	}
-	trusted := now.Sub(info.Started) >= tm.grace
+	trusted := now.Sub(info.Started) >= tm.grace || (st == agentstate.Question && d.sure)
 	since := now
 	hold := tm.idleSettle
-	if rd.IdleHint && t.animated {
+	if d.sure || (rd.IdleHint && t.animated) {
 		hold = tm.titleSettle
 	}
 	switch {
@@ -86,10 +93,29 @@ func (t *sessionTracker) Step(rd agentstate.Reading, info agentsession.Info, las
 	case st != agentstate.Unknown:
 		t.pendingIdle = time.Time{} // working again, or a question
 	}
-	if st != agentstate.Unknown && st != prev.State {
+	if st != agentstate.Unknown {
+		next.AgentSaid = d.AgentSaid
+	}
+	ask := ""
+	if st == agentstate.Question && d.sure {
+		ask = fmt.Sprint(rd.Program.AskSeq, d.Asks, " ", d.Message)
+	}
+	// One dialog answered and the next one up, with nothing seen in between.
+	another := st == agentstate.Question && prev.State == st && t.ask != "" && ask != "" && ask != t.ask
+	if st != agentstate.Unknown && (ask != "" || st != agentstate.Question) {
+		t.ask = ask
+	}
+	if st != agentstate.Unknown && (st != prev.State || another) {
 		next.State, next.Since, next.ReadyAt = st, since, since
-		if st == agentstate.Waiting {
+		switch {
+		case st == agentstate.Waiting && d.sure && prev.State != agentstate.Working:
+			// Not after work: an agent that starts up says idle before it
+			// takes the prompt it was started with.
+			next.ReadyAt = since.Add(tm.idleSettle)
+		case st == agentstate.Waiting:
 			next.ReadyAt = since.Add(hold)
+		case st == agentstate.Question && d.sure:
+			next.ReadyAt = since.Add(tm.titleSettle) // the dialog may not be drawn yet
 		}
 		changed = true
 		switch {
@@ -100,6 +126,10 @@ func (t *sessionTracker) Step(rd agentstate.Reading, info agentsession.Info, las
 		case st == agentstate.Waiting && prev.State == agentstate.Working && since.Sub(info.Started) >= tm.grace:
 			note("idle", 0, false)
 		}
+	} else if st == agentstate.Waiting && prev.Background > 0 && next.Background == 0 {
+		// Its last background task ended and it did not go on: only now is
+		// there nothing left to wait for.
+		next.ReadyAt = now.Add(tm.idleSettle)
 	} else if t.pendingQ && trusted {
 		// The question that opened inside the grace is still up: the user
 		// must hear about it (a trust dialog at start).
@@ -128,7 +158,7 @@ func (t *sessionTracker) Step(rd agentstate.Reading, info agentsession.Info, las
 		}
 	}
 	next.Stalled = stalled
-	if !slices.Equal(prev.Options, next.Options) {
+	if !slices.Equal(prev.Options, next.Options) || prev.AgentSaid != next.AgentSaid {
 		changed = true
 	}
 	t.act = next

@@ -48,11 +48,25 @@ r.push(activityLabel({ state: "running", agent_state: "question", since, report_
 r.push([{ report_at: "x" }, { report_at: "x", agent_state: "question" }].map((s) => activityAttn(s)).join(","));
 r.push(noticeText({ kind: "report", label: "claude", worktree: "/a/wt", text: "merged feat/x" }));
 r.push(noticeText({ kind: "stalled", label: "claude", worktree: "/a/wt", quiet_s: 600, spinning: true }));
+r.push(activityLabel({ state: "running", agent_state: "question", asks: "permission" }, now));
+r.push(activityLabel({ state: "running", agent_state: "question", asks: "auth" }, now));
+r.push(activityLabel({ state: "running", agent_state: "question", asks: "question" }, now));
+r.push(activityLabel({ state: "running", agent_state: "idle", since, failed: true }, now) + "/" + activityAttn({ agent_state: "idle", failed: true }));
+r.push(activityLabel({ state: "running", agent_state: "idle", since, background: 2 }, now));
+r.push(activityLabel({ state: "running", agent_state: "working", since, background: 2 }, now));
+r.push(noticeText({ kind: "question", label: "claude", worktree: "/a/wt", asks: "permission", message: "approve Bash: ls" }));
+r.push(noticeText({ kind: "question", label: "claude", worktree: "/a/wt", asks: "permission" }));
+r.push(noticeText({ kind: "question", label: "claude", worktree: "/a/wt", asks: "question", message: "Red or blue?" }));
+r.push(noticeText({ kind: "question", label: "agy", worktree: "/a/wt", asks: "auth", message: "Sign in required" }));
+r.push(noticeText({ kind: "idle", label: "claude", worktree: "/a/wt", failed: true }));
 console.log(r.join("|"));
 `)
 	want := `working 7m|idle 7m|needs input|stalled · working 7m|stalled · no output|true|true|true,true,false,false|` +
 		`claude in wt needs your input|claude in wt2 finished its turn — idle|codex in wt has printed nothing for 2m — stalled?` +
-		`|done 2m|reported 30s|needs input|true,true|claude in wt reports: merged feat/x|claude in wt has shown only its spinner for 10m — stalled?`
+		`|done 2m|reported 30s|needs input|true,true|claude in wt reports: merged feat/x|claude in wt has shown only its spinner for 10m — stalled?` +
+		`|needs permission|needs sign-in|needs input|failed 7m/true|idle 7m · 2 in background|working 7m` +
+		`|claude in wt needs your permission: approve Bash: ls|claude in wt needs your permission|claude in wt needs your input: Red or blue?` +
+		`|agy in wt needs you to sign in|claude in wt: its turn failed`
 	if out != want {
 		t.Fatalf("got  %s\nwant %s", out, want)
 	}

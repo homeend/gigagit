@@ -20,6 +20,33 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
 - If you already have agents in your config, add Pi in Settings → External
   tools. `alt+r` lists Pi's sessions but cannot resume them.
 
+## Agents tell gg their state themselves
+
+### Added
+- **gg reads the Program Status Protocol (OSC 7501).** Claude Code, Codex,
+  Junie, Antigravity and Kimi Code report what they are doing; gg answers their
+  question for support and believes the report over the screen. An agent that
+  does not report is read as before.
+- **More to see on a session's row, in the console title and in gg web:**
+  `needs permission` and `needs sign-in` beside `needs input`, `failed 3m` after
+  a turn that ended with an error, and `idle 3m · 1 in background` when a turn is
+  over but a background task still runs. The status line and the page's toasts
+  carry the agent's own words: `Claude in feat-x needs your permission: approve
+  Bash: npm test`.
+- **Any program that uses the protocol has a state**, also a custom command and
+  one typed into a gg terminal.
+- `agent_list`, `agent_screen`, `agent_wait` and `gg agent` give `asks`,
+  `message`, `failed` and `background`.
+
+### Fixed
+- Claude's `/model` list no longer counts as a question.
+- A question whose choices have a line of description offers all of them, not
+  only the first.
+- A second dialog right after the first is announced when the agent reports it,
+  and `agent_wait` returns it.
+- Codex's spinner no longer becomes part of the conversation's name in the
+  `alt+r` window.
+
 ## Start an agent or a terminal with one key
 
 ### Added
