@@ -98,11 +98,19 @@ func TestAgentKeysDoNothingElsewhere(t *testing.T) {
 			}
 		}
 	}
-	m := loadedModel(t)
-	m.focus = panelBranches
-	m.running = true
-	if nm, _ := m.Update(keyMsg("A")); nm.(Model).topLayer() != nil {
-		t.Error("A opened the popup while an operation runs")
+}
+
+// A fetch or a reload does not hold an agent back: the . menu never did.
+func TestAgentKeyWorksWhileBusy(t *testing.T) {
+	t.Parallel()
+	for _, busy := range []func(*Model){func(m *Model) { m.running = true }, func(m *Model) { m.loading = true }} {
+		m := loadedModel(t)
+		m.focus = panelBranches
+		busy(&m)
+		nm, _ := m.Update(keyMsg("A"))
+		if _, ok := nm.(Model).topLayer().(*agentStartPopup); !ok {
+			t.Error("A did not open the agent list while gg is busy")
+		}
 	}
 }
 
@@ -141,7 +149,7 @@ func TestTerminalKeyStartsInTheRowsWorktree(t *testing.T) {
 	t.Fatal("no session sub-row")
 }
 
-// In a workspace A acts on the row's own repository: it is switched to first.
+// In a workspace A and T act on the row's own repository: it is switched to first.
 func TestAgentKeyOnOtherMemberSwitchesFirst(t *testing.T) {
 	for _, p := range []panel{panelBranches, panelWorktrees} {
 		m := loadedModel(t) // its own: a switch changes the workspace its copies share
@@ -156,6 +164,16 @@ func TestAgentKeyOnOtherMemberSwitchesFirst(t *testing.T) {
 		pop, _ := got.topLayer().(*agentStartPopup)
 		if got.liveRepo() != b || pop == nil || model.KeyOf(pop.worktree) != b.key {
 			t.Errorf("panel %v: live is B = %v, popup %+v", p, got.liveRepo() == b, pop)
+		}
+
+		m2 := loadedModel(t)
+		m2.width, m2.height = 160, 50
+		m2, b2 := openTwo(t, m2)
+		m2 = m2.activateTab(p)
+		m2.sel[p] = row
+		nm, cmd := m2.Update(keyMsg("T")) // the start itself is the cmd, not run here
+		if got := nm.(Model); got.liveRepo() != b2 || cmd == nil || got.statusMsg != i18n.T("starting a terminal…") {
+			t.Errorf("panel %v: T: live is B = %v, cmd %v, status %q", p, got.liveRepo() == b2, cmd != nil, got.statusMsg)
 		}
 	}
 }

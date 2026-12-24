@@ -372,7 +372,8 @@ func (m Model) sessionTargetPath() (string, bool) {
 	return "", false
 }
 
-// canStartSessionHere gates A / T: the focused row names a worktree.
+// canStartSessionHere gates the A / T footer hints: the focused row names a
+// worktree. The keys themselves also work while gg is busy, as the . menu does.
 func (m Model) canStartSessionHere() bool {
 	if !m.opsIdle() {
 		return false
@@ -384,7 +385,7 @@ func (m Model) canStartSessionHere() bool {
 // startSessionKey is A (Start agent) and T (Open terminal) on the Branches
 // and Worktrees tabs; a row with no worktree says why nothing starts.
 func (m Model) startSessionKey(terminal bool) (tea.Model, tea.Cmd) {
-	if (m.focus != panelBranches && m.focus != panelWorktrees) || !m.opsIdle() {
+	if m.focus != panelBranches && m.focus != panelWorktrees {
 		return m, nil
 	}
 	path, ok := m.sessionTargetPath()

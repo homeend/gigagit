@@ -2,8 +2,8 @@ name = "tui: A on a branch's worktree opens the agent list, 0 picks the tenth ag
 
 # Ten agents. A on feature/x (checked out in wt-x) offers them for wt-x,
 # numbered 1..9 and 0; a number picks without arrows or enter, and a command
-# new to this repository asks for approval. A and T on a branch no worktree
-# has say so. Nothing is started: consoles cannot be checkpointed.
+# new to this repository asks for approval. T on a branch no worktree has
+# says so (A does the same). Nothing is started: consoles cannot be checkpointed.
 [input]
 steps = [
   { write = ".gg.toml", content = '''
