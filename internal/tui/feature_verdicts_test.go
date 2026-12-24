@@ -70,7 +70,8 @@ func TestFeatureChecksNeverHoldTheScreen(t *testing.T) {
 		t.Fatal("the verdicts are not read")
 	}
 	landed := make(chan tea.Msg, 1)
-	go func() { landed <- m.featureVerdictsCmd()() }()
+	read := m.featureVerdictsCmd() // built here, as Update does: m is written below
+	go func() { landed <- read() }()
 	time.Sleep(50 * time.Millisecond) // the read holds the service's lock now
 	atOnce(t, "a notice rebuild", func() { m = m.rebuildNotices() })
 	atOnce(t, "a feature question", func() {
