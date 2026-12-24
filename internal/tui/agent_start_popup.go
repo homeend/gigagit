@@ -32,13 +32,15 @@ const (
 // agentStartPopup starts an agent session in a worktree: on a first run it
 // detects the installed agents (busy notice), then offers the configured
 // session commands, gates an unapproved one behind the shared approval box,
-// asks for an optional name, and opens the new session's console.
+// asks for an optional name (not when a number picked the agent), and opens
+// the new session's console.
 type agentStartPopup struct {
 	stage    agentStage
 	worktree string
 	cmds     []config.ToolCommand
 	sel      int
 	pick     config.ToolCommand
+	quick    bool // picked by its number: start at once, unnamed (enter asks for a name)
 	name     textfield
 	resume   *domain.ResumePlan // alt+r: reopen this conversation instead (no name step)
 	note     string             // said once the console opens
@@ -86,7 +88,7 @@ func (m Model) startAgentFor(worktree string) (Model, tea.Cmd) {
 	p := &agentStartPopup{stage: stageChoose, worktree: worktree, cmds: cmds}
 	m = m.pushLayer(p)
 	if len(cmds) == 1 {
-		nm, cmd := p.choose(m, cmds[0])
+		nm, cmd := p.choose(m, cmds[0], false)
 		return nm.(Model), cmd
 	}
 	return m, nil
@@ -136,15 +138,15 @@ func (m Model) applyAgentEnsure(msg agentEnsureMsg) (tea.Model, tea.Cmd) {
 	}
 	p.cmds, p.stage, p.sel = cmds, stageChoose, 0
 	if len(cmds) == 1 {
-		return p.choose(m, cmds[0])
+		return p.choose(m, cmds[0], false)
 	}
 	return m, nil
 }
 
-// choose moves past the chooser: straight to the name step when approved,
-// else to the approval box.
-func (p *agentStartPopup) choose(m Model, tc config.ToolCommand) (tea.Model, tea.Cmd) {
-	p.pick = tc
+// choose moves past the chooser: on to the name step (quick: to the start)
+// when approved, else to the approval box.
+func (p *agentStartPopup) choose(m Model, tc config.ToolCommand, quick bool) (tea.Model, tea.Cmd) {
+	p.pick, p.quick = tc, quick
 	if m.toolCommandApproved(tc.Command) {
 		return p.askName(m)
 	}
@@ -152,8 +154,12 @@ func (p *agentStartPopup) choose(m Model, tc config.ToolCommand) (tea.Model, tea
 	return m, nil
 }
 
-// askName moves to the optional name step for the picked command.
+// askName moves to the optional name step for the picked command; a quick
+// pick has none and starts.
 func (p *agentStartPopup) askName(m Model) (tea.Model, tea.Cmd) {
+	if p.quick {
+		return p.start(m, "")
+	}
 	p.stage, p.name = stageName, newTextField("")
 	return m.recallReset(), nil
 }
@@ -282,13 +288,13 @@ func (p *agentStartPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 		}
 	case "enter":
 		if p.sel < len(p.cmds) {
-			nm, cmd := p.choose(m, p.cmds[p.sel])
+			nm, cmd := p.choose(m, p.cmds[p.sel], false)
 			return nm.(Model), cmd
 		}
 	default:
 		for i, tc := range p.cmds {
 			if d := agentDigit(i); d != "" && key == d {
-				nm, cmd := p.choose(m, tc)
+				nm, cmd := p.choose(m, tc, true)
 				return nm.(Model), cmd
 			}
 		}
@@ -344,7 +350,7 @@ func (p *agentStartPopup) render(m Model, below string) string {
 				lines = append(lines, lipgloss.NewStyle().Render("  "+row))
 			}
 		}
-		lines = append(lines, "", i18n.T("[enter/1-9/0] start  [esc] cancel"))
+		lines = append(lines, "", i18n.T("[1-9/0] start  [enter] name, start  [esc] cancel"))
 	}
 	box := popupBox(inner, strings.Join(lines, "\n"))
 	return overlayCenter(clipToHeight(below, h), box, w, h)

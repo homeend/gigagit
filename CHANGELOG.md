@@ -15,8 +15,13 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   checked out in a worktree and on a detached worktree's row; on any other row
   the status line says why nothing starts. In a workspace, a row of another
   repository switches there first. `A` on the Pull requests tab still searches.
-- **`0` picks the tenth agent** in the Start agent list, as `1`–`9` pick the
-  first nine: no arrows, no enter. The rows show the key that picks them.
+- **`0` is the tenth agent** in the Start agent list, as `1`–`9` are the first
+  nine. The rows show the key that starts them.
+
+### Changed
+- **A number in the Start agent list starts the agent at once**, without the
+  name step; `enter` on a row still asks for a name. A command new to the
+  repository still asks for approval first.
 
 ## Agent sessions on Windows without Git Bash
 

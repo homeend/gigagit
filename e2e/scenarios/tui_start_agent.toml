@@ -1,7 +1,7 @@
 name = "tui: A on a branch's worktree opens the agent list, 0 picks the tenth agent"
 
 # Ten agents. A on feature/x (checked out in wt-x) offers them for wt-x,
-# numbered 1..9 and 0; a number picks without arrows or enter, and a command
+# numbered 1..9 and 0; a number needs no arrows or enter, and a command
 # new to this repository asks for approval. T on a branch no worktree has
 # says so (A does the same). Nothing is started: consoles cannot be checkpointed.
 [input]
@@ -84,7 +84,7 @@ wait = true
 [[tui.step]]
 name = "agents"
 keys = ["A"]
-screen_contains = ["Start agent in wt-x", "1  Claude", "9  Antigravity (yolo)", "0  Kimi (yolo)", "[enter/1-9/0] start"]
+screen_contains = ["Start agent in wt-x", "1  Claude", "9  Antigravity (yolo)", "0  Kimi (yolo)", "[1-9/0] start  [enter] name, start"]
 screen_excludes = ["10  "]
 
 [[tui.step]]
