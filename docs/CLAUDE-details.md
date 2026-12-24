@@ -4569,6 +4569,59 @@ the page has the TUI's `X` (kill and remove).
   session command in its isolated global config; the lifecycle script
   starts it from the worktree menu.
 
+### Agents report their own state — OSC 7501 (2026-12-24)
+
+Spec `docs/superpowers/specs/2026-12-24-agent-program-status-design.md` (live
+evidence per agent), plan `docs/superpowers/plans/2026-12-24-agent-program-status.md`.
+
+- **Capture**: `oscFilter` queues parsed reports (nil = every record goes: RIS,
+  or a shell's OSC 133;A); `Session.applyStatus` folds them into
+  `progstatus.Records` under `sigMu`; `Signals.Status` is a copy.
+- **Answer**: an OSC 7501 handler on the emulator writes `progstatus.Reply` to
+  its input pipe. DA1 is answered by the same emulator in stream order, and the
+  agents wait for exactly that order. `statusEnv` adds `PI_PROGRAM_STATUS=1` and
+  `AGY_CLI_OSC7501=on` unless set: under the Windows inbox ConPTY the console
+  host answers DA1 itself, so an agent that waits never reports (Claude there
+  keeps its title glyphs and is read as before).
+- **Coupling**: once answered, Claude drops the ✳/◐ glyph from its title. The
+  answer, the reading and `agentTitle(…, reports)` belong together; answering
+  without reading leaves a working Claude with nothing but its screen, which
+  reads idle while text streams.
+- **Decide**: `agentstate` stays stdlib-only, so `domain.programOf` reduces the
+  records to `agentstate.Program`, which no Detector reads (`First` stops at the
+  first verdict, and the exceptions need both). `reportArbiter.decide`, inside
+  `sessionTracker.Step`: blocked (root or child) → question; root working →
+  working; idle/done/error → idle (`Failed` on error). Exceptions, after
+  `reportDoubt` 5 s of an unchanged tail AND nothing new said (`said`; a
+  repeated report is no news, a new one may come before its screen is drawn):
+  root working + a child working + idle
+  screen → idle with `Background` (latched until the screen stops reading idle,
+  a new root report, or the children end, so typing into the prompt does not
+  flip it); root working + a dialog on screen → question (Claude's `--add-dir`
+  trust is not reported). A spinner whose own timer keeps growing under a
+  "finished" report means the reports stopped: the screen decides until the
+  next root report. A child working under a finished root is only a count (a dev
+  server keeps one all session).
+- **Over time**: a reported idle after work holds `titleSettle` (one at start-up
+  is ready only after `idleSettle`: agents say idle before they take their
+  prompt); a reported question skips the start grace; a second reported dialog
+  (other `Asks`/`Message`, or `AskSeq`: a record became blocked again) without
+  anything seen in between restarts `Since` and posts again.
+- **`agent_wait`**: a reported question is returned `titleSettle` after it
+  began, so its dialog is drawn; its options come from the screen only when the
+  screen reads as a dialog or a numbered row carries the cursor (never a list
+  in the transcript). An idle is marked delivered by its `ReadyAt`, which moves
+  when the last background task ends without a new turn: one more event.
+- **Programs without a profile** (terminals, custom commands): classified while
+  `Signals().Status.Any()`, by `agentstate.ForApp(app)`. `dropGoneStatus` clears
+  a terminal's records after two looks without a foreground program (a killed
+  agent never clears its own; a shell replaced by `exec` counts as the program,
+  told by its changed command line); needs `termprocs`, elsewhere the report stands.
+- **`AgentSaid`** (`asks`, `message`, `failed`, `background`) is embedded in
+  `SessionActivity`, `ActivityNotice`, the agent verbs' results and the page's
+  wire rows. `message` is untrusted: `cleanStatusMessage` makes it one line of
+  at most 120 runes without control or format characters.
+
 ### Web attach — session states (plan 3, 2026-10-03)
 
 - **Claude's idle box (fix 2026-10-03):** the rule above `❯` may carry the session's NAME (`──── title ─`), so the waiting rule is `^─{8,}[^\n]*\n❯`. An unmatched screen keeps the previous state (`Unknown` never changes `State`), so a missed idle rule shows as a turn that stays `working` until the 120 s stall marks it `stalled · working`.

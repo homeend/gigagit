@@ -28,8 +28,10 @@ type sessionActivityMsg struct{}
 
 func seqPtr(n uint64) *uint64 { return &n }
 
-// activityText is the human label: "working 7m" · "idle 3m" · "needs
-// input" · "stalled · …"; "" when gg cannot tell. Ages tick from Since.
+// activityText is the human label: "working 7m" · "idle 3m" · "failed 3m" (its
+// turn ended with an error) · "idle 3m · 1 in background" · "needs input" /
+// "needs permission" / "needs sign-in" · "stalled · …"; "" when gg cannot
+// tell. Ages tick from Since.
 func activityText(a domain.SessionActivity, now time.Time) string {
 	label := ""
 	switch a.State {
@@ -37,8 +39,21 @@ func activityText(a domain.SessionActivity, now time.Time) string {
 		label = i18n.T("working %s", formatElapsed(now.Sub(a.Since)))
 	case domain.ActivityIdle:
 		label = i18n.T("idle %s", formatElapsed(now.Sub(a.Since)))
+		if a.Failed {
+			label = i18n.T("failed %s", formatElapsed(now.Sub(a.Since)))
+		}
+		if a.Background > 0 {
+			label = i18n.T("%s · %d in background", label, a.Background)
+		}
 	case domain.ActivityQuestion:
-		label = i18n.T("needs input")
+		switch a.Asks {
+		case "permission":
+			label = i18n.T("needs permission")
+		case "auth":
+			label = i18n.T("needs sign-in")
+		default:
+			label = i18n.T("needs input")
+		}
 	}
 	if a.Stalled {
 		if label == "" {
@@ -49,9 +64,10 @@ func activityText(a domain.SessionActivity, now time.Time) string {
 	return label
 }
 
-// activityAttn: the session wants the user — a question, or a stall.
+// activityAttn: the session wants the user — a question, a stall, or a turn
+// that failed.
 func activityAttn(a domain.SessionActivity) bool {
-	return a.State == domain.ActivityQuestion || a.Stalled
+	return a.State == domain.ActivityQuestion || a.Stalled || a.Failed
 }
 
 // reportText is the badge of an unanswered agent_report: "reported 2m", or
@@ -103,8 +119,21 @@ func activityNoticeText(n domain.ActivityNotice) string {
 	wt := shortWorktreeName(n.Dir)
 	switch n.Kind {
 	case "question":
+		switch {
+		case n.Asks == "auth":
+			return i18n.T("%s in %s needs you to sign in", n.Label, wt)
+		case n.Asks == "permission" && n.Message != "":
+			return i18n.T("%s in %s needs your permission: %s", n.Label, wt, n.Message)
+		case n.Asks == "permission":
+			return i18n.T("%s in %s needs your permission", n.Label, wt)
+		case n.Message != "":
+			return i18n.T("%s in %s needs your input: %s", n.Label, wt, n.Message)
+		}
 		return i18n.T("%s in %s needs your input", n.Label, wt)
 	case "idle":
+		if n.Failed {
+			return i18n.T("%s in %s: its turn failed", n.Label, wt)
+		}
 		return i18n.T("%s in %s finished its turn — idle", n.Label, wt)
 	case "report":
 		return i18n.T("%s in %s reports: %s", n.Label, wt, n.Text)

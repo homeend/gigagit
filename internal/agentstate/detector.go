@@ -12,6 +12,24 @@ type Observation struct {
 	Lines    []string // Tail(Text, 15)
 	Title    string   // last OSC 0/2 title
 	Progress int      // last OSC 9;4 state, −1 none
+	Program  Program  // what the program says about itself
+}
+
+// Program is what the program reported about itself (OSC 7501), reduced to
+// what decides a state. No Detector reads it: it is weighed against their
+// verdict over time, which is the caller's job (a Reading is one moment).
+type Program struct {
+	Any     bool   // it has reported, and not taken everything back
+	Root    string // its own state: idle, working, blocked, done, error; "" none
+	RootSeq uint64 // a new number is a new word about the root
+	AskSeq  uint64 // a new number is a new question
+	// Blocked: the program or one of its parts waits for the user; Kind says
+	// for what (permission, question, auth, "" not said).
+	Blocked    bool
+	Kind       string
+	Msg        string // its own line: of what is blocked, else of the root
+	Background int    // parts that work (background tasks, subagents)
+	App        string // its stable name ("claude-code")
 }
 
 // Verdict is what one detector concludes. Unknown: no verdict — the next
@@ -37,12 +55,13 @@ type Detector interface{ Read(Observation) Verdict }
 // and whether the profile is dedicated.
 type Reading struct {
 	Verdict
-	Options  []Option      // when State is Question
+	Options  []Option      // when State is Question, or the program says it is blocked
 	StepFor  time.Duration // StepDuration(Lines)
 	StallKey string        // StallKey(Lines)
 	// Dedicated is the profile's: an unreadable screen of a dedicated agent
 	// counts towards a stall.
 	Dedicated bool
+	Program   Program // the observation's, unread
 }
 
 // Profile is how one agent is read.
@@ -59,9 +78,14 @@ func (p Profile) Read(o Observation) Reading {
 	if p.Detector != nil {
 		v = p.Detector.Read(o)
 	}
-	rd := Reading{Verdict: v, StepFor: StepDuration(o.Lines), StallKey: StallKey(o.Lines), Dedicated: p.Dedicated}
-	if v.State == Question {
+	rd := Reading{Verdict: v, StepFor: StepDuration(o.Lines), StallKey: StallKey(o.Lines), Dedicated: p.Dedicated, Program: o.Program}
+	switch {
+	case v.State == Question:
 		rd.Options = DialogOptions(o.Text, o.Lines)
+	case o.Program.Blocked && slices.ContainsFunc(o.Lines, cursorNumberedRe.MatchString):
+		// No dialog the rules know, perhaps none yet: a list in the
+		// transcript must not pass for its choices.
+		rd.Options = Options(o.Lines)
 	}
 	return rd
 }

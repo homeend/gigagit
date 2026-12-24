@@ -26,6 +26,7 @@ func TestFrontendsDoNotImportGit(t *testing.T) {
 		"github.com/homeend/gigagit/internal/savedcompare": "frontends must reach the saved-comparison store through internal/domain",
 		"github.com/homeend/gigagit/internal/agentsession": "frontends must reach agent sessions through internal/domain",
 		"github.com/homeend/gigagit/internal/agentstate":   "frontends must reach session activity through internal/domain",
+		"github.com/homeend/gigagit/internal/progstatus":   "frontends must reach session activity through internal/domain",
 		"github.com/homeend/gigagit/internal/agenthist":    "frontends must reach the agent session history through internal/domain",
 		"github.com/homeend/gigagit/internal/taskhist":     "frontends must reach the AI-task history through internal/domain",
 		"github.com/homeend/gigagit/internal/sessionreg":   "frontends must reach the session registry through internal/domain",
@@ -233,6 +234,17 @@ func TestAgentstateIsStdlibOnly(t *testing.T) {
 	for _, imp := range directImports(t, "github.com/homeend/gigagit/internal/agentstate") {
 		if first := strings.SplitN(imp, "/", 2)[0]; strings.Contains(first, ".") {
 			t.Errorf("internal/agentstate imports %s — it must stay stdlib only", imp)
+		}
+	}
+}
+
+// TestProgstatusIsAStdlibLeaf pins internal/progstatus: a protocol parser
+// fed by whatever a program prints, so it stays pure and dependency-free.
+func TestProgstatusIsAStdlibLeaf(t *testing.T) {
+	t.Parallel()
+	for _, imp := range directImports(t, "github.com/homeend/gigagit/internal/progstatus") {
+		if first := strings.SplitN(imp, "/", 2)[0]; strings.Contains(first, ".") {
+			t.Errorf("internal/progstatus imports %s — it must stay stdlib only", imp)
 		}
 	}
 }

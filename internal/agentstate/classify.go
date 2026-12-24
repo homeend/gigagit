@@ -122,51 +122,63 @@ var optionRe = regexp.MustCompile(`^[❯›>]?\s*(\d)[.)]\s+(.+)$`)
 // cursorNumberedRe: the numbered line the dialog's cursor sits on.
 var cursorNumberedRe = regexp.MustCompile(`^[❯›>]\s*\d[.)]\s`)
 
+// optionGap: how many lines of description may stand between two choices.
+const optionGap = 3
+
 // Options extracts the numbered choices a dialog offers, in screen order,
 // so the UI can show real buttons instead of a fixed 1/2/3. The dialog is
-// the contiguous run of numbered lines around the line carrying the cursor
+// the run of numbers counting up and down from the line carrying the cursor
 // marker — a numbered list in the transcript right above it must not supply
-// the labels; with no marker, the LAST numbered run is the dialog.
+// the labels; with no marker, the LAST numbered line belongs to the dialog.
+// A choice may have a few lines of description under it.
 func Options(lines []string) []Option {
-	numbered := make([]bool, len(lines))
+	number := func(i int) int { // the choice's number, 0 when it is none
+		if m := optionRe.FindStringSubmatch(strings.TrimSpace(lines[i])); m != nil {
+			return int(m[1][0] - '0')
+		}
+		return 0
+	}
 	anchor := -1
-	for i, l := range lines {
-		l = strings.TrimSpace(l)
-		numbered[i] = optionRe.MatchString(l)
-		if numbered[i] && cursorNumberedRe.MatchString(l) {
+	for i := range lines {
+		if number(i) > 0 && cursorNumberedRe.MatchString(strings.TrimSpace(lines[i])) {
 			anchor = i
 		}
 	}
-	if anchor < 0 {
-		for i := len(lines) - 1; i >= 0; i-- {
-			if numbered[i] {
-				anchor = i
-				break
-			}
+	for i := len(lines) - 1; i >= 0 && anchor < 0; i-- {
+		if number(i) > 0 {
+			anchor = i
 		}
 	}
 	if anchor < 0 {
 		return nil
 	}
-	lo, hi := anchor, anchor
-	for lo > 0 && numbered[lo-1] {
-		lo--
-	}
-	for hi+1 < len(lines) && numbered[hi+1] {
-		hi++
-	}
-	var out []Option
-	seen := map[string]bool{}
-	for _, l := range lines[lo : hi+1] {
-		m := optionRe.FindStringSubmatch(strings.TrimSpace(l))
-		if m == nil || seen[m[1]] {
-			continue
+	// next is the line of the neighbouring choice in direction dir, −1 when
+	// another number, or too much else, comes first.
+	next := func(i, dir int) int {
+		for j := i + dir; j >= 0 && j < len(lines) && j != i+dir*(optionGap+2); j += dir {
+			if n := number(j); n > 0 {
+				if n == number(i)+dir {
+					return j
+				}
+				return -1
+			}
 		}
+		return -1
+	}
+	rows := []int{anchor}
+	for i := next(anchor, -1); i >= 0; i = next(i, -1) {
+		rows = append([]int{i}, rows...)
+	}
+	for i := next(anchor, 1); i >= 0; i = next(i, 1) {
+		rows = append(rows, i)
+	}
+	out := make([]Option, 0, len(rows))
+	for _, i := range rows {
+		m := optionRe.FindStringSubmatch(strings.TrimSpace(lines[i]))
 		label := strings.TrimSpace(m[2])
 		if len([]rune(label)) > 48 {
 			label = string([]rune(label)[:47]) + "…"
 		}
-		seen[m[1]] = true
 		out = append(out, Option{Key: m[1], Label: label})
 	}
 	return out

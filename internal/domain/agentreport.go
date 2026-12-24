@@ -49,7 +49,7 @@ func UseReportNoticeGap(d time.Duration) func() {
 // worker: the Since of the idle/question it delivered, the highest report
 // seq, and whether the exit went out.
 type deliveryMark struct {
-	idleSince, questionSince time.Time
+	idleReady, questionSince time.Time
 	reportSeq                uint64
 	exit                     bool
 }

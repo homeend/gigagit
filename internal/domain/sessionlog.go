@@ -290,19 +290,32 @@ func codexNotifies(home string) bool {
 
 var claudeTitleRe = regexp.MustCompile(`^(?:✳|[◐◑◒◓⠀-⣿]) (.+)$`)
 
+// codexTitleState is what Codex puts before the name while it works (a
+// spinner frame) or waits for the user.
+var codexTitleState = regexp.MustCompile(`^(?:[⠀-⣿] |\[ . \] Action Required \| )`)
+
 // agentTitle is the conversation's name in an agent's window title, "" when
 // the title says something else (the program's own name, a shell's folder).
-func agentTitle(agent, raw string) string {
+// reports: the agent reports its state itself. Claude then leaves the state
+// glyph out of its title, and the bare title is the name.
+func agentTitle(agent, raw string, reports bool) string {
 	switch agent {
 	case "claude":
-		if m := claudeTitleRe.FindStringSubmatch(raw); m != nil && m[1] != "Claude Code" {
-			return m[1]
+		name := ""
+		if m := claudeTitleRe.FindStringSubmatch(raw); m != nil {
+			name = m[1]
+		} else if reports {
+			name = strings.TrimSpace(raw)
+		}
+		if name != "Claude Code" {
+			return name
 		}
 	case "junie":
 		if raw = strings.TrimSpace(raw); raw != "Junie" {
 			return raw
 		}
 	case "codex": // "<name> | <folder>"; the folder alone before it has a name
+		raw = codexTitleState.ReplaceAllString(raw, "")
 		if i := strings.LastIndex(raw, " | "); i > 0 {
 			return raw[:i]
 		}
@@ -334,8 +347,8 @@ func (t *titleLog) bind(id SessionID, launch string) {
 }
 
 // see takes a session's window title.
-func (t *titleLog) see(id SessionID, agent, raw string) {
-	title := agentTitle(agent, raw)
+func (t *titleLog) see(id SessionID, agent, raw string, reports bool) {
+	title := agentTitle(agent, raw, reports)
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.launch[id] == "" || t.last[id] == title {

@@ -47,8 +47,9 @@ type agentScreenOut struct {
 	Text     string                  `json:"text"`
 	Activity string                  `json:"activity,omitempty" jsonschema:"what the agent is doing: working | idle | question (it waits for a decision — see options); absent when gg cannot tell"`
 	Options  []domain.ActivityOption `json:"options,omitempty" jsonschema:"the dialog's choices at a question: key is the digit to press (numbered) or pick:<i> (cursor-style, not pressable yet), label its text"`
-	Report   *domain.AgentReport     `json:"report,omitempty" jsonschema:"the agent's latest agent_report"`
-	Reports  []domain.AgentReport    `json:"reports,omitempty" jsonschema:"every kept agent_report, oldest first (up to 20)"`
+	domain.AgentSaid
+	Report  *domain.AgentReport  `json:"report,omitempty" jsonschema:"the agent's latest agent_report"`
+	Reports []domain.AgentReport `json:"reports,omitempty" jsonschema:"every kept agent_report, oldest first (up to 20)"`
 }
 type agentTaskOut struct {
 	Task     string `json:"task" jsonschema:"the task the user reads: show this, and only this, when you show your task"`
@@ -92,7 +93,7 @@ func RegisterAgentTools(srv *sdk.Server, caller func(*sdk.CallToolRequest) (stri
 				id = who
 			}
 			sc, err := domain.AgentScreen(id)
-			out := agentScreenOut{ID: id, State: sc.State, Text: sc.Text, Activity: sc.Activity, Options: sc.Options, Report: sc.Report}
+			out := agentScreenOut{ID: id, State: sc.State, Text: sc.Text, Activity: sc.Activity, Options: sc.Options, AgentSaid: sc.AgentSaid, Report: sc.Report}
 			if err == nil {
 				out.Reports, _ = domain.AgentReports(id)
 			}
@@ -159,7 +160,7 @@ func toolAgentStart() *sdk.Tool {
 	return &sdk.Tool{Name: "agent_start", Description: "Start a worker agent in a worktree with a task; the worktree claim passes to the worker."}
 }
 func toolAgentList() *sdk.Tool {
-	return &sdk.Tool{Name: "agent_list", Description: "Every agent session of this gg; mine = started by you; activity = working | idle | question (needs a decision), stalled = silent for two minutes, or only its spinner moving for eleven minutes (a hung call).", Annotations: readOnlyAnnotations()}
+	return &sdk.Tool{Name: "agent_list", Description: "Every agent session of this gg; mine = started by you; activity = working | idle | question (needs a decision), stalled = silent for two minutes, or only its spinner moving for eleven minutes (a hung call). An agent that reports its own state adds asks, message, failed and background.", Annotations: readOnlyAnnotations()}
 }
 func toolAgentScreen() *sdk.Tool {
 	return &sdk.Tool{Name: "agent_screen", Description: "A session's visible console text, what the agent is doing (activity), a dialog's choices (options) and its agent_reports; without an id, your own session.", Annotations: readOnlyAnnotations()}
@@ -176,7 +177,7 @@ func toolAgentKill() *sdk.Tool {
 // caller's own bookkeeping, nothing in the repo or any session changes, and
 // a write annotation would make clients ask the user on every wait.
 func toolAgentWait() *sdk.Tool {
-	return &sdk.Tool{Name: "agent_wait", Description: "Block until a worker you started has news: idle (its turn ended), question (it waits for a decision — options included), exit, or report (its agent_report). Returns one event, each once; timed_out means call again.", Annotations: readOnlyAnnotations()}
+	return &sdk.Tool{Name: "agent_wait", Description: "Block until a worker you started has news: idle (its turn ended; failed: with an error; background: tasks it may still go on after), question (it waits for a decision — options included, asks says for what), exit, or report (its agent_report). Returns one event, each once; timed_out means call again.", Annotations: readOnlyAnnotations()}
 }
 func toolAgentReport() *sdk.Tool {
 	return &sdk.Tool{Name: "agent_report", Description: "Report your result to whoever started you (and to the user's session row). final marks your last word; you stay running until killed."}

@@ -289,6 +289,7 @@ func (s *Service) StartTerminal(ctx context.Context, shell, worktreeDir, cwd str
 	})
 	if err == nil {
 		followSession(func() { s.watchTyped(sess) })
+		go dropGoneStatus(sess, typedPoll)
 	}
 	return sess, err
 }
