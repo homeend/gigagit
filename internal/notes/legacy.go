@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 
+	"github.com/homeend/gigagit/internal/filelock"
 	"github.com/homeend/gigagit/internal/model"
 )
 
@@ -47,7 +48,7 @@ func (fs *FileStore) ConvertLegacy() (int, error) {
 			// later run would fail on it again. The lock is ours already,
 			// so this renames directly rather than through Quarantine.
 			dst := legacy.path + ".corrupt-" + strconv.FormatInt(Now().Unix(), 10)
-			if rerr := os.Rename(legacy.path, dst); rerr != nil {
+			if rerr := filelock.Rename(legacy.path, dst); rerr != nil {
 				return 0, errors.Join(err, rerr)
 			}
 			return 0, fmt.Errorf("%w (moved to %s)", err, dst)
@@ -76,7 +77,7 @@ func (fs *FileStore) ConvertLegacy() (int, error) {
 		}
 	}
 	dst := legacy.path + ".migrated-" + strconv.FormatInt(Now().Unix(), 10)
-	if err := os.Rename(legacy.path, dst); err != nil {
+	if err := filelock.Rename(legacy.path, dst); err != nil {
 		return 0, err
 	}
 	return len(old), nil

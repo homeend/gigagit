@@ -106,7 +106,7 @@ func read(path string) ([]Entry, error) {
 	if path == "" {
 		return nil, nil
 	}
-	data, err := os.ReadFile(path)
+	data, err := filelock.ReadFile(path)
 	if err != nil {
 		return nil, nil
 	}
@@ -171,7 +171,7 @@ func Update(path string, mutate func([]Entry) []Entry) ([]Entry, error) {
 // moved aside (<path>.corrupt-<unix>) so a hand edit's typo never costs
 // the workspaces it held, and the edit starts a fresh registry.
 func loadLocked(path string) ([]Entry, error) {
-	data, err := os.ReadFile(path)
+	data, err := filelock.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -187,7 +187,7 @@ func loadLocked(path string) ([]Entry, error) {
 			}
 			aside = path + ".corrupt-" + strconv.FormatInt(time.Now().Unix(), 10) + "-" + strconv.Itoa(n)
 		}
-		if rerr := os.Rename(path, aside); rerr != nil {
+		if rerr := filelock.Rename(path, aside); rerr != nil {
 			return nil, fmt.Errorf("workspace: corrupt registry could not be moved aside: %w", rerr)
 		}
 		return nil, nil
@@ -278,7 +278,7 @@ func writeLocked(path string, ws []Entry) error {
 		os.Remove(name)
 		return err
 	}
-	if err := os.Rename(name, path); err != nil {
+	if err := filelock.Rename(name, path); err != nil {
 		os.Remove(name)
 		return err
 	}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/homeend/gigagit/internal/config"
 	"github.com/homeend/gigagit/internal/domain"
+	"github.com/homeend/gigagit/internal/filelock"
 	"github.com/homeend/gigagit/internal/linknav"
 	"github.com/homeend/gigagit/internal/model"
 	"github.com/homeend/gigagit/internal/steer"
@@ -624,7 +625,7 @@ func snapshotCursorLink(path string) string {
 	if path == "" {
 		return ""
 	}
-	data, err := os.ReadFile(path)
+	data, err := filelock.ReadFile(path)
 	if err != nil {
 		return ""
 	}
@@ -647,7 +648,7 @@ func snapshotShowing(path string) string {
 	if path == "" {
 		return ""
 	}
-	data, err := os.ReadFile(path)
+	data, err := filelock.ReadFile(path)
 	if err != nil {
 		return ""
 	}
@@ -683,7 +684,7 @@ func sessionOpenViewAt(path string) string {
 	if path == "" {
 		return ""
 	}
-	data, err := os.ReadFile(path)
+	data, err := filelock.ReadFile(path)
 	if err != nil {
 		return ""
 	}

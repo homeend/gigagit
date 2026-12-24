@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 
 	"github.com/pelletier/go-toml/v2"
+
+	"github.com/homeend/gigagit/internal/filelock"
 )
 
 // FileStore keeps an atomic-rewrite TOML file at a caller-supplied path
@@ -48,7 +50,7 @@ func (fs *FileStore) read() records {
 		ApprovedTools:    map[string][]string{},
 		BranchFilter:     map[string]branchFilterRecord{},
 	}
-	data, err := os.ReadFile(fs.path)
+	data, err := filelock.ReadFile(fs.path)
 	if err != nil {
 		return empty
 	}
@@ -145,7 +147,7 @@ func (fs *FileStore) write(r records) error {
 		os.Remove(name)
 		return err
 	}
-	if err := os.Rename(name, fs.path); err != nil {
+	if err := filelock.Rename(name, fs.path); err != nil {
 		os.Remove(name)
 		return err
 	}

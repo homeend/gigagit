@@ -4789,7 +4789,10 @@ one for a text.
 `TestStartedAgentIsRecordedOnEveryOS` runs the hook line on Windows too (cmd, Git
 Bash and PowerShell; built with `GOOS=windows go test -c`). The window reads the
 store while hooks write it, so it goes through `filelock.ReadFile`/`Rename`, which
-wait out Windows' refusal to replace an open file. The switch
+wait out Windows' refusal to replace an open file. Every file gg replaces by a
+rename does (`archtest.TestStateFilesWaitForReaders`; its list names the four
+exceptions): `repos`, `promptstate` and `searchhist` read a refusal as an empty
+file, so without the wait the next write could drop the whole list. The switch
 (`disable_session_history`, Settings → Agent session history) is read from the
 files by `beginLaunch`, never from a frontend's loaded config, so it counts at
 once in every gg; a config file that cannot be read counts as off. A resume is

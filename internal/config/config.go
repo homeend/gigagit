@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/homeend/gigagit/internal/filelock"
 	"github.com/homeend/gigagit/internal/theme"
 	"github.com/pelletier/go-toml/v2"
 )
@@ -385,7 +386,7 @@ func FileUILanguage(path string) string {
 // decodeFile reads and decodes one config file. ok is false (no error) when the
 // file does not exist.
 func decodeFile(path string) (Config, bool, error) {
-	data, err := os.ReadFile(path)
+	data, err := filelock.ReadFile(path)
 	if os.IsNotExist(err) {
 		return Config{}, false, nil
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/homeend/gigagit/internal/filelock"
 	"github.com/homeend/gigagit/internal/model"
 )
 
@@ -61,7 +62,7 @@ func (p legacyPreview) linkText(repo model.LinkRepo) string {
 // wrong.
 func ConvertLegacy(dir string, repo model.LinkRepo) (int, error) {
 	path := filepath.Join(dir, LegacyFile)
-	data, err := os.ReadFile(path)
+	data, err := filelock.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return 0, nil

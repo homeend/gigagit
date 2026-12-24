@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Windows: saved files survive being read
+
+### Fixed
+- **On Windows a save is no longer lost because something is reading the same
+  file.** Windows refuses to replace a file another gg window, an agent or a virus
+  scanner has open. Bookmarks, notes, the shelf, saved comparisons, prefixes,
+  profiles, templates, workspaces, the repository list, link, search and task
+  history, config files, remembered prompts, approvals and the files `gg session`
+  works through now wait up to a second for it, as the agent session history
+  already did. A read that met such a save could also count as an empty file, and
+  the next save would then have emptied the repository list, the search history or
+  the remembered prompts and approvals.
+
 ## Agent sessions on Windows without Git Bash
 
 ### Fixed

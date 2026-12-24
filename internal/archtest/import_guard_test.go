@@ -123,30 +123,33 @@ func directImports(t *testing.T, pkg string) []string {
 	return strings.Split(strings.TrimSpace(string(out)), "\n")
 }
 
+const filelockPkg = "github.com/homeend/gigagit/internal/filelock"
+
 // TestSteerIsAStdlibLeaf pins internal/steer's dependency budget: the steering
 // protocol is imported by all four frontends AND by the CLI that talks to them,
 // so any gg package it pulled in would become a dependency of everything.
-// fsnotify is the one exception (the inbox wake).
+// The exceptions: fsnotify (the inbox wake) and filelock, itself stdlib-only.
 func TestSteerIsAStdlibLeaf(t *testing.T) {
 	t.Parallel()
 	for _, imp := range directImports(t, "github.com/homeend/gigagit/internal/steer") {
-		if imp == "github.com/fsnotify/fsnotify" {
+		if imp == "github.com/fsnotify/fsnotify" || imp == filelockPkg {
 			continue
 		}
 		if first := strings.SplitN(imp, "/", 2)[0]; strings.Contains(first, ".") {
-			t.Errorf("internal/steer imports %s — it must stay stdlib + fsnotify only", imp)
+			t.Errorf("internal/steer imports %s — it must stay stdlib + fsnotify + filelock only", imp)
 		}
 	}
 }
 
 // TestAgentdocsIsALeaf pins internal/agentdocs: the TUI and the web share
 // it, so it may reach no gigagit layer but the protocol, the pure alignment
-// engine, the pure markdown parser (overview anchors) and the frozen clock
-// (the `created` stamp a session document carries).
+// engine, the pure markdown parser (overview anchors), the frozen clock
+// (the `created` stamp a session document carries) and filelock.
 func TestAgentdocsIsALeaf(t *testing.T) {
 	t.Parallel()
 	ok := map[string]bool{
-		"github.com/homeend/gigagit/internal/clock":    true,
+		"github.com/homeend/gigagit/internal/clock": true,
+		filelockPkg: true,
 		"github.com/homeend/gigagit/internal/markdown": true,
 		"github.com/homeend/gigagit/internal/notemeta": true,
 		"github.com/homeend/gigagit/internal/steer":    true,
@@ -154,7 +157,7 @@ func TestAgentdocsIsALeaf(t *testing.T) {
 	}
 	for _, imp := range directImports(t, "github.com/homeend/gigagit/internal/agentdocs") {
 		if strings.HasPrefix(imp, "github.com/homeend/gigagit/") && !ok[imp] {
-			t.Errorf("internal/agentdocs imports %s — only clock, markdown, notemeta, steer and textdiff are allowed", imp)
+			t.Errorf("internal/agentdocs imports %s — only clock, filelock, markdown, notemeta, steer and textdiff are allowed", imp)
 		}
 	}
 }
@@ -174,16 +177,16 @@ func TestNotemetaIsAStdlibLeaf(t *testing.T) {
 // is read by all four frontends AND (since gg links) by internal/domain, so
 // any gg package it pulled in would become a dependency of everything — and
 // the reason `Touch` takes the remote NAME rather than computing it is exactly
-// that this package must never learn what a remote is. go-toml is the one
-// exception (the on-disk format).
+// that this package must never learn what a remote is. The exceptions:
+// go-toml (the on-disk format) and filelock, itself stdlib-only.
 func TestReposIsAStdlibLeaf(t *testing.T) {
 	t.Parallel()
 	for _, imp := range directImports(t, "github.com/homeend/gigagit/internal/repos") {
-		if imp == "github.com/pelletier/go-toml/v2" {
+		if imp == "github.com/pelletier/go-toml/v2" || imp == filelockPkg {
 			continue
 		}
 		if first := strings.SplitN(imp, "/", 2)[0]; strings.Contains(first, ".") {
-			t.Errorf("internal/repos imports %s — it must stay stdlib + go-toml only", imp)
+			t.Errorf("internal/repos imports %s — it must stay stdlib + go-toml + filelock only", imp)
 		}
 	}
 }

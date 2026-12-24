@@ -33,7 +33,7 @@ func (fs *FileStore) path() string { return filepath.Join(fs.root, "tasks.toml")
 // read parses the index. A missing file is empty; a corrupt one is an
 // error — treating it as empty would let the next Add wipe the history.
 func (fs *FileStore) read() ([]Record, error) {
-	data, err := os.ReadFile(fs.path())
+	data, err := filelock.ReadFile(fs.path())
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil
@@ -68,7 +68,7 @@ func (fs *FileStore) write(rs []Record) error {
 		os.Remove(name)
 		return err
 	}
-	if err := os.Rename(name, fs.path()); err != nil {
+	if err := filelock.Rename(name, fs.path()); err != nil {
 		os.Remove(name)
 		return err
 	}
@@ -146,7 +146,7 @@ func (fs *FileStore) text(id string, pick func(Record) string) (string, error) {
 		if name == "" {
 			return "", nil
 		}
-		b, err := os.ReadFile(filepath.Join(fs.root, name))
+		b, err := filelock.ReadFile(filepath.Join(fs.root, name))
 		return string(b), err
 	}
 	return "", fmt.Errorf("taskhist: no task %s", id)
