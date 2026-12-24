@@ -4858,9 +4858,10 @@ it holds `agent-sessions.toml.lock` leaves it for `filelock.Stale`. So every kil
 runs under `Manager.GuardKills(holdSessionLog)`: gg takes that lock itself, sends
 the signals and keeps it for `killSettle` in the background (a signalled hook
 runs on for about a millisecond and would take a lock let go at once). Kills in
-a row share one hold; quitting waits for it. gg waits at most `killHoldWait` (a kill may come from the
-UI thread) and kills anyway without it. An agent that kills its own hook, or a
-gg that is itself killed, still leaves the lock to the stale rule.
+a row share one hold; quitting waits for it. gg waits at most `killHoldWait`,
+once for a row of kills (they may come from the UI thread), and kills anyway
+without it. Still left to the stale rule: an agent that kills its own hook, a gg that is itself killed, and a hook
+started after the first signal that the later SIGKILL meets.
 
 **Typed agents** (`sessionlog_typed.go`): a terminal's watcher polls
 `termprocs`, matches the program to a gg agent and finds the conversation in the

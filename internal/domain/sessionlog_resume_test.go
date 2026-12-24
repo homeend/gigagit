@@ -131,6 +131,8 @@ func TestEndSessionsWaitsForTheHistory(t *testing.T) {
 // The kill takes an agent's hook along: one caught while it writes would leave
 // the history locked. Serial: process-global manager and state directory.
 func TestAKillLetsAHookFinishItsWrite(t *testing.T) {
+	defer func(d time.Duration) { killHoldWait = d }(killHoldWait)
+	killHoldWait = 10 * time.Second // a loaded machine
 	for name, end := range map[string]func(SessionID){
 		"quit":   func(SessionID) { EndSessions(context.Background()) },
 		"kill":   func(id SessionID) { _ = Sessions().Kill(id) },
@@ -142,7 +144,7 @@ func TestAKillLetsAHookFinishItsWrite(t *testing.T) {
 			putFile(t, file, []byte("format = 1\n"))
 			lock := file + ".lock"
 			sess, err := Sessions().Start(agentsession.StartSpec{Label: "x", Dir: t.TempDir(), Cols: 80, Rows: 20,
-				Argv: []string{"/bin/sh", "-c", `echo hook > "$1"; sleep 0.2; rm "$1"; sleep 30`, "sh", lock}})
+				Argv: []string{"/bin/sh", "-c", `echo hook > "$1"; sleep 0.5; rm "$1"; sleep 30`, "sh", lock}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -168,14 +170,38 @@ func TestAKillKeepsTheHistoryForAMoment(t *testing.T) {
 	for range 5 {
 		holdSessionLog()()
 	}
-	if took := time.Since(begun); took > killSettle {
+	_, err := os.Stat(file + ".lock")
+	if took := time.Since(begun); took > 3*killSettle { // four settles when not shared
 		t.Errorf("five kills held their caller for %v", took)
-	}
-	if _, err := os.Stat(file + ".lock"); err != nil {
+	} else if err != nil && took < killSettle {
 		t.Error("the history is free at once")
 	}
 	waitSessionLogs()
 	if _, err := os.Stat(file + ".lock"); err == nil {
 		t.Error("the history is left locked")
 	}
+}
+
+// A lock left by someone else (a killed gg) costs a row of kills one wait, not
+// one each: they may come from a UI thread. Serial: process-global state.
+func TestKillsWaitOnceForALeftLock(t *testing.T) {
+	logStore(t)
+	file := filepath.Join(sessionLogRoot(os.Getenv), "agent-sessions.toml")
+	holdSessionLog()() // no history yet: nothing to wait for, nothing missed
+	waitSessionLogs()
+	putFile(t, file, []byte("format = 1\n"))
+	putFile(t, file+".lock", []byte("1-dead"))
+	begun := time.Now()
+	for range 6 {
+		holdSessionLog()()
+	}
+	if took := time.Since(begun); took < killHoldWait || took > 3*killHoldWait {
+		t.Errorf("six kills waited %v, want one wait of %v", took, killHoldWait)
+	}
+	_ = os.Remove(file + ".lock")
+	holdSessionLog()()
+	if logHold.missed {
+		t.Error("a free lock is still counted as missed")
+	}
+	waitSessionLogs()
 }

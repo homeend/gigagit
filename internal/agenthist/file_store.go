@@ -112,11 +112,11 @@ func (s *FileStore) update(change func(*doc) (bool, error)) error {
 }
 
 // Hold keeps every writer out for a moment, waiting up to wait for one at
-// work; ok=false: the lock could not be had. Without a file there is no hook
-// to wait for: a launch is stored before its agent starts.
+// work; ok=false: the lock could not be had. Without a file there is nothing
+// to hold: a launch is stored before its agent starts, so no hook writes.
 func (s *FileStore) Hold(wait time.Duration) (release func(), ok bool) {
 	if _, err := os.Stat(s.path()); err != nil {
-		return nil, false
+		return func() {}, true
 	}
 	release, err := filelock.AcquireWithin(s.path()+".lock", wait)
 	return release, err == nil

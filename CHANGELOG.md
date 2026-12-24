@@ -13,7 +13,7 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   in the middle of a write. The session history (`alt+r`) then stayed locked for
   30 seconds: quitting took 2 seconds longer, the ended sessions were not
   cleared, an agent started meanwhile was not recorded and a resume was refused.
-  gg now lets the hook finish first.
+  gg now lets the hook finish first (it waits half a second at most).
 
 ## Pi is one of gg's agents
 

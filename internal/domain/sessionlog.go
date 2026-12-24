@@ -187,7 +187,7 @@ func followSession(f func()) {
 	}()
 }
 
-const (
+var (
 	// killHoldWait bounds how long a kill waits for the history: a kill may
 	// come from a UI thread, and a hook writes for a few milliseconds.
 	killHoldWait = 500 * time.Millisecond
@@ -200,6 +200,7 @@ const (
 var logHold struct {
 	mu      sync.Mutex
 	kills   int
+	missed  bool // the last try was in vain: the next one does not wait
 	release func()
 }
 
@@ -216,8 +217,12 @@ func holdSessionLog() (done func()) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.kills == 0 {
-		release, ok := store.Hold(killHoldWait)
-		if !ok {
+		wait := killHoldWait
+		if h.missed {
+			wait = 0
+		}
+		release, ok := store.Hold(wait)
+		if h.missed = !ok; !ok {
 			return func() {}
 		}
 		h.release = release
