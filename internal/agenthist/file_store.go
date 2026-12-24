@@ -40,7 +40,7 @@ func (s *FileStore) path() string { return filepath.Join(s.root, fileName) }
 // read parses the file; missing = empty. A corrupt file is moved aside, so
 // a later write cannot replace it with an empty history unnoticed.
 func (s *FileStore) read() (doc, error) {
-	data, err := os.ReadFile(s.path())
+	data, err := filelock.ReadFile(s.path())
 	if errors.Is(err, fs.ErrNotExist) {
 		return doc{Format: Format}, nil
 	}
@@ -84,7 +84,7 @@ func (s *FileStore) write(d doc) error {
 		os.Remove(tmp.Name())
 		return err
 	}
-	if err := os.Rename(tmp.Name(), s.path()); err != nil {
+	if err := filelock.Rename(tmp.Name(), s.path()); err != nil {
 		os.Remove(tmp.Name())
 		return err
 	}
@@ -111,7 +111,8 @@ func (s *FileStore) update(change func(*doc) (bool, error)) error {
 	return s.write(d)
 }
 
-// Load reads without the lock: a rename makes every read whole.
+// Load reads without the lock: a rename makes every read whole, and on
+// Windows filelock waits out the moment the two meet.
 func (s *FileStore) Load() ([]Launch, []Conversation, error) {
 	d, err := s.read()
 	return d.Launches, d.Conversations, err
