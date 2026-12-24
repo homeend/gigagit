@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,6 +16,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/vt"
 	"github.com/charmbracelet/x/xpty"
+
+	"github.com/homeend/gigagit/internal/progstatus"
 )
 
 // Session is one running (or exited) program in a PTY.
@@ -47,9 +50,10 @@ type Session struct {
 	lastIn  stamp                    // the latest input (SendKey/SendText/Paste)
 	osc     oscFilter                // pumpOut-only: keeps UTF-8 in OSC payloads away from x/ansi's C1 parsing
 	sigMu   sync.Mutex
-	sig     Signals // the title/progress osc recorded; under sigMu
-	clip    Clip    // the last OSC 52 write; under sigMu
-	job     uintptr // Windows job object handle; 0 elsewhere
+	sig     Signals            // the title/progress osc recorded; under sigMu
+	status  progstatus.Records // what the program reported, sig.Status is its copy; under sigMu
+	clip    Clip               // the last OSC 52 write; under sigMu
+	job     uintptr            // Windows job object handle; 0 elsewhere
 }
 
 func start(id ID, spec StartSpec) (*Session, error) {
@@ -70,7 +74,7 @@ func start(id ID, spec StartSpec) (*Session, error) {
 	if spec.Cwd != "" {
 		cmd.Dir = spec.Cwd
 	}
-	cmd.Env = append(append(childEnv(os.Environ()), spec.Env...), "GG_SESSION_ID="+ProcTag()+"/"+string(id), "TERM=xterm-256color")
+	cmd.Env = append(statusEnv(append(childEnv(os.Environ()), spec.Env...)), "GG_SESSION_ID="+ProcTag()+"/"+string(id), "TERM=xterm-256color")
 	var trace, traceEv *os.File
 	if spec.TracePath != "" {
 		if trace, err = os.Create(spec.TracePath); err != nil {
@@ -112,6 +116,15 @@ func start(id ID, spec StartSpec) (*Session, error) {
 		CursorVisibility: func(v bool) { s.cursorHidden.Store(!v) },
 		EnableMode:       func(m ansi.Mode) { s.setMouseMode(m, true) },
 		DisableMode:      func(m ansi.Mode) { s.setMouseMode(m, false) },
+	})
+	// "Do you read status reports?" (OSC 7501 ; ?). Answered by the emulator,
+	// which also answers the device query a program sends right after it: the
+	// order it waits for is the order of its questions.
+	emu.RegisterOscHandler(7501, func(data []byte) bool {
+		if string(data) == "7501;"+progstatus.Query {
+			_, _ = io.WriteString(emu.InputPipe(), progstatus.Reply)
+		}
+		return true
 	})
 	attachJob(s)
 	go s.pumpOut()
@@ -178,6 +191,19 @@ func childEnv(env []string) []string {
 	return out
 }
 
+// statusEnv switches status reports (OSC 7501) on in the agents that have a
+// switch for it, unless the user set it. The others wait for gg's answer to
+// their question, which the Windows console host can keep from them.
+func statusEnv(env []string) []string {
+	for _, kv := range []string{"PI_PROGRAM_STATUS=1", "AGY_CLI_OSC7501=on"} {
+		k, _, _ := strings.Cut(kv, "=")
+		if !slices.ContainsFunc(env, func(have string) bool { return strings.HasPrefix(have, k+"=") }) {
+			env = append(env, kv)
+		}
+	}
+	return env
+}
+
 // pumpOut copies the child's output into the emulator. Linux reports EIO on
 // the master once every slave fd is closed: that is end-of-stream, not a
 // failure — any read error ends the pump.
@@ -205,6 +231,10 @@ func (s *Session) pumpOut() {
 					s.sig.Progress = s.osc.progress
 				}
 				s.sigMu.Unlock()
+			}
+			if len(s.osc.reports) > 0 {
+				s.applyStatus(s.osc.reports)
+				s.osc.reports = s.osc.reports[:0]
 			}
 			if s.osc.clipChanged {
 				s.osc.clipChanged = false
@@ -364,6 +394,24 @@ func (s *Session) Signals() Signals {
 	defer s.sigMu.Unlock()
 	return s.sig
 }
+
+// applyStatus folds status reports in, in order; nil = every record goes.
+func (s *Session) applyStatus(reports []*progstatus.Report) {
+	s.sigMu.Lock()
+	defer s.sigMu.Unlock()
+	for _, r := range reports {
+		if r == nil {
+			s.status.Reset()
+		} else {
+			s.status.Apply(*r)
+		}
+	}
+	s.sig.Status = s.status.Set()
+}
+
+// DropStatus forgets what the program reported: it is gone and never took
+// its report back.
+func (s *Session) DropStatus() { s.applyStatus([]*progstatus.Report{nil}); s.signal() }
 
 // Clipboard is the child's last OSC 52 clipboard write.
 func (s *Session) Clipboard() Clip {

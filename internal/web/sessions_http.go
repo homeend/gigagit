@@ -42,6 +42,7 @@ type sessionWire struct {
 	StepFor    int                     `json:"step_for,omitempty"`
 	Stalled    bool                    `json:"stalled,omitempty"`
 	Options    []domain.ActivityOption `json:"options,omitempty"`
+	domain.AgentSaid
 	// An unanswered agent_report (domain.SessionReportOf): when it came,
 	// whether the agent called it final, its first line.
 	ReportAt    time.Time `json:"report_at,omitzero"`
@@ -62,6 +63,7 @@ type activityNoticeWire struct {
 	QuietS   int    `json:"quiet_s,omitempty"`  // stalled: seconds without output (spinning: without progress)
 	Spinning bool   `json:"spinning,omitempty"` // stalled: only the spinner moved (a hung call), not silence
 	Text     string `json:"text,omitempty"`     // report: its first line
+	domain.AgentSaid
 }
 
 type taskWire struct {
@@ -119,7 +121,7 @@ func sessionsWireWith(list []domain.SessionInfo, tasks []domain.TaskInfo, activi
 			w.Task, w.Label = string(tk.ID), info.Title()+" · "+tk.Key
 		}
 		if a, ok := activity(info.ID); ok {
-			w.AgentState, w.Since, w.StepFor, w.Stalled, w.Options = a.Name(), a.Since, int(a.StepFor.Seconds()), a.Stalled, a.Options
+			w.AgentState, w.Since, w.StepFor, w.Stalled, w.Options, w.AgentSaid = a.Name(), a.Since, int(a.StepFor.Seconds()), a.Stalled, a.Options, a.AgentSaid
 		}
 		if rep, ok := report(info.ID); ok {
 			w.ReportAt, w.ReportFinal, w.ReportLine = rep.At, rep.Final, domain.ReportFirstLine(rep.Text)
@@ -177,7 +179,7 @@ func (s *Server) watchSessionStates(stop <-chan struct{}) {
 			var out []activityNoticeWire
 			for _, n := range w.Notices(seq) {
 				seq = n.Seq
-				out = append(out, activityNoticeWire{ID: string(n.ID), Kind: n.Kind, Label: n.Label, Worktree: n.Dir, QuietS: int(n.Quiet.Seconds()), Spinning: n.Spinning, Text: n.Text})
+				out = append(out, activityNoticeWire{ID: string(n.ID), Kind: n.Kind, Label: n.Label, Worktree: n.Dir, QuietS: int(n.Quiet.Seconds()), Spinning: n.Spinning, Text: n.Text, AgentSaid: n.AgentSaid})
 			}
 			s.broadcastSessions(out)
 		}

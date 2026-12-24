@@ -4,6 +4,8 @@ import (
 	"encoding/base64"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/homeend/gigagit/internal/progstatus"
 )
 
 // oscFilter strips non-ASCII bytes from the payload of string escape
@@ -21,7 +23,8 @@ import (
 // It also records, from the unfiltered bytes, the last window title (OSC 0
 // or 2) and the last OSC 9;4 progress state: agents announce working and
 // idle there (agentstate's title rules). Only those payloads are buffered,
-// the title capped at titleCap.
+// the title capped at titleCap. The program's own status reports (OSC 7501)
+// queue up for the reader in stream order.
 type oscFilter struct {
 	state filterState
 	out   []byte
@@ -40,6 +43,9 @@ type oscFilter struct {
 	clipSeq     int    // clipboard writes committed (an over-cap one included)
 	clipOver    bool   // the last write was over clipCap and dropped
 	clipChanged bool   // a clipboard write committed since the reader last cleared it
+
+	statusBuf []byte               // the OSC 7501 payload read so far (one past the cap = too long)
+	reports   []*progstatus.Report // status reports since the reader last took them, in stream order; nil = every record is gone
 }
 
 type filterState uint8
@@ -59,6 +65,8 @@ const (
 	oscTitle                   // OSC 0 / OSC 2
 	oscProgress                // OSC 9 (a progress report only if it reads "4;<state>")
 	oscClip                    // OSC 52: a clipboard write
+	oscStatus                  // OSC 7501: a program status report
+	oscPrompt                  // OSC 133: a shell's marks; "A" begins a new prompt
 )
 
 // clipCap bounds an OSC 52 payload (base64 bytes); a longer one is dropped.
@@ -85,6 +93,9 @@ func (f *oscFilter) filter(p []byte) []byte {
 				f.state, f.osc = fString, oscNone
 			case 0x1B:
 				// ESC ESC: still at an escape
+			case 'c': // RIS: a full reset takes every status record with it
+				f.reports = append(f.reports, nil)
+				f.state = fGround
 			default:
 				f.state = fGround
 			}
@@ -135,6 +146,10 @@ func (f *oscFilter) record(b byte) {
 				f.osc = oscProgress
 			case "52":
 				f.osc, f.clipBuf, f.clipLong = oscClip, f.clipBuf[:0], false
+			case "7501":
+				f.osc, f.statusBuf = oscStatus, f.statusBuf[:0]
+			case "133":
+				f.osc = oscPrompt
 			default:
 				f.osc = oscNone
 			}
@@ -149,7 +164,11 @@ func (f *oscFilter) record(b byte) {
 		if len(f.pay) < titleCap+utf8.UTFMax {
 			f.pay = append(f.pay, b)
 		}
-	case oscProgress:
+	case oscStatus:
+		if len(f.statusBuf) <= progstatus.MaxPayload {
+			f.statusBuf = append(f.statusBuf, b)
+		}
+	case oscProgress, oscPrompt:
 		if len(f.pay) < 16 {
 			f.pay = append(f.pay, b)
 		}
@@ -186,6 +205,14 @@ func (f *oscFilter) commit() {
 		}
 	case oscClip:
 		f.commitClip()
+	case oscStatus:
+		if rep, ok := progstatus.Parse(string(f.statusBuf)); ok {
+			f.reports = append(f.reports, &rep)
+		}
+	case oscPrompt: // the shell is back: whatever reported is gone
+		if mark, _, _ := strings.Cut(string(f.pay), ";"); mark == "A" {
+			f.reports = append(f.reports, nil)
+		}
 	}
 	f.osc = oscNone
 }

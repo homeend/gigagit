@@ -479,7 +479,9 @@ function activityAge(iso, now) {
   const s = Math.max(0, Math.floor((now - Date.parse(iso)) / 1000));
   return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h";
 }
-// activityLabel: "working 7m" | "idle 3m" | "needs input" | "stalled · working 7m"
+// activityLabel: "working 7m" | "idle 3m" | "failed 3m" (s.failed: its turn
+// ended with an error) | "idle 3m · 1 in background" (s.background) | "needs
+// input" | "needs permission" | "needs sign-in" (s.asks) | "stalled · working 7m"
 // | "stalled · no output" | "" (unknown and not stalled, or exited); and
 // "reported 2m" / "done 2m" while an agent_report is unanswered (s.report_at
 // is on the wire only until someone types into the session) — a question
@@ -488,27 +490,33 @@ function activityLabel(s, now) {
   if (!s || s.state === "exited") return "";
   if (s.report_at && s.agent_state !== "question") return (s.report_final ? "done " : "reported ") + activityAge(s.report_at, now);
   let label = "";
-  if (s.agent_state === "working" || s.agent_state === "idle") label = s.agent_state + (s.since ? " " + activityAge(s.since, now) : "");
-  else if (s.agent_state === "question") label = "needs input";
+  if (s.agent_state === "working" || s.agent_state === "idle") {
+    label = (s.failed ? "failed" : s.agent_state) + (s.since ? " " + activityAge(s.since, now) : "");
+    if (s.agent_state === "idle" && s.background) label += " · " + s.background + " in background";
+  } else if (s.agent_state === "question") label = s.asks === "permission" ? "needs permission" : s.asks === "auth" ? "needs sign-in" : "needs input";
   if (s.stalled) return "stalled · " + (label || "no output");
   return label;
 }
 // activityAttn: the attention colour — the agent waits for a decision,
-// looks stuck, or reported a result nobody answered yet.
+// looks stuck, failed its turn, or reported a result nobody answered yet.
 function activityAttn(s) {
-  return !!s && (s.agent_state === "question" || !!s.stalled || !!s.report_at);
+  return !!s && (s.agent_state === "question" || !!s.stalled || !!s.failed || !!s.report_at);
 }
 // reportLine: the unanswered report's first line for a wide row, "" under
 // a question.
 function reportLine(s) {
   return s && s.report_line && s.agent_state !== "question" ? s.report_line : "";
 }
-// noticeText: the toast for one activity notice {kind, label, worktree, quiet_s, spinning, text}.
+// noticeText: the toast for one activity notice {kind, label, worktree, quiet_s, spinning, text, asks, message, failed}.
 function noticeText(n) {
   const wt = String(n.worktree || "").split(/[\\/]/).filter(Boolean).pop() || n.worktree;
   const who = n.label + " in " + wt;
-  if (n.kind === "question") return who + " needs your input";
+  if (n.kind === "question") {
+    if (n.asks === "auth") return who + " needs you to sign in";
+    return who + (n.asks === "permission" ? " needs your permission" : " needs your input") + (n.message ? ": " + n.message : "");
+  }
   if (n.kind === "report") return who + " reports: " + (n.text || "");
+  if (n.kind === "idle" && n.failed) return who + ": its turn failed";
   if (n.kind === "idle") return who + " finished its turn — idle";
   const q = n.quiet_s || 0;
   const age = q < 60 ? q + "s" : Math.floor(q / 60) + "m";

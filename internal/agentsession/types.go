@@ -1,6 +1,10 @@
 package agentsession
 
-import "time"
+import (
+	"time"
+
+	"github.com/homeend/gigagit/internal/progstatus"
+)
 
 // ID names a session within its Manager ("s1", "s2", …).
 type ID string
@@ -75,10 +79,12 @@ const ScrollbackLines = 10000
 
 // Signals is what the agent announces outside the screen: the last window
 // title (OSC 0/2) and the last OSC 9;4 progress state (0 clear, 1 normal,
-// 2 error, 3 busy, 4 paused; −1 before any).
+// 2 error, 3 busy, 4 paused; −1 before any), and what the program says about
+// itself (OSC 7501).
 type Signals struct {
 	Title    string
 	Progress int
+	Status   progstatus.Set
 }
 
 // Clip is the last clipboard write the child asked for (OSC 52). Seq counts

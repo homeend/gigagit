@@ -23,8 +23,9 @@ type AgentWaitResult struct {
 	Since    time.Time        `json:"since,omitzero"`
 	Stalled  bool             `json:"stalled,omitempty"`
 	Options  []ActivityOption `json:"options,omitempty"` // question only
-	ExitCode *int             `json:"exit_code,omitempty"`
-	Report   *AgentReport     `json:"report,omitempty"`
+	AgentSaid
+	ExitCode *int         `json:"exit_code,omitempty"`
+	Report   *AgentReport `json:"report,omitempty"`
 }
 
 // WaitDefaultTimeout is agent_wait's timeout when none is given — under
@@ -128,7 +129,7 @@ func AgentWait(ctx context.Context, caller, target, until string, timeout time.D
 				if s, err := sessionOf(target); err == nil {
 					res.State = sessionStateName(s.Info().State)
 					if a, ok := w.Get(s.Info().ID); ok {
-						res.Activity, res.Since, res.Stalled = a.Name(), a.Since, a.Stalled
+						res.Activity, res.Since, res.Stalled, res.AgentSaid = a.Name(), a.Since, a.Stalled, a.AgentSaid
 					}
 				}
 			}
@@ -169,7 +170,7 @@ func nextWaitEvent(w *StateWatcher, caller, id string, want map[string]bool, now
 	res := AgentWaitResult{ID: id, State: sessionStateName(info.State)}
 	a, classified := w.Get(info.ID)
 	if classified {
-		res.Activity, res.Since, res.Stalled = a.Name(), a.Since, a.Stalled
+		res.Activity, res.Since, res.Stalled, res.AgentSaid = a.Name(), a.Since, a.Stalled, a.AgentSaid
 	}
 	lastIn := s.LastInput()
 	if lastIn.IsZero() {
@@ -205,14 +206,14 @@ func nextWaitEvent(w *StateWatcher, caller, id string, want map[string]bool, now
 	if !classified || !a.Since.After(lastIn) {
 		return AgentWaitResult{}, false, nil
 	}
-	if want["question"] && a.State == ActivityQuestion && !m.questionSince.Equal(a.Since) {
+	if want["question"] && a.State == ActivityQuestion && !now.Before(a.ReadyAt) && !m.questionSince.Equal(a.Since) {
 		m.questionSince = a.Since
 		r.setMark(caller, id, m)
 		res.Event, res.Options = "question", a.Options
 		return res, true, nil
 	}
-	if want["idle"] && a.State == ActivityIdle && !now.Before(readyAt(a, settle)) && !m.idleSince.Equal(a.Since) {
-		m.idleSince = a.Since
+	if want["idle"] && a.State == ActivityIdle && !now.Before(readyAt(a, settle)) && !m.idleReady.Equal(readyAt(a, settle)) {
+		m.idleReady = readyAt(a, settle)
 		r.setMark(caller, id, m)
 		res.Event = "idle"
 		return res, true, nil
