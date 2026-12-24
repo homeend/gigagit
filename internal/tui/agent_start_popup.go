@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"strconv"
 	"strings"
 	"unicode"
 
@@ -287,7 +286,7 @@ func (p *agentStartPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 		}
 	default:
 		for i, tc := range p.cmds {
-			if d := agentDigit(i); d != "" && key == d {
+			if k := agentRowKey(i); k != "" && key == k {
 				nm, cmd := p.choose(m, tc)
 				return nm.(Model), cmd
 			}
@@ -296,13 +295,17 @@ func (p *agentStartPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// agentDigit is the key that picks row i of the chooser, and the number the
-// row shows: 1…9, then 0 for the tenth; "" past it.
-func agentDigit(i int) string {
-	if i > 9 {
+// agentRowKeys pick the chooser's rows in order: 1…9, 0 the tenth, then the
+// letters without j and k, which move the cursor.
+const agentRowKeys = "1234567890abcdefghilmnopqrstuvwxyz"
+
+// agentRowKey is the key that picks row i of the chooser, shown on the row;
+// "" past the last key.
+func agentRowKey(i int) string {
+	if i >= len(agentRowKeys) {
 		return ""
 	}
-	return strconv.Itoa((i + 1) % 10)
+	return agentRowKeys[i : i+1]
 }
 
 func (p *agentStartPopup) render(m Model, below string) string {
@@ -337,14 +340,18 @@ func (p *agentStartPopup) render(m Model, below string) string {
 		lines = []string{i18n.T("Start agent in %s", shortWorktreeName(p.worktree)), ""}
 		s := st()
 		for i, tc := range p.cmds {
-			row := fmt.Sprintf("%1s  %s", agentDigit(i), tc.Name)
+			row := fmt.Sprintf("%1s  %s", agentRowKey(i), tc.Name)
 			if i == p.sel {
 				lines = append(lines, s.selectedRow.Render(padRight("> "+row, textW)))
 			} else {
 				lines = append(lines, lipgloss.NewStyle().Render("  "+row))
 			}
 		}
-		lines = append(lines, "", i18n.T("[enter/1-9/0] start  [esc] cancel"))
+		hint := i18n.T("[enter/1-9/0] start  [esc] cancel")
+		if len(p.cmds) > 10 {
+			hint = i18n.T("[enter/1-9/0/a-z] start  [esc] cancel")
+		}
+		lines = append(lines, "", hint)
 	}
 	box := popupBox(inner, strings.Join(lines, "\n"))
 	return overlayCenter(clipToHeight(below, h), box, w, h)

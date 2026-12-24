@@ -5009,8 +5009,9 @@ copies its own drag-selection with OSC 52 — which x/vt ignores.
   are in `memberSwitchKey`, so a workspace row switches to its repository
   first. Their footer hints sit in `globalBindings` after `[x] resolve`, not in
   `contextBindings`: the Branches hints are long enough that two more there
-  push `[x] resolve` off a 160-column line. `agentDigit` numbers the chooser's
-  rows and matches its keys (1…9, 0 the tenth, none past it).
+  push `[x] resolve` off a 160-column line. `agentRowKey` labels the chooser's
+  rows and matches its keys (`agentRowKeys`: 1…9, 0, then letters without the
+  cursor keys j and k; a new letter key in the chooser must leave that list).
 - **Detached worktree row (2026-12-14, spec 2026-12-14-detached-worktree-row):**
   `branchEntries()` leads with one `brEntry{br: -1, wt: path}` per
   `detachedWorktrees()` (not bare, `HeldBranch() == ""`) and its sessions
