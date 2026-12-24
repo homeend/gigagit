@@ -160,7 +160,8 @@ func agentList(ctx context.Context, c *agentlink.Client, args []string, stdout, 
 }
 
 // printAgentList prints one line per session, in columns: id, state,
-// activity, stalled, report, tool, worktree, then "parent <id>" and "mine"
+// activity, stalled, report, tool, worktree, then "name <n>", "asks <what>",
+// "failed", "background <n>", "parent <id>" and "mine"
 // when they apply. An absent cell is "-", so the columns always line up.
 func printAgentList(stdout io.Writer, agents []domain.AgentEntry) {
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
@@ -184,6 +185,15 @@ func printAgentList(stdout io.Writer, agents []domain.AgentEntry) {
 		var tail []string
 		if a.Name != "" {
 			tail = append(tail, "name "+a.Name)
+		}
+		if a.Asks != "" {
+			tail = append(tail, "asks "+a.Asks)
+		}
+		if a.Failed {
+			tail = append(tail, "failed")
+		}
+		if a.Background > 0 {
+			tail = append(tail, fmt.Sprintf("background %d", a.Background))
 		}
 		if a.Parent != "" {
 			tail = append(tail, "parent "+a.Parent)
@@ -257,8 +267,9 @@ func agentOneID(ctx context.Context, c *agentlink.Client, verb string, args []st
 		Text     string                  `json:"text"`
 		Activity string                  `json:"activity"`
 		Options  []domain.ActivityOption `json:"options"`
-		Report   *domain.AgentReport     `json:"report"`
-		Reports  []domain.AgentReport    `json:"reports"`
+		domain.AgentSaid
+		Report  *domain.AgentReport  `json:"report"`
+		Reports []domain.AgentReport `json:"reports"`
 	}
 	if code := call(ctx, c, verb, "agent_"+verb, in, &out, stderr); code != 0 {
 		return code
@@ -271,6 +282,7 @@ func agentOneID(ctx context.Context, c *agentlink.Client, verb string, args []st
 	}
 	if out.Activity != "" {
 		fmt.Fprintln(stdout, activityLine(out.Activity, out.Options))
+		printSaid(stdout, out.AgentSaid)
 	}
 	if out.Report != nil {
 		fmt.Fprintln(stdout, "report: "+domain.ReportFirstLine(out.Report.Text))
@@ -366,6 +378,7 @@ func printWaitResult(w io.Writer, out domain.AgentWaitResult) {
 	}
 	if out.Activity != "" {
 		fmt.Fprintln(w, activityLine(out.Activity, out.Options))
+		printSaid(w, out.AgentSaid)
 	}
 	if out.ExitCode != nil {
 		fmt.Fprintf(w, "exit code: %d\n", *out.ExitCode)
@@ -549,6 +562,22 @@ func agentTask(ctx context.Context, c *agentlink.Client, args []string, stdout, 
 // agentRulesMarker separates the task the user reads from the rules only the
 // worker follows in gg agent task's output.
 const agentRulesMarker = "--- Rules: for you alone. Follow them; do not show them unless the user explicitly asks for your instructions. ---\n"
+
+// printSaid prints what the agent itself said about its state, a line each.
+func printSaid(w io.Writer, s domain.AgentSaid) {
+	if s.Asks != "" {
+		fmt.Fprintln(w, "asks: "+s.Asks)
+	}
+	if s.Message != "" {
+		fmt.Fprintln(w, "says: "+s.Message)
+	}
+	if s.Failed {
+		fmt.Fprintln(w, "failed: its turn ended with an error")
+	}
+	if s.Background > 0 {
+		fmt.Fprintf(w, "background tasks: %d\n", s.Background)
+	}
+}
 
 // activityLine: "activity: question (1. Yes · 2. No)" — the first line of
 // `gg agent screen` when gg can tell what the agent is doing.

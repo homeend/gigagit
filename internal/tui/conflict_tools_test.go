@@ -22,37 +22,6 @@ import (
 // NOTE: keyRunes(s) already exists in this package (irebase_view_test.go) —
 // use it, do NOT redeclare it.
 
-// cleanupToolTemp snapshots the gg-tool-* / gg-context-* temp files already
-// in os.TempDir() and registers a t.Cleanup that removes any new ones.
-// Needed because execToolCmd writes the resolved command to a real temp
-// script (toolScript) SYNCHRONOUSLY when it builds the tea.ExecProcess
-// command — before that command ever runs — and buildToolRun writes a real
-// per-run context file (toolContextFile) just as synchronously, on every
-// call — so any test that drives the flow past "t"+enter leaks real files
-// even though it never executes the returned tea.Cmd. Call this before the
-// first keypress that starts a tool run.
-func cleanupToolTemp(t *testing.T) {
-	t.Helper()
-	patterns := []string{"gg-tool-*", "gg-context-*", "gg-overview-*"}
-	seen := map[string]bool{}
-	for _, pat := range patterns {
-		before, _ := filepath.Glob(filepath.Join(os.TempDir(), pat))
-		for _, p := range before {
-			seen[p] = true
-		}
-	}
-	t.Cleanup(func() {
-		for _, pat := range patterns {
-			after, _ := filepath.Glob(filepath.Join(os.TempDir(), pat))
-			for _, p := range after {
-				if !seen[p] {
-					os.Remove(p)
-				}
-			}
-		}
-	})
-}
-
 func conflictModelWithTools(t *testing.T, cmds ...config.ToolCommand) (Model, *conflictProcess) {
 	t.Helper()
 	m := toolCfg(cmds...)
@@ -71,7 +40,6 @@ func conflictModelWithTools(t *testing.T, cmds ...config.ToolCommand) (Model, *c
 
 func TestBuildToolRunCompleteCreatesOverviewFile(t *testing.T) {
 	t.Parallel()
-	cleanupToolTemp(t)
 	tc := config.ToolCommand{Category: "conflict_complete", Name: "Agent (yolo)", Mode: "terminal", Command: "agent"}
 	m, p := conflictModelWithTools(t, tc)
 	m = seedToolPick(m, p)
@@ -278,7 +246,6 @@ func TestToolApproveEnterReturnsExecCmd(t *testing.T) {
 	t.Parallel()
 	m, p := conflictModelWithTools(t,
 		config.ToolCommand{Category: "conflict", Name: "Agent", Mode: "terminal", Command: "true"})
-	cleanupToolTemp(t) // the approve-enter below eagerly writes a real gg-context-* file and a gg-tool-* script
 	m = seedToolPick(m, p)
 	m, _ = p.update(m, tea.KeyMsg{Type: tea.KeyEnter}) // → approve
 	m, cmd := p.update(m, tea.KeyMsg{Type: tea.KeyEnter})
@@ -297,7 +264,6 @@ func TestToolApprovedFastPathSkipsGate(t *testing.T) {
 	t.Parallel()
 	tc := config.ToolCommand{Category: "conflict", Name: "Agent", Mode: "terminal", Command: "true"}
 	m, p := conflictModelWithTools(t, tc)
-	cleanupToolTemp(t) // the approved fast path below eagerly writes a real gg-context-* file and a gg-tool-* script
 	if err := m.promptStore.ApproveToolCommand(m.toolRepoKey(), toolCommandHash(tc.Command)); err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +282,6 @@ func TestToolUserFillStepPrecedesApproval(t *testing.T) {
 	t.Parallel()
 	m, p := conflictModelWithTools(t,
 		config.ToolCommand{Category: "conflict", Name: "Agent", Mode: "terminal", Command: "agent <user:hint>"})
-	cleanupToolTemp(t) // buildToolRun (after the fill below) eagerly writes a real gg-context-* file (and, once approved, a gg-tool-* script)
 	m = seedToolPick(m, p)
 	m, _ = p.update(m, tea.KeyMsg{Type: tea.KeyEnter})
 	if p.st != confToolFill || p.toolFill == nil {
@@ -477,7 +442,6 @@ func TestToolFillAndApprovalFitAPastedStackTrace(t *testing.T) {
 	for _, size := range [][2]int{{80, 24}, {100, 40}, {60, 14}} {
 		m, p := conflictModelWithTools(t,
 			config.ToolCommand{Category: "conflict", Name: "Agent", Mode: "terminal", Command: "agent <user:trace> <user:note>"})
-		cleanupToolTemp(t)
 		m.width, m.height = size[0], size[1]
 		m = seedToolPick(m, p)
 		m, _ = p.update(m, tea.KeyMsg{Type: tea.KeyEnter})

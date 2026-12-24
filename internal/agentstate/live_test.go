@@ -1,6 +1,9 @@
 package agentstate
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Captured 2026-10-03 from gg's own emulator (Session.Text(): trailing
 // blanks trimmed, a wide glyph's right half is a space) — Antigravity CLI
@@ -237,5 +240,83 @@ func TestCodexIdleOnWindowsPaths(t *testing.T) {
 	}
 	if got := read(r, Tail("› Ask Codex to do anything\n  gpt-5 low · /work/repo\n", 15)); got != Waiting {
 		t.Fatalf("posix idle: %q", got)
+	}
+}
+
+// Captured 2026-12-24 from gg's emulator: Claude Code 2.1.357, codex 0.180.0.
+const (
+	claudeAsk = `❯ Use the AskUserQuestion tool to ask me: red or blue? Do nothing else.
+────────────────────────────────────────────────────────────
+  Ask · Color
+  Red or blue?
+  ❯ 1. Red
+       Choose red
+    2. Blue
+       Choose blue
+    3. Type something else
+  ↑/↓ to navigate · enter to select · esc to cancel
+`
+	claudeModel = `▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Select model
+  Your pick is the default for new sessions. For other models, use --model.
+    1.  Default (recommended)  Opus 5.6 · For complex work and everyday tasks
+  ❯ 2.  Opus 5.6 ✔             For complex work and everyday tasks
+    3.  Fable 5.2              For your toughest challenges
+    ▸   More models
+  ◐ Medium effort (default) ←/→ to adjust
+  ↑/↓ to navigate · s to use this session only · enter to save · esc to cancel
+`
+	claudeMCP = `▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  MCP servers
+  ❯ ✔ gg                                 26 tools
+  ↑/↓ to navigate · enter to view · esc to close
+`
+	codexRuled = `────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────
+`
+)
+
+func labels(os []Option) string {
+	out := ""
+	for _, o := range os {
+		out += o.Key + "=" + o.Label + "|"
+	}
+	return out
+}
+
+func TestLateClaudeAndCodexScreens(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		agent, screen string
+		want          State
+	}{
+		{"claude", claudeAsk, Question},
+		{"claude", claudeModel, Unknown}, // the user's own menu: the session keeps its state
+		{"claude", claudeMCP, Unknown},
+		{"claude", "  Theme    Dark mode ›\n  ↓ to navigate · ↑ to switch tabs · esc to go back\n", Unknown},
+		{"claude", "  Add this folder?\n  enter to confirm · esc to cancel\n", Question},
+		{"codex", codexRuled, Waiting},
+	} {
+		if got := read(ForAgent(c.agent), Tail(c.screen, 15)); got != c.want {
+			t.Errorf("%.40q: %q, want %q", c.screen, got, c.want)
+		}
+	}
+}
+
+func TestOptionsWithDescriptions(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ screen, want string }{
+		"described":                        {claudeAsk, "1=Red|2=Blue|3=Type something else|"},
+		"cursor on the last":               {strings.Replace(strings.Replace(claudeAsk, "❯ 1", "  1", 1), "  3.", "❯ 3.", 1), "1=Red|2=Blue|3=Type something else|"},
+		"a list right above":               {"1. Delete the file\n2. Rewrite the test\n❯ 1. Yes\n2. No\n", "1=Yes|2=No|"},
+		"a list right above, cursor below": {"1. Delete the file\n2. Rewrite the test\n1. Yes\n❯ 2. No\n", "1=Yes|2=No|"},
+		"a list right below":               {"❯ 1. Yes\n2. No\n1. Notes\n", "1=Yes|2=No|"},
+		"far apart":                        {"1. In the text\na\nb\nc\nd\n❯ 2. Lonely\n", "2=Lonely|"},
+		"none":                             {"text\n", ""},
+	} {
+		if got := labels(Options(Tail(c.screen, 15))); got != c.want {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
 	}
 }

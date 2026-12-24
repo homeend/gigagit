@@ -18,15 +18,19 @@ func TestSessionsWireCarriesActivity(t *testing.T) {
 	list := []domain.SessionInfo{{ID: "s1", Label: "Claude", State: domain.SessionRunning}, {ID: "s2", Label: "codex", State: domain.SessionRunning}}
 	act := map[domain.SessionID]domain.SessionActivity{
 		"s1": {State: domain.ActivityQuestion, Since: since, StepFor: 7 * time.Second, Stalled: true,
-			Options: []domain.ActivityOption{{Key: "1", Label: "Yes"}}},
+			Options: []domain.ActivityOption{{Key: "1", Label: "Yes"}}, AgentSaid: domain.AgentSaid{Asks: "permission", Message: "<b>", Failed: true, Background: 2}},
 	}
 	w := sessionsWireWith(list, nil, func(id domain.SessionID) (domain.SessionActivity, bool) { a, ok := act[id]; return a, ok },
 		func(domain.SessionID) (domain.AgentReport, bool) { return domain.AgentReport{}, false })
 	if w[0].AgentState != "question" || !w[0].Since.Equal(since) || w[0].StepFor != 7 || !w[0].Stalled || len(w[0].Options) != 1 {
 		t.Fatalf("classified: %+v", w[0])
 	}
-	raw, _ := json.Marshal(w[1])
-	for _, k := range []string{"agent_state", "since", "step_for", "stalled", "options"} {
+	raw, _ := json.Marshal(w[0])
+	if !strings.Contains(string(raw), `"asks":"permission","message":"\u003cb\u003e","failed":true,"background":2`) {
+		t.Errorf("what the agent said is not on the wire: %s", raw)
+	}
+	raw, _ = json.Marshal(w[1])
+	for _, k := range []string{"agent_state", "since", "step_for", "stalled", "options", "asks", "message", "failed", "background"} {
 		if strings.Contains(string(raw), `"`+k+`"`) {
 			t.Errorf("unclassified row carries %s: %s", k, raw)
 		}
@@ -55,12 +59,12 @@ func TestStateNoticesRideTheSessionsEvent(t *testing.T) {
 	ts := serve(t, srv)
 	go func() {
 		time.Sleep(200 * time.Millisecond)
-		w.PostNotice(domain.ActivityNotice{ID: "s1", Kind: "question", Label: "Claude", Dir: "/wt/a"})
+		w.PostNotice(domain.ActivityNotice{ID: "s1", Kind: "question", Label: "Claude", Dir: "/wt/a", AgentSaid: domain.AgentSaid{Asks: "permission", Message: "ls"}})
 		time.Sleep(200 * time.Millisecond)
 		w.PostNotice(domain.ActivityNotice{ID: "s1", Kind: "stalled", Label: "Claude", Dir: "/wt/a", Quiet: 125 * time.Second})
 	}()
 	msgs := readLiveSSE(t, ts, 3, 5*time.Second) // hello, sessions (question), sessions (stalled)
-	if len(msgs) < 3 || msgs[1].Reason != "sessions" || len(msgs[1].Notices) != 1 || msgs[1].Notices[0].Kind != "question" || msgs[1].Notices[0].Label != "Claude" {
+	if len(msgs) < 3 || msgs[1].Reason != "sessions" || len(msgs[1].Notices) != 1 || msgs[1].Notices[0].Kind != "question" || msgs[1].Notices[0].Label != "Claude" || msgs[1].Notices[0].Asks != "permission" || msgs[1].Notices[0].Message != "ls" {
 		t.Fatalf("first: %+v", msgs)
 	}
 	if len(msgs[2].Notices) != 1 || msgs[2].Notices[0].Kind != "stalled" || msgs[2].Notices[0].QuietS != 125 {

@@ -2016,9 +2016,19 @@ busy, or nothing but its spinner has moved for ten (a hung model call). The `ctr
 after the running age; needs input and stalled wear the attention colour.
 When a session starts needing you, finishes its turn, or stalls, the status
 line says so once (`Claude in feat-x needs your input`) — unless you are
-typing into that very console. Terminals and plain custom commands are not
-read. gg knows the screens of Claude Code, Codex, Junie, Antigravity and Kimi
-Code; a `[[tools.command]]` block may bring its own rules (RE2, matched
+typing into that very console.
+
+Claude Code, Codex, Junie, Antigravity and Kimi Code also tell gg their state
+themselves (the Program Status Protocol, OSC 7501), and gg believes that over
+the screen. You then see more: **needs permission** or **needs sign-in**
+instead of needs input, with the agent's own line in the status line (`Claude
+in feat-x needs your permission: approve Bash: npm test`), `failed 3m` after a
+turn that ended with an error, and `idle 3m · 1 in background` when the turn is
+over but a background task still runs. Any other program that uses the protocol
+gets a state too, also one you typed into a gg terminal; terminals and custom
+commands that do not are not read.
+
+For an agent that does not report, gg knows the screens of the five above; a `[[tools.command]]` block may bring its own rules (RE2, matched
 against the last 15 non-empty screen lines, in this order):
 
 ```toml

@@ -65,21 +65,31 @@ func list(root int) ([]Proc, error) {
 		}
 		seen[pid] = true
 		queue = append(queue, children[pid]...)
-		base := "/proc/" + strconv.Itoa(pid)
-		raw, err := os.ReadFile(base + "/cmdline")
-		if err != nil || len(raw) == 0 {
+		argv, err := args(pid)
+		if err != nil {
 			continue
 		}
-		cwd, _ := os.Readlink(base + "/cwd")
+		cwd, _ := os.Readlink("/proc/" + strconv.Itoa(pid) + "/cwd")
 		st := stats[pid]
 		out = append(out, Proc{
 			PID: pid, PPID: st.ppid, Cwd: cwd,
-			Args:       strings.Split(strings.TrimSuffix(string(raw), "\x00"), "\x00"),
+			Args:       argv,
 			Started:    boot.Add(time.Duration(st.ticks) * (time.Second / 100)),
 			Foreground: st.pgrp == st.tpgid,
 		})
 	}
 	return out, nil
+}
+
+func args(pid int) ([]string, error) {
+	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) == 0 {
+		return nil, errors.New("termprocs: no command line")
+	}
+	return strings.Split(strings.TrimSuffix(string(raw), "\x00"), "\x00"), nil
 }
 
 func bootTime() time.Time {
