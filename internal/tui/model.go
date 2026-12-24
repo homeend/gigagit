@@ -3094,6 +3094,9 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.canSearchPRs() {
 				return m.openPRSearch()
 			}
+			return m.startSessionKey(false) // Branches / Worktrees: Start agent in the row's worktree
+		case "T": // Branches / Worktrees: Open terminal in the row's worktree
+			return m.startSessionKey(true)
 		case "S":
 			if m.stashView != nil { // toggle closed (focus is on a left panel here)
 				return m.closeStashView(), nil

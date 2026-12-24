@@ -3,6 +3,7 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -88,7 +89,8 @@ func TestStartAgentApproveThenStartsConsole(t *testing.T) {
 		{Category: "session", Name: "B", Mode: "session", Command: "sleep 6"},
 	}
 	m, _ = m.startAgentFor(m.currentWorktree)
-	mm, _ := m.Update(keyMsg("2"))
+	mm, _ := m.Update(keyMsg("down"))
+	mm, _ = mm.(Model).Update(keyMsg("enter"))
 	m = mm.(Model)
 	p, _ := m.topLayer().(*agentStartPopup)
 	if p == nil || p.stage != stageApprove || p.pick.Name != "B" {
@@ -99,7 +101,7 @@ func TestStartAgentApproveThenStartsConsole(t *testing.T) {
 	if p, _ := m.topLayer().(*agentStartPopup); p == nil || p.stage != stageChoose {
 		t.Fatal("esc on the approval returns to the chooser")
 	}
-	mm, _ = m.Update(keyMsg("2"))
+	mm, _ = m.Update(keyMsg("enter")) // the cursor is still on B
 	m = mm.(Model)
 	mm, cmd := m.Update(keyMsg("enter"))
 	m = mm.(Model)
@@ -154,7 +156,7 @@ func twoCmdModel(t *testing.T) Model {
 func TestStartAgentNameStepEmptyEnterStartsUnnamed(t *testing.T) {
 	m := twoCmdModel(t)
 	m, _ = m.startAgentFor(m.currentWorktree)
-	mm, _ := m.Update(keyMsg("1"))
+	mm, _ := m.Update(keyMsg("enter"))
 	m = mm.(Model)
 	p, _ := m.topLayer().(*agentStartPopup)
 	if p == nil || p.stage != stageName || p.pick.Name != "A" {
@@ -177,7 +179,8 @@ func TestStartAgentNameStepEmptyEnterStartsUnnamed(t *testing.T) {
 func TestStartAgentNameStepEsc(t *testing.T) {
 	m := twoCmdModel(t)
 	m, _ = m.startAgentFor(m.currentWorktree)
-	mm, _ := m.Update(keyMsg("2"))
+	mm, _ := m.Update(keyMsg("down"))
+	mm, _ = mm.(Model).Update(keyMsg("enter"))
 	m = mm.(Model)
 	mm, _ = m.Update(keyMsg("esc"))
 	m = mm.(Model)
@@ -208,7 +211,7 @@ func TestStartAgentNameRecallAndCleaning(t *testing.T) {
 	m := twoCmdModel(t)
 	m.searchHist = map[string][]string{scopeAgentName: {"worker", "viewer"}}
 	m, _ = m.startAgentFor(m.currentWorktree)
-	mm, _ := m.Update(keyMsg("1"))
+	mm, _ := m.Update(keyMsg("enter"))
 	m = mm.(Model)
 	mm, _ = m.Update(keyMsg("alt+down"))
 	m = mm.(Model)
@@ -237,7 +240,7 @@ func TestStartAgentNameRecallAndCleaning(t *testing.T) {
 func TestStartAgentNamePasteIsOneLine(t *testing.T) {
 	m := twoCmdModel(t)
 	m, _ = m.startAgentFor(m.currentWorktree)
-	mm, _ := m.Update(keyMsg("1"))
+	mm, _ := m.Update(keyMsg("enter"))
 	m = mm.(Model)
 	mm, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("rev\niewer\t"), Paste: true})
 	m = mm.(Model)
@@ -324,5 +327,82 @@ func TestStartAgentApprovalNamesTheHook(t *testing.T) {
 		if got := strings.Contains(m.View(), says); got != c.want {
 			t.Errorf("%q off=%v: shown=%v", c.command, c.off, got)
 		}
+	}
+}
+
+// 1…9 pick the first nine agents, 0 the tenth; a row past it has no number
+// and no key. The rows show the key that picks them.
+func TestStartAgentNumbersPickUpToTen(t *testing.T) {
+	m := loadedModel(t)
+	m.width, m.height = 120, 40
+	for i := range 11 {
+		m.cfg.Tools.Command = append(m.cfg.Tools.Command, config.ToolCommand{
+			Category: "session", Name: "Agent" + string(rune('A'+i)), Mode: "session", Command: "sleep 5" + strconv.Itoa(i),
+		})
+	}
+	open, _ := m.startAgentFor(m.currentWorktree)
+	view := open.View()
+	for _, want := range []string{"1  AgentA", "9  AgentI", "0  AgentJ", "   AgentK"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("chooser lacks %q:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "10  ") || strings.Contains(view, "1  AgentK") {
+		t.Errorf("a row shows a number no key types:\n%s", view)
+	}
+	for k, want := range map[string]string{"1": "AgentA", "9": "AgentI", "0": "AgentJ"} {
+		m, _ := m.startAgentFor(m.currentWorktree)
+		mm, _ := m.Update(keyMsg(k))
+		p, _ := mm.(Model).topLayer().(*agentStartPopup)
+		if p == nil || p.stage != stageApprove || p.pick.Name != want {
+			t.Errorf("%s: %+v, want %s waiting for approval", k, p, want)
+		}
+	}
+	// With fewer than ten agents 0 is no key.
+	m.cfg.Tools.Command = m.cfg.Tools.Command[:2]
+	m, _ = m.startAgentFor(m.currentWorktree)
+	mm, _ := m.Update(keyMsg("0"))
+	if p, _ := mm.(Model).topLayer().(*agentStartPopup); p == nil || p.stage != stageChoose {
+		t.Errorf("0 with two agents: %+v, want the list unchanged", p)
+	}
+}
+
+// A number starts the agent at once, unnamed; one new to the repository
+// asks for approval and starts from there. enter after a number that was
+// backed out of asks for the name again.
+func TestStartAgentNumberSkipsTheName(t *testing.T) {
+	m := twoCmdModel(t)
+	open, _ := m.startAgentFor(m.currentWorktree)
+	mm, cmd := open.Update(keyMsg("2"))
+	if got := mm.(Model); got.topLayer() != nil || cmd == nil {
+		t.Fatalf("2 must close the list and start: layer %T cmd %v", got.topLayer(), cmd != nil)
+	}
+	got := landStart(t, mm.(Model), cmd)
+	s, ok := got.consoleSession()
+	if !ok || s.Info().Label != "B" || s.Info().Name != "" {
+		t.Fatalf("started %+v, want B unnamed", got.console)
+	}
+
+	m.cfg.Tools.Command[1].Command = "sleep 8" // new text: not approved
+	m, _ = m.startAgentFor(m.currentWorktree)
+	mm, cmd = m.Update(keyMsg("2"))
+	m = mm.(Model)
+	if p, _ := m.topLayer().(*agentStartPopup); p == nil || p.stage != stageApprove || cmd != nil {
+		t.Fatalf("an unapproved agent must ask first: %+v", p)
+	}
+	mm, _ = m.Update(keyMsg("esc"))
+	mm, _ = mm.(Model).Update(keyMsg("enter")) // A, approved
+	if p, _ := mm.(Model).topLayer().(*agentStartPopup); p == nil || p.stage != stageName || p.pick.Name != "A" {
+		t.Fatalf("enter must ask for a name: %+v", p)
+	}
+	mm, _ = mm.(Model).Update(keyMsg("esc"))
+	mm, _ = mm.(Model).Update(keyMsg("2"))
+	mm, cmd = mm.(Model).Update(keyMsg("enter")) // approves
+	if got := mm.(Model); got.topLayer() != nil || cmd == nil {
+		t.Fatalf("approving a number's pick must start it: layer %T cmd %v", got.topLayer(), cmd != nil)
+	}
+	got = landStart(t, mm.(Model), cmd)
+	if s, ok := got.consoleSession(); !ok || s.Info().Label != "B" || s.Info().Name != "" {
+		t.Fatalf("started %+v, want B unnamed", got.console)
 	}
 }

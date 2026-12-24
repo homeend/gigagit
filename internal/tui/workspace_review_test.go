@@ -126,7 +126,7 @@ func TestGlobalKeysNeverSwitchMember(t *testing.T) {
 			t.Errorf("%q switches members", k)
 		}
 	}
-	for _, k := range []string{"enter", ".", "s", "b", "w", "d", "m", "e", "x", "X", "ctrl+s", "ctrl+g", "alt+1", "alt+5"} {
+	for _, k := range []string{"enter", ".", "s", "b", "w", "d", "m", "e", "x", "X", "A", "T", "ctrl+s", "ctrl+g", "alt+1", "alt+5"} {
 		if !memberSwitchKey(k) {
 			t.Errorf("%q does not switch members", k)
 		}

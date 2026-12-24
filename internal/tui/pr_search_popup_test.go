@@ -50,8 +50,8 @@ func TestPRSearchOpensOnlyFromThePRsTab(t *testing.T) {
 		t.Fatal("A on the Pull requests tab must open the search")
 	}
 	other := loadedModel(t) // Branches focused, no forge
-	if other = typeKeysPR(t, other, "A"); other.topLayer() != nil {
-		t.Fatal("A outside the Pull requests tab must do nothing")
+	if other = typeKeysPR(t, other, "A"); layerOf[*prSearchPopup](other) != nil {
+		t.Fatal("A outside the Pull requests tab must not search") // there it is Start agent
 	}
 	noForge := prModel(t)
 	noForge.forgeShown = false
