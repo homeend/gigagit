@@ -62,6 +62,8 @@ const (
 	settingsMenuRemoteTags    = "Auto remote-tag refresh"
 	settingsMenuFetchOnStart  = "Fetch on start"
 	settingsMenuSessionLog    = "Agent session history"
+	settingsMenuPullCursor    = "Pull (p) in a workspace"
+	settingsMenuPushCursor    = "Push (P) in a workspace"
 	settingsMenuRates         = "Refresh rates"
 	settingsMenuOpsHist       = "Operations history"
 	settingsMenuWeb           = "Web page"
@@ -77,7 +79,7 @@ const (
 )
 
 // settingsMenu is the top-level menu order.
-var settingsMenu = []string{settingsMenuTools, settingsMenuIdentity, settingsMenuPrefixes, settingsMenuBranchFilters, settingsMenuHook, settingsMenuOpLog, settingsMenuErrors, settingsMenuAutoRefresh, settingsMenuRemoteTags, settingsMenuFetchOnStart, settingsMenuSessionLog, settingsMenuRates, settingsMenuOpsHist, settingsMenuWeb, settingsMenuCommitSort, settingsMenuShowGraph, settingsMenuFileWidth, settingsMenuRenderedDiff, settingsMenuLanguage, settingsMenuTheme, settingsMenuThemeColours, settingsMenuRepoLoc, settingsMenuCommitGraph}
+var settingsMenu = []string{settingsMenuTools, settingsMenuIdentity, settingsMenuPrefixes, settingsMenuBranchFilters, settingsMenuHook, settingsMenuOpLog, settingsMenuErrors, settingsMenuAutoRefresh, settingsMenuRemoteTags, settingsMenuFetchOnStart, settingsMenuSessionLog, settingsMenuPullCursor, settingsMenuPushCursor, settingsMenuRates, settingsMenuOpsHist, settingsMenuWeb, settingsMenuCommitSort, settingsMenuShowGraph, settingsMenuFileWidth, settingsMenuRenderedDiff, settingsMenuLanguage, settingsMenuTheme, settingsMenuThemeColours, settingsMenuRepoLoc, settingsMenuCommitGraph}
 
 // commitSortModes is the cycle order for the "Commit sort" menu toggle:
 // date-order (default; git --date-order, perfect lanes) → plain (fast, git's
@@ -114,6 +116,10 @@ func settingsMenuTitle(entry string) string {
 		return i18n.T("Agent session history")
 	case settingsMenuRenderedDiff:
 		return i18n.T("Rendered diffs")
+	case settingsMenuPullCursor:
+		return i18n.T("Pull (p) in a workspace")
+	case settingsMenuPushCursor:
+		return i18n.T("Push (P) in a workspace")
 	case settingsMenuRates:
 		return i18n.T("Refresh rates")
 	case settingsMenuOpsHist:
@@ -204,6 +210,10 @@ func settingsMenuLabel(m Model, i int) string {
 		return title + ": " + onOff(!m.cfg.Refresh.DisableFetchOnStart)
 	case settingsMenuSessionLog:
 		return title + ": " + onOff(!m.cfg.Console.DisableSessionHistory)
+	case settingsMenuPullCursor:
+		return title + ": " + followsCursorText(!m.cfg.UI.DisablePullFollowsCursor)
+	case settingsMenuPushCursor:
+		return title + ": " + followsCursorText(!m.cfg.UI.DisablePushFollowsCursor)
 	case settingsMenuCommitSort:
 		return title + ": " + m.commitSort()
 	case settingsMenuShowGraph:
@@ -490,6 +500,51 @@ func (m Model) toggleSessionHistory() Model {
 	return m
 }
 
+// followsCursorText is the value of the two rows: which repository of a
+// workspace the key acts in.
+func followsCursorText(follows bool) string {
+	if follows {
+		return i18n.T("the repository under the cursor")
+	}
+	return i18n.T("the repository on screen")
+}
+
+// followsCursor is one of the two switches: where it lives in the config
+// (inverted: true = stay on screen) and how it is saved.
+type followsCursor struct {
+	off  func(*config.UIConfig) *bool
+	save func(path string, off bool) error
+}
+
+var (
+	pullFollowsCursor = followsCursor{func(c *config.UIConfig) *bool { return &c.DisablePullFollowsCursor }, config.SetGlobalDisablePullFollowsCursor}
+	pushFollowsCursor = followsCursor{func(c *config.UIConfig) *bool { return &c.DisablePushFollowsCursor }, config.SetGlobalDisablePushFollowsCursor}
+)
+
+// toggleFollowsCursor flips one, persisting to the global config. [ui] is
+// process-wide in a workspace, so every member's config takes the value.
+func (m Model) toggleFollowsCursor(s followsCursor) Model {
+	off := !*s.off(&m.cfg.UI)
+	if err := s.save(config.DefaultGlobalPath(), off); err != nil {
+		m.statusMsg = i18n.T("setting not saved: %s", err.Error())
+		return m // nothing changed: the files decide, not this model
+	}
+	m.statusMsg = ""
+	// A true in any layer wins, so a repository's own settings may keep it off.
+	if cfg, err := config.Load(config.DefaultGlobalPath(), m.repoConfigPath); err == nil && !off && *s.off(&cfg.UI) {
+		off = true
+		m.statusMsg = i18n.T("saved globally; this repo's settings keep it on the repository on screen")
+	}
+	*s.off(&m.cfg.UI) = off
+	if m.ws != nil {
+		*s.off(&m.wsCfg.UI) = off
+		for _, r := range m.ws.members {
+			*s.off(&r.cfg.UI) = off
+		}
+	}
+	return m
+}
+
 // toggleAutoRemoteTags flips the auto remote-tag refresh switch (inverted flag),
 // persisting to the global config so it survives restarts (mirrors toggleAutoRefresh).
 func (m Model) toggleAutoRemoteTags() Model {
@@ -707,6 +762,10 @@ func (p *settingsPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 				return m.toggleFetchOnStart(), nil // stays open so the flip is visible
 			case settingsMenuSessionLog:
 				return m.toggleSessionHistory(), nil // stays open so the flip is visible
+			case settingsMenuPullCursor:
+				return m.toggleFollowsCursor(pullFollowsCursor), nil // stays open so the flip is visible
+			case settingsMenuPushCursor:
+				return m.toggleFollowsCursor(pushFollowsCursor), nil // stays open so the flip is visible
 			case settingsMenuRenderedDiff:
 				return m.toggleRenderedDiff(), nil // stays open so the flip is visible
 			case settingsMenuCommitSort:

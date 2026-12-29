@@ -93,9 +93,9 @@ func (m Model) currentBranchTipHash() string {
 	return h
 }
 
-// pushCurrentOp builds the Push operation for the current branch.
-func (m Model) pushCurrentOp() engine.Operation {
-	return engine.Push{Remote: "origin", Branch: m.status.Branch, SetUpstream: true}
+// pushBranchOp is P's push: the checked-out branch by name, upstream set.
+func pushBranchOp(branch string) engine.Operation {
+	return engine.Push{Remote: "origin", Branch: branch, SetUpstream: true}
 }
 
 // pushTagCheckMsg carries the result of a 5s-budgeted pre-push remote-tag check.
@@ -104,6 +104,7 @@ func (m Model) pushCurrentOp() engine.Operation {
 type pushTagCheckMsg struct {
 	gen       int
 	svc       *domain.Service // the worktree P was pressed in; nil = untagged (tests)
+	branch    string          // the branch being pushed; "" = the status's
 	tipTags   []model.Tag
 	remoteSet map[string]bool // nil on timeout/error → skip the tag check
 	err       error
@@ -111,13 +112,13 @@ type pushTagCheckMsg struct {
 
 // pushTagCheckCmd runs a fresh, 5s-bounded remote-tag lookup off the UI thread.
 // gen must equal m.pushCheckGen at launch so the handler can drop stale results.
-func (m Model) pushTagCheckCmd(gen int, tipTags []model.Tag) tea.Cmd {
+func (m Model) pushTagCheckCmd(gen int, branch string, tipTags []model.Tag) tea.Cmd {
 	svc := m.svc
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		set, err := svc.RemoteTagsFresh(ctx)
-		return pushTagCheckMsg{gen: gen, svc: svc, tipTags: tipTags, remoteSet: set, err: err}
+		return pushTagCheckMsg{gen: gen, svc: svc, branch: branch, tipTags: tipTags, remoteSet: set, err: err}
 	}
 }
 
@@ -125,11 +126,88 @@ func (m Model) pushTagCheckCmd(gen int, tipTags []model.Tag) tea.Cmd {
 // first runs a 5s-budgeted remote-tag check to offer pushing unpushed tip tags;
 // otherwise it pushes the branch directly (no network call).
 func (m Model) startPush() (tea.Model, tea.Cmd) {
-	tipTags := tagsAtCommit(m.tags, m.currentBranchTipHash())
+	return m.startPushOf(m.status.Branch, tagsAtCommit(m.tags, m.currentBranchTipHash()))
+}
+
+func (m Model) startPushOf(branch string, tipTags []model.Tag) (tea.Model, tea.Cmd) {
 	if len(tipTags) == 0 {
-		return m.startOp(m.pushCurrentOp())
+		return m.startOp(pushBranchOp(branch))
 	}
 	m.pushCheckGen++
 	m.statusMsg = tagged(m.repoTag(), i18n.T("checking remote tags…"))
-	return m, m.pushTagCheckCmd(m.pushCheckGen, tipTags)
+	return m, m.pushTagCheckCmd(m.pushCheckGen, branch, tipTags)
+}
+
+// pushBranchMsg is what readPushBranch read: the branch checked out in svc's
+// worktree ("" = a detached HEAD) and the tags on its tip.
+type pushBranchMsg struct {
+	gen     int
+	svc     *domain.Service
+	branch  string
+	tipTags []model.Tag
+	err     error
+}
+
+// readPushBranch is P on a worktree whose status is not in hand (it just came
+// on screen): git is asked which branch is checked out, so the push neither
+// goes to a branch remembered from an earlier visit nor is dropped in silence.
+func (m Model) readPushBranch() (tea.Model, tea.Cmd) {
+	m.pushCheckGen++
+	gen, svc := m.pushCheckGen, m.svc
+	m.statusMsg = tagged(m.repoTag(), i18n.T("reading the current branch…"))
+	return m, func() tea.Msg {
+		ctx := context.Background()
+		msg := pushBranchMsg{gen: gen, svc: svc}
+		if msg.branch, msg.err = svc.CurrentBranch(ctx); msg.err != nil || msg.branch == "" {
+			return msg
+		}
+		// The tags are an offer, never a gate: a failed read offers none.
+		tags, terr := svc.Tags(ctx)
+		branches, berr := svc.Branches(ctx)
+		if terr != nil || berr != nil {
+			return msg
+		}
+		for _, b := range branches {
+			if b.Name == msg.branch {
+				msg.tipTags = tagsAtCommit(tags, b.Hash)
+			}
+		}
+		return msg
+	}
+}
+
+func (m Model) handlePushBranch(msg pushBranchMsg) (tea.Model, tea.Cmd) {
+	if msg.gen != m.pushCheckGen {
+		return m, nil // superseded (another P / repo switch)
+	}
+	if why := m.pushInterrupted(msg.svc); why != "" {
+		m.statusMsg = why
+		return m, nil
+	}
+	switch {
+	case msg.err != nil:
+		m.statusMsg = tagged(m.repoTag(), friendlyOpError(msg.err))
+		return m, nil
+	case msg.branch == "":
+		m.statusMsg = tagged(m.repoTag(), i18n.T("nothing to push: the worktree is on a detached HEAD"))
+		return m, nil
+	}
+	return m.startPushOf(msg.branch, msg.tipTags)
+}
+
+// pushInterrupted says why a push whose pre-push read was under way must not
+// start now ("" = go on).
+func (m Model) pushInterrupted(svc *domain.Service) string {
+	switch {
+	case svc != nil && svc != m.svc:
+		// The panels swapped during the read (alt+w, a console): the push
+		// would go through the worktree on screen NOW, with ITS branch. The
+		// worktree P was pressed in is the only honest target.
+		return i18n.T("push cancelled (the worktree on screen changed) — press P again there")
+	case m.running: // never start a push under an operation
+		return i18n.T("push cancelled (an operation is running) — press P again")
+	case m.modal != nil: // never clobber a dialog, nor push under it
+		return i18n.T("push cancelled (another dialog opened) — press P again")
+	}
+	return ""
 }

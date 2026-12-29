@@ -57,6 +57,8 @@ var settingDocs = []settingDoc{
 	{"ui", "rendered_diff", false, "open the diff of a markdown or HTML file as its rendered view at once — the text a reader sees, old and new — instead of the source diff (M shows the source; a diff with no difference in the rendered text, and one that cannot be rendered, opens as source). One file's diff only: a stacked diff keeps its M key"},
 	{"ui", "show_eol_only_changes", false, "show files whose only unstaged change is line endings (CRLF↔LF); default hides them as noise"},
 	{"ui", "disable_slow_op_confirm", false, "skip the yes/no confirmation shown before slow working-tree ops (switch, checkout, pull, merge, rebase, fast-forward, reset)"},
+	{"ui", "disable_pull_follows_cursor", false, "in a workspace, p (pull) stays in the repository on screen; default: with the cursor on another repository's row it goes to that repository first and pulls there"},
+	{"ui", "disable_push_follows_cursor", false, "in a workspace, P (push) stays in the repository on screen; default: with the cursor on another repository's row it goes to that repository first and pushes there"},
 
 	{"debug", "log_operations", false, "mirror every op + git invocation (redacted) to the operation log; toggle live from the , Settings menu"},
 

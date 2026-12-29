@@ -47,6 +47,18 @@ func SetGlobalDisableFetchOnStart(path string, disabled bool) error {
 	return setScalarLine(path, "refresh", "disable_fetch_on_start", strconv.FormatBool(disabled))
 }
 
+// SetGlobalDisablePullFollowsCursor persists `[ui] disable_pull_follows_cursor`
+// to the global config file (preserving comments), backing the Settings "Pull
+// (p) in a workspace" row.
+func SetGlobalDisablePullFollowsCursor(path string, disabled bool) error {
+	return setScalarLine(path, "ui", "disable_pull_follows_cursor", strconv.FormatBool(disabled))
+}
+
+// SetGlobalDisablePushFollowsCursor is its twin for P (push).
+func SetGlobalDisablePushFollowsCursor(path string, disabled bool) error {
+	return setScalarLine(path, "ui", "disable_push_follows_cursor", strconv.FormatBool(disabled))
+}
+
 // SetGlobalDisableSessionHistory persists `[console] disable_session_history`
 // to the global config file (preserving comments), backing the Settings
 // "Agent session history" toggle.

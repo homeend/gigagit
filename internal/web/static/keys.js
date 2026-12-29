@@ -4,6 +4,7 @@ import { $, ROW_H, state } from "./core.js";
 import { closeLayer, layerDefaultKey, topLayer } from "./layers.js";
 import { WT_H, wtCount, wtExtra } from "./status.js";
 import { doCommit, doPull, doPush, manualRefresh, opLine, openHelp, refreshAfterOp, stageFocused, toggleSidebar } from "./ops.js";
+import { inCursorRepo } from "./sidebar.js";
 import { closeCommitFilter, gotoCommitPrompt, markRunStep, openCommitHighlight, stepHighlight, openCommit, openCommitFilter, renderCommits, toggleAllFiles, toggleGraphMode } from "./commits.js";
 import { symKey } from "./symcompare.js";
 import { openSelectedReview, reviewActive, showReviewSummary, stepCommitReviews, stepReviewFile } from "./reviews.js";
@@ -402,12 +403,12 @@ document.addEventListener("keydown", (e) => {
   } else if (e.key === "t") {
     toggleSidebar(); // t, not b: the sidebar is the tabs/sections column
   } else if (e.key === "p") {
-    doPull();
+    inCursorRepo(state.health && state.health.pull_follows_cursor, doPull);
   } else if (e.key === "P") {
     // a second P typed while the rendered view steps to its previous file
     // (files.js stepRendered) belongs to that view, never to push
     if (renderedStepPending()) return;
-    doPush();
+    inCursorRepo(state.health && state.health.push_follows_cursor, doPush);
   } else if (e.key === "?") {
     openHelp();
   } else if (e.key === "A" && !e.ctrlKey && !e.metaKey && !e.altKey) {

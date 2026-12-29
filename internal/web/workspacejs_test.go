@@ -84,6 +84,23 @@ console.log(JSON.stringify([
 	}
 }
 
+// p and P act in the repository of the cursor's row; a session row under a
+// branch or worktree belongs to the row above it.
+func TestCursorRowTarget(t *testing.T) {
+	t.Parallel()
+	out := runPureJS(t, "workspace.js", wsPureStart, wsPureEnd, `
+const bwt = (m, n) => (n === "main" ? m : "");
+const br = [{ member: "/a" }, { member: "/a", n: "main" }, { sid: "1" }, { member: "/b" }, { member: "/b", wt: "/b-det" }, { member: "/b", n: "side" }, { member: "/b", n: "main" }, { sid: "2" }];
+console.log(JSON.stringify([
+  cursorRowTarget(br, 2, bwt), cursorRowTarget(br, 3, bwt), cursorRowTarget(br, 4, bwt), cursorRowTarget(br, 5, bwt), cursorRowTarget(br, 7, bwt),
+  cursorRowTarget([{ member: "/b", p: "/b-wt" }, { tid: "3" }], 1, bwt), cursorRowTarget([{ n: "main" }], 0, bwt), cursorRowTarget(br, -1, bwt),
+].map((x) => x && x.member + ">" + x.worktree)));
+`)
+	if want := `["/a>/a","/b>","/b>/b-det","/b>","/b>/b","/b>/b-wt",null,null]`; out != want {
+		t.Fatalf("got  %s\nwant %s", out, want)
+	}
+}
+
 // A click on a branch checked out in another worktree of the repository on
 // screen switches there, as a click on another member's branch does; the
 // right-click (rowActionPlan) stays put and offers "go to its worktree".

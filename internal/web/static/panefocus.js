@@ -238,6 +238,9 @@ function sideRow() {
   return rows.find((r) => r.matches("#branches-list li.head")) || rows[0];
 }
 
+// cursorSideRow is the row the keys act on: null while they are elsewhere.
+const cursorSideRow = () => (focusTarget() === "side" ? sideRow() : null);
+
 // dropLanding: the walk's landing mark (sidebar.js land) is the sidebar's one
 // cursor while it stands; a move to another row ends it.
 function dropLanding() {
@@ -333,4 +336,4 @@ new MutationObserver(() => {
   if (state.sideFocus) paintSideCursor();
 }).observe($("branches-pane"), { childList: true, subtree: true });
 
-export { branchesShow, cycleFocus, focusEpoch, focusFromPointer, focusOrder, focusPane, focusTarget, keepButtonsUnfocused, moveSideRow, nextStop, onBranchRowKey, pageButtonKey, setFocus, sideKey, sideRowBeforePress, stepFocus };
+export { branchesShow, cursorSideRow, cycleFocus, focusEpoch, focusFromPointer, focusOrder, focusPane, focusTarget, keepButtonsUnfocused, moveSideRow, nextStop, onBranchRowKey, pageButtonKey, setFocus, sideKey, sideRowBeforePress, stepFocus };

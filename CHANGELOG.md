@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Pull and push follow the cursor in a workspace
+
+### Changed
+- **`P` pushes the repository under the cursor.** With the cursor on another
+  repository's row of the Branches or Worktrees tab, `P` goes to that
+  repository first and pushes the branch checked out there, as `p` already did
+  for pull. Before, it pushed the repository on screen. gg web does the same,
+  for both keys, when the sidebar has the keyboard.
+- Two settings (`,`; *workspace* on the web page): **Pull (p) in a workspace**
+  and **Push (P) in a workspace**, each *the repository under the cursor*
+  (default) or *the repository on screen*. In the config: `[ui]
+  disable_pull_follows_cursor`, `disable_push_follows_cursor`.
+
+### Fixed
+- `P` right after a repository or worktree came on screen did nothing and said
+  nothing until its status was read. It now reads the branch and pushes it, and
+  says so when the worktree is on a detached HEAD.
+
 ## The status line names the repository in a workspace
 
 ### Changed
