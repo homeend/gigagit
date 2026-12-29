@@ -6,6 +6,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Settings opens wide enough for its rows
+
+### Changed
+- The Settings window (`,`) and its agent-skills list are as wide as their
+  longest row, up to the width of the terminal, so a log path or a long value
+  is no longer cut while there is room to show it. Filtering does not resize
+  the window.
+
+## Pull and push follow the cursor in a workspace
+
+### Changed
+- **`P` pushes the repository under the cursor.** With the cursor on another
+  repository's row of the Branches or Worktrees tab, `P` goes to that
+  repository first and pushes the branch checked out there, as `p` already did
+  for pull. Before, it pushed the repository on screen. gg web does the same,
+  for both keys, when the sidebar has the keyboard.
+- Two settings (`,`; *workspace* on the web page): **Pull (p) in a workspace**
+  and **Push (P) in a workspace**, each *the repository under the cursor*
+  (default) or *the repository on screen*. In the config: `[ui]
+  disable_pull_follows_cursor`, `disable_push_follows_cursor`.
+
+### Fixed
+- `P` right after a repository or worktree came on screen did nothing and said
+  nothing until its status was read, or pushed the branch remembered from the
+  last visit. It now asks git which branch is checked out.
+- `P` on a detached HEAD says there is nothing to push, instead of git's
+  refspec error.
+
 ## The status line names the repository in a workspace
 
 ### Changed

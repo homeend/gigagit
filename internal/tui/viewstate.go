@@ -586,6 +586,7 @@ func (m Model) memberOf(p panel, i int) bool {
 // leave the file panels showing the wrong rows.
 func (m Model) withStatus(st model.WorkingTreeStatus) Model {
 	m.status = st
+	m.statusCarried = false
 	m.filesIdx = m.fileMembership(panelFiles)
 	m.stagedIdx = m.fileMembership(panelStaged)
 	m = m.withReviewRowIdx()

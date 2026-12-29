@@ -91,7 +91,7 @@ func TestSettingsSetRoutesFiles(t *testing.T) {
 	repoCfg := filepath.Join(dir, ".gg.toml")
 
 	body := `{"show_graph":"off","commit_sort":"plain","versions_enabled":false,"versions_max_age_days":30,` +
-		`"refresh":{"status":45},"hook":"echo hi","auto_refresh":true,"remote_tags_auto":false,"fetch_on_start":false,"session_history":false,"op_log":true}`
+		`"refresh":{"status":45},"hook":"echo hi","auto_refresh":true,"remote_tags_auto":false,"fetch_on_start":false,"session_history":false,"op_log":true,"pull_follows_cursor":false,"push_follows_cursor":false}`
 	if code := postJSON(t, ts, "/api/settings", body, "application/json", "", nil); code != http.StatusOK {
 		t.Fatalf("POST code = %d", code)
 	}
@@ -107,7 +107,7 @@ func TestSettingsSetRoutesFiles(t *testing.T) {
 			t.Errorf("repo config missing %q:\n%s", want, repo)
 		}
 	}
-	for _, wrong := range []string{"log_operations", "enabled = true", "disable_remote_tags_auto", "disable_fetch_on_start", "disable_session_history"} {
+	for _, wrong := range []string{"log_operations", "enabled = true", "disable_remote_tags_auto", "disable_fetch_on_start", "disable_session_history", "follows_cursor"} {
 		if strings.Contains(string(repo), wrong) {
 			t.Errorf("GLOBAL key %q leaked into the repo config:\n%s", wrong, repo)
 		}
@@ -117,7 +117,7 @@ func TestSettingsSetRoutesFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("global config not written: %v", err)
 	}
-	for _, want := range []string{"log_operations = true", "enabled = true", "disable_remote_tags_auto = true", "disable_fetch_on_start = true", "disable_session_history = true"} {
+	for _, want := range []string{"log_operations = true", "enabled = true", "disable_remote_tags_auto = true", "disable_fetch_on_start = true", "disable_session_history = true", "disable_pull_follows_cursor = true", "disable_push_follows_cursor = true"} {
 		if !strings.Contains(string(glob), want) {
 			t.Errorf("global config missing %q:\n%s", want, glob)
 		}

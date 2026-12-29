@@ -97,6 +97,7 @@ async function setOpt(patch) {
   renderSettings();
   renderedDiffNote(patch);
   sessionHistoryNote(patch);
+  followsCursorNote(patch);
   applyToPage(patch);
 }
 
@@ -106,6 +107,14 @@ function sessionHistoryNote(patch) {
   if (patch.session_history !== true || !state.settings || state.settings.session_history) return;
   const note = $("settings-box").querySelector(".serr");
   if (note) note.textContent = "agent session history saved on globally; this repo's settings turn it off";
+}
+
+// followsCursorNote: the same for pull and push in a workspace.
+function followsCursorNote(patch) {
+  const k = ["pull_follows_cursor", "push_follows_cursor"].find((x) => patch[x] === true);
+  if (!k || !state.settings || state.settings[k]) return;
+  const note = $("settings-box").querySelector(".serr");
+  if (note) note.textContent = "saved globally; this repo's settings keep it on the repository on screen";
 }
 
 // renderedDiffNote says why the rendered-diffs row still reads "on" after it
@@ -135,6 +144,7 @@ function applyToPage(patch) {
     saveUI({ graph: mode });
   }
   if ("commit_sort" in patch) loadCommits(false, true).catch(() => {});
+  if ("pull_follows_cursor" in patch || "push_follows_cursor" in patch) fetchHealth(); // the next p / P follows the value in effect
   if ("toolbar" in patch) {
     state.toolbar = state.settings.toolbar || [];
     renderTopBar();
@@ -515,6 +525,9 @@ function renderSettings(opts = {}) {
     <div class="srow"><span class="slbl">file width</span><input type="text" inputmode="numeric" id="s-file-width" value="${d.file_width}"><span class="snote">characters of text in View file, the F preview and blame; -1 = unlimited, min 20 (global)</span></div>
     <div class="srow"><span class="slbl">rendered diffs</span>${toggleBtn("rendered_diff", d.rendered_diff)}<span class="snote">a markdown or HTML file you open (enter, a click) shows its diff rendered at once — M shows the source; also the TUI's (global)</span></div>
     <div class="srow"><span class="slbl">commit-graph file</span>${commitGraphRow(d)}<span class="snote">speeds up history walks on big repos</span></div>
+    <h3>workspace</h3>
+    <div class="srow"><span class="slbl">pull (p) follows the cursor</span>${toggleBtn("pull_follows_cursor", d.pull_follows_cursor)}<span class="snote">on: with the cursor on another repository's row, p goes there first and pulls that repository; off: it pulls the one on screen; also the TUI's (global)</span></div>
+    <div class="srow"><span class="slbl">push (P) follows the cursor</span>${toggleBtn("push_follows_cursor", d.push_follows_cursor)}<span class="snote">the same for P (global)</span></div>
     <h3>refresh${sectionRepo(d, "refresh")}</h3>
     <div class="srow"><span class="slbl">auto-refresh</span>${toggleBtn("auto_refresh", d.auto_refresh)}<span class="snote">background refresh master switch (global)</span></div>
     <div class="srow"><span class="slbl">auto remote-tag refresh <span class="stui">(TUI)</span></span>${toggleBtn("remote_tags_auto", d.remote_tags_auto)}<span class="snote">▲ markers after each fetch (global)</span></div>

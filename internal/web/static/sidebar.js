@@ -27,11 +27,11 @@ import { applyFilterHeader, filterChipHTML, memberChipHTML, openFilterMenu } fro
 import { claimHint, markPrefix, pausedMark } from "./wtmarks.js";
 import { focusSideSearch, noMatchRow, onSideSearch, sideMatch, sideQuery } from "./sidesearch.js";
 import { addBMarks, bmarkHint, branchRun, markedMenu, marksOnList, spaceBMark, toggleBMark } from "./branchmarks.js";
-import { moveSideRow, onBranchRowKey, sideRowBeforePress } from "./panefocus.js";
+import { cursorSideRow, moveSideRow, onBranchRowKey, sideRowBeforePress } from "./panefocus.js";
 import { openRemoteHeads } from "./remoteheads.js";
 import { openWorktreeDialog } from "./wtnew.js";
 import { detachedLabel, detachedWorktrees, heldBranch, pathKey, worktreeLabel } from "./walk.js";
-import { compareAllowed, defaultWorktreeOf, groupedRows, headMark, branchClickPlan, liveMemberPath, loadMember, memberOfPath, memberRows, rememberLive, rowActionPlan, runRowPlan, workspaceOpen, wsMembers } from "./workspace.js";
+import { compareAllowed, cursorRowTarget, defaultWorktreeOf, groupedRows, headMark, branchClickPlan, liveMemberPath, loadMember, memberOfPath, memberRows, rememberLive, rowActionPlan, runRowPlan, workspaceOpen, wsMembers } from "./workspace.js";
 
 // The remotes and tags payloads are CAPPED at 100 rows server-side, so their
 // order has to be decided there — sorting the truncated window would show the
@@ -507,6 +507,24 @@ function actOnRow(member, worktree, run) {
 // branchWorktree is the worktree a branch of member is checked out in ("": none).
 function branchWorktree(member, name) {
   return (member && worktreePathForBranch(name, (memberRows(member) || {}).worktrees || [])) || "";
+}
+
+// inCursorRepo runs p's or P's action in the repository of the sidebar
+// cursor's row: another member's row switches there first, as every action on
+// the row does. follow false (Settings), or the keys elsewhere: on screen.
+function inCursorRepo(follow, run) {
+  // During a switch the lists still show where the page was: whichever
+  // repository the key meant, it is not certain, and a push is not undone.
+  if (workspaceOpen() && pathKey(switchingWorktree()) !== pathKey(state.worktree)) {
+    return opLine("still switching — press it again there");
+  }
+  const row = follow !== false && workspaceOpen() ? cursorSideRow() : null;
+  const list = row && row.closest("#branches-list, #worktrees-list");
+  const rows = list ? [...list.querySelectorAll("li")] : [];
+  const to = list && cursorRowTarget(rows.map((li) => li.dataset), rows.indexOf(row), branchWorktree);
+  if (!to) return run();
+  if (opBusy()) return;
+  return actOnRow(to.member, to.worktree, run);
 }
 
 // adoptMember is a click on a heading: into the member's default worktree. On the
@@ -2556,4 +2574,4 @@ registerHelp({
   html: "the Stashes header's <b>/</b> filters the stashes (ref and subject; enter keeps the filter, esc drops it, × clears it) · the Branches and Worktrees headers' <b>⌖</b> scrolls to the current branch / worktree (the TUI's f)",
 });
 
-export { addCommitEntry, addFileEntry, applyStoredSections, branchesList, clearDropTargets, fetchBranches, fetchWorktreeRows, fetchWorktreeSide, flipHead, isCollapsed, land, landingGen, locateCurrentBranch, renderBranches, renderReflog, renderRemotes, renderStashes, renderTags, renderWorktrees, revealHintEntry, showBranchMenu, showBranchPairMenu, showReflogMenu, showRemoteMenu, showStashMenu, showTagMenu, showWorktreeMenu, locateCurrentWorktree, takeSessions, takeTasks, toggleSection, worktreePathForBranch };
+export { inCursorRepo, addCommitEntry, addFileEntry, applyStoredSections, branchesList, clearDropTargets, fetchBranches, fetchWorktreeRows, fetchWorktreeSide, flipHead, isCollapsed, land, landingGen, locateCurrentBranch, renderBranches, renderReflog, renderRemotes, renderStashes, renderTags, renderWorktrees, revealHintEntry, showBranchMenu, showBranchPairMenu, showReflogMenu, showRemoteMenu, showStashMenu, showTagMenu, showWorktreeMenu, locateCurrentWorktree, takeSessions, takeTasks, toggleSection, worktreePathForBranch };

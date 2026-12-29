@@ -30,6 +30,8 @@ type healthResp struct {
 	CommitSort          string          `json:"commit_sort"`
 	FileWidth           int             `json:"file_width"` // [ui] file_width resolved: -1 = unlimited
 	RenderedDiff        bool            `json:"rendered_diff"`
+	PullFollowsCursor   bool            `json:"pull_follows_cursor"` // ![ui] disable_pull_follows_cursor
+	PushFollowsCursor   bool            `json:"push_follows_cursor"` // ![ui] disable_push_follows_cursor
 	Dismissed           map[string]bool `json:"dismissed"`
 }
 
@@ -60,6 +62,8 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		WriteCommitGraphSet: h.WriteCommitGraphSet,
 		ShowGraph:           "on",
 		CommitSort:          "date-order",
+		PullFollowsCursor:   true,
+		PushFollowsCursor:   true,
 		FileWidth:           config.UIConfig{}.FileWidthCols(),
 		Dismissed:           map[string]bool{noticeCommitGraph: false, noticeWebGraphOff: false},
 	}
@@ -72,6 +76,8 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		}
 		resp.FileWidth = cfg.UI.FileWidthCols()
 		resp.RenderedDiff = cfg.UI.RenderedDiff
+		resp.PullFollowsCursor = !cfg.UI.DisablePullFollowsCursor
+		resp.PushFollowsCursor = !cfg.UI.DisablePushFollowsCursor
 	}
 	if store := s.promptStore(); store != nil && h.GitCommonDir != "" {
 		d := store.DismissedNotices(h.GitCommonDir)
