@@ -40,7 +40,7 @@ been silently detached from the repository.
 2. **The disk's folder number.** No file, but lost when a folder is copied or
    moved to another drive, and gg must have recorded it beforehand anyway.
 3. **Same remote.** Nothing to record, but two clones of one project look
-   alike. Used only as a hint, never as proof.
+   alike, and gg forgets the remote of a folder that is gone.
 4. **File-system rename events.** Not delivered reliably on Windows drives
    under WSL, and missed while gg is closed.
 
@@ -105,9 +105,10 @@ On opening a repository that already has an ID:
 | this path | normal | nothing |
 | none | first time on this machine | records it |
 | another path, still holding the same ID | this folder is a copy | gives this one a new ID |
-| another path, which is gone or no longer holds that ID | renamed or moved | raises the warning below; keeps the old record until answered |
+| another path, which is gone | renamed or moved | raises the warning below; keeps the old record until answered |
+| another path, where a different repository now sits | renamed, and the old name reused | records this path; says once that data saved under the old path stays with the repository there |
 
-The last row covers repositories outside a workspace, and one the user already
+The "gone" row covers repositories outside a workspace, and one the user already
 re-added by hand: "This repository used to be at <old path>", with **Reconnect
 its saved data**, **Not now**, **Never for this repo**. "Never" records the new
 path and leaves the old data on disk, unconnected.
@@ -117,6 +118,7 @@ path and leaves the old data on disk, unconnected.
 - A sleeping workspace member: as today, plus the warning.
 - The repository on screen: today it is never marked missing and its reads just
   fail. It now raises the same warning; the panels keep what they last showed.
+  gg web keeps its own behaviour of marking it missing, and gains the warning.
 - The warning goes away by itself when the folder comes back or is reconnected.
 
 ### Finding it
@@ -127,13 +129,14 @@ path and leaves the old data on disk, unconnected.
 2. **One match:** the Reconnect question above.
 3. **Several** (a renamed folder and a copy of it): a list to pick from.
 4. **None:** say so, and offer **Choose its folder...**.
-5. **No ID known** (missing since before this feature): folders beside the old
-   path whose remote has the recorded repository name are offered as
-   suggestions, marked "same remote, not certain".
+5. **No ID known** (missing since before this feature): there is nothing to
+   search for, so gg says so and opens **Choose its folder...**.
 
 A folder chosen by hand must be a git repository. If its ID differs from the
 recorded one, or none was recorded, the question says that gg cannot confirm it
-is the same repository, and **Cancel** comes first.
+is the same repository, and **Cancel** comes first. The same applies when the
+folder that held the old path is gone too: the drive may only be unmounted and
+the match a copy, and the question says so.
 
 ### What is reconnected
 
@@ -148,14 +151,24 @@ Paths are rewritten by prefix, so worktrees kept *inside* the repository folder
   warnings, approved tool commands, branch-filter slot); the private config;
   session documents.
 - **Paths inside records:** worktree notes, bookmarks, shelf origins, agent
-  history, AI-task history, and local `gg://` links in saved comparisons and
-  link history.
+  history, AI-task history, custom skill folders in `agent-targets.toml`, and
+  local `gg://` links in saved comparisons, link history and a note's link field.
 - **Git's own links:** `git worktree repair` for the linked worktrees.
 - **The running gg:** the workspace group, open views, watchers and the hosted
   page move to the new path. Agents started there are not restarted; their rows
   move with the repository.
 
-Not carried: the session snapshot and steering inbox, which gg recreates.
+Records keep their IDs, so links and references to them still work.
+
+Not carried:
+
+- The session snapshot and steering inbox, which gg recreates.
+- Local links written inside note text, overviews and session documents. gg does
+  not edit prose. Only repositories without a remote have such links.
+- Data of submodules that were opened as repositories of their own. The final
+  window says so when the repository has submodules.
+- An agent conversation whose agent insists on its original folder (Junie): it
+  stays listed but is marked as not resumable.
 
 ### When the new path already has data
 
@@ -165,7 +178,8 @@ Common, because the user may have worked there before reconnecting.
 - Per-repository settings that hold one value (branch-filter slot) keep the new
   path's value.
 - Private config: if both exist, the new one stays, the old file is left where
-  it is, and the final window names it.
+  it is, and the final window names it. The old file is also kept when another
+  known repository uses the same config folder name (`/a/b-c` and `/a/b/c` do).
 - The pull-request cache is only a cache: the new path's stays.
 - If both paths are members of one workspace, they become one, in the old
   one's position.
@@ -176,11 +190,14 @@ Common, because the user may have worked there before reconnecting.
   be read, or that a newer gg wrote, is left alone and reported; the rest goes on.
 - The ID record is updated last, so an interrupted reconnect can be run again
   and finishes the job.
-- One reconnect at a time across all running ggs, by the shared file lock.
+- One reconnect at a time across all running ggs. The lock is kept fresh while
+  data is copied: the shared file lock counts as abandoned after 30 seconds.
+- Refused while another running gg has the repository open, since it would keep
+  writing under the old path. The message says to close it first.
 - If another repository now sits at the old path, saved data there may belong
   to either. gg refuses to move it and says why.
-- An unmounted drive looks missing too. The search finds nothing, and nothing
-  changes.
+- An unmounted drive looks missing too. Nothing changes unless the user confirms
+  a folder, with the extra warning above.
 - Refused while an operation runs in that repository.
 
 ## gg web
