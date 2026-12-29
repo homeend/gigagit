@@ -1052,6 +1052,28 @@ func (p *settingsPopup) render(m Model, below string) string {
 	return overlayCenter(clipToHeight(below, h), p.box(m), w, h)
 }
 
+// listWidth is the widest row of the menu, or of the agent list. Every menu
+// row counts, not the filtered ones: typing a filter must not resize the box.
+func (p *settingsPopup) listWidth(m Model) int {
+	const prefixW = 2 // "> "
+	widest := 0
+	if p.picker {
+		for _, d := range p.dets {
+			widest = max(widest, prefixW+lipgloss.Width(agentPickerRow("[x]", d)))
+		}
+		return widest
+	}
+	for i := range settingsMenu {
+		widest = max(widest, prefixW+lipgloss.Width(settingsMenuLabel(m, i)))
+	}
+	return widest
+}
+
+// agentPickerRow is one agent of the skills list, without its cursor.
+func agentPickerRow(box string, d agentinit.Detection) string {
+	return fmt.Sprintf("%s %s — %s", box, d.Agent.Label, agentStatusDisplay(d.Status))
+}
+
 // box draws whichever screen is active (modal box only).
 func (p *settingsPopup) box(m Model) string {
 	w, termH := m.overlayDims()
@@ -1069,6 +1091,11 @@ func (p *settingsPopup) box(m Model) string {
 	// background bled around the box's edges). See popupFullInnerWidth.
 	if p.toolsView {
 		inner = popupFullInnerWidth(w)
+	}
+	// The menu and the agent list are as wide as their longest row needs,
+	// where the terminal has the room.
+	if !p.errorsView && !p.ratesView && !p.opsHistView && !p.toolsView {
+		inner = popupFitWidth(w, true, inner, p.listWidth(m))
 	}
 	// ctrl+t widens whichever screen is active to near-fullscreen. A no-op for
 	// toolsView, which is already full-width by design.
@@ -1438,7 +1465,7 @@ func (p *settingsPopup) box(m Model) string {
 				if p.checked[i] {
 					box = "[x]"
 				}
-				wr[i] = winRow{text: fmt.Sprintf("%s%s %s — %s", prefix, box, d.Agent.Label, agentStatusDisplay(d.Status)), style: st}
+				wr[i] = winRow{text: prefix + agentPickerRow(box, d), style: st}
 			}
 			h := len(p.dets)
 			capRows := popupResolveRowCap(p.maximized, termH, 12)

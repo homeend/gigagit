@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Settings opens wide enough for its rows
+
+### Changed
+- The Settings window (`,`) and its agent-skills list are as wide as their
+  longest row, up to the width of the terminal, so a log path or a long value
+  is no longer cut while there is room to show it. Filtering does not resize
+  the window.
+
 ## Pull and push follow the cursor in a workspace
 
 ### Changed
