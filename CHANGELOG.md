@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Settings in groups
+
+### Changed
+- **Settings (`,`) is grouped**: Display, Branches & worktrees, Refresh,
+  Agents, tools & web, Repository, History & logs. The values stand in a column
+  of their own, and `…` after an option means it opens another window; an
+  option without it changes in place. Typing a group's name keeps the whole
+  group. On a short terminal the list scrolls.
+- gg web's settings page has the same groups in the same order.
+
+### Fixed
+- `/` in Settings, in the TUI and gg web, opens the filter instead of becoming
+  its text and matching nothing.
+
 ## Settings opens wide enough for its rows
 
 ### Changed

@@ -8819,3 +8819,15 @@ only `[]string` literals, `decisionState` and the two web confirm functions; a
 popup with its own y/n keys (`updateOffer`, `repoConfigPopup`, `repoloc.js`)
 needs its own test. `remove-and-retry` (a stale fetch mapping) stays first: it
 loses no work.
+
+## Settings menu groups (TUI `,`)
+
+`settingsGroups` (`settings_popup.go`) is the menu; `settingsMenu` and
+`settingsGroupAt` are derived from it, so a new option goes into its group and
+nowhere else. `menuSel` indexes `visibleMenu()` — options only: headings and
+blank lines exist only in the drawn rows. `settingsOpensWindow` says which rows
+end in "…"; `settingsMenuValue` is the second column. A query matching a
+group's name keeps the group, and `selectFirstMatch` puts the cursor on the
+first option matching by itself. The box is as wide as its longest row
+(`listWidth`, filter-independent); too short a terminal scrolls the list and
+shows the position (`4/25`). gg web's page has the same groups in its order.

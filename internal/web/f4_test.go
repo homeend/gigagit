@@ -92,6 +92,16 @@ func TestFindCurrentWired(t *testing.T) {
 
 // The TUI Settings type-to-filter: case-insensitive substring; on the web
 // page a row also stays when its heading matches.
+// A leading "/" opens the filter, as everywhere else; it is never its text.
+func TestSettingsQueryText(t *testing.T) {
+	t.Parallel()
+	src := jsFunc(t, "settings.js", "settingsQueryText") + `
+console.log(JSON.stringify(["/", "/theme", "a/b", ""].map(settingsQueryText)));`
+	if got := strings.TrimSpace(runNode(t, src)); got != `["","theme","a/b",""]` {
+		t.Errorf("settingsQueryText = %s", got)
+	}
+}
+
 func TestSettingsFilterJS(t *testing.T) {
 	t.Parallel()
 	src := jsFunc(t, "settings.js", "settingsRowMatch") + `
