@@ -16,6 +16,17 @@ import (
 // filesystem stats on the git common dir; fetch.writeCommitGraph is read at
 // both explicit scopes so an inherited global "true" also counts as set.
 func (s *Service) RepoHealth(ctx context.Context) (model.RepoHealth, error) {
+	h, err := s.repoHealth(ctx)
+	if err != nil {
+		return h, err
+	}
+	// Outside the query: it reads through gated queries of its own.
+	ident := s.EnsureRepoID(ctx)
+	h.MovedFrom, h.OldPathTaken = ident.MovedFrom, ident.Taken
+	return h, nil
+}
+
+func (s *Service) repoHealth(ctx context.Context) (model.RepoHealth, error) {
 	return query(ctx, s, "repohealth", func(ctx context.Context) (model.RepoHealth, error) {
 		var h model.RepoHealth
 		cd, err := s.repo.GitCommonDir(ctx)

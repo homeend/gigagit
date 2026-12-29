@@ -20,6 +20,7 @@ import (
 // bug is self-consistent. Adding a row here is a deliberate act; editing one
 // is a data migration.
 var stateBaseDirKinds = []string{
+	"repo-ids.toml", // a file, not a directory: where each repository was last seen
 	"bookmark",
 	"linkhist",
 	"notes",

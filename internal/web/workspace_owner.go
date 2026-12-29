@@ -416,6 +416,7 @@ func (o *workspaceOwner) openMember(m *ownedMember) {
 	}
 	o.mu.Unlock()
 	if held {
+		svc.EnsureRepoID(context.Background()) // so that it is known again should its folder be renamed
 		o.rewatch()
 		o.publish()
 	}

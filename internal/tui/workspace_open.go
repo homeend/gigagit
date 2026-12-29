@@ -240,6 +240,7 @@ func memberLoadCmd(r *repoView) tea.Cmd {
 		if cd, err := svc.GitCommonDir(ctx); err == nil {
 			msg.common = cd
 		}
+		svc.EnsureRepoID(ctx) // so that it is known again should its folder be renamed
 		wts, err := svc.Worktrees(ctx)
 		if err != nil {
 			msg.err = err
