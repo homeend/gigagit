@@ -967,12 +967,12 @@ func (m Model) withConsoleWorktree(row string, w int) string {
 	if row != "" {
 		sep = " · "
 	}
-	label := lipgloss.Width(i18n.T("worktree: %s", ""))
+	label := lipgloss.Width(i18n.T("console in %s", ""))
 	room := max(w-lipgloss.Width(row+sep)-label, min(lipgloss.Width(dir), w/2-lipgloss.Width(sep)-label))
 	if room < 8 {
 		return row
 	}
-	path := i18n.T("worktree: %s", elidePath(dir, room))
+	path := i18n.T("console in %s", elidePath(dir, room))
 	if row == "" {
 		return path
 	}

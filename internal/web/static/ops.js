@@ -127,7 +127,7 @@ async function startOp(body, label, after) {
   try {
     resp = await postJSON("/api/op", body);
   } catch (e) {
-    opLine("error: " + (e.message || e), true);
+    opLine(repoTag() + "error: " + (e.message || e), true);
     return;
   }
   followOp(resp.op_id, label, body.op, null, driftArm);
@@ -144,11 +144,12 @@ async function startOp(body, label, after) {
 // none of those kinds (commit-squash, set-git-config, move-worktree, …) can
 // drift or pause.
 function followOp(opID, label, kind, onDone, driftArm) {
-  opLine("⟳ " + label + "…");
+  const tag = repoTag(); // the member it starts in: named by its lines and its questions
+  opLine("⟳ " + tag + label + "…");
   const es = new EventSource("/api/op/" + opID + "/events");
   state.op = {
     id: opID, es, kind, onDone: onDone || null,
-    repoTag: repoTag(), // its engine questions name the member it started in
+    repoTag: tag,
     driftBranch: (driftArm && driftArm.branch) || "",
     driftPaused: !!(driftArm && driftArm.paused),
   };
@@ -173,10 +174,10 @@ function followOp(opID, label, kind, onDone, driftArm) {
       $("push-btn").disabled = false;
       $("refresh-btn").disabled = false;
       hideModal();
-      opLine("error: lost connection to operation — repo state refreshed", true);
+      opLine(tag + "error: lost connection to operation — repo state refreshed", true);
       refreshAfterOp();
     } else {
-      opLine("⟳ reconnecting…");
+      opLine("⟳ " + tag + "reconnecting…");
     }
   };
 }
@@ -268,7 +269,7 @@ function doFetch() {
 async function doPush() {
   if (opBusy()) return;
   const run = runOnce("push-check", () => getJSON("/api/push-tag-check"));
-  opLine("⟳ checking remote tags…");
+  opLine("⟳ " + repoTag() + "checking remote tags…");
   if (!run) return; // a check is already in flight — the line above says so
   $("push-btn").disabled = true;
   let tags = [];
@@ -629,7 +630,7 @@ function doStash() {
 
 function handleOpEvent(ev) {
   if (ev.type === "progress") {
-    opLine("⟳ " + ev.step + (ev.detail ? " " + ev.detail : "") + "…");
+    opLine("⟳ " + ((state.op && state.op.repoTag) || "") + ev.step + (ev.detail ? " " + ev.detail : "") + "…");
   } else if (ev.type === "decision") {
     // A GitHub send started on this page kept its plan (prsend.js): the
     // confirm draws what will be posted, not the engine's English summary.
@@ -643,6 +644,7 @@ function handleOpEvent(ev) {
   } else if (ev.type === "done") {
     const op = state.op;
     const kind = op && op.kind;
+    const tag = (op && op.repoTag) || "";
     // done is terminal: close the source (EventSource would auto-reconnect
     // and replay the history otherwise) and any open modal (covers
     // notify-only decisions whose op already returned).
@@ -662,17 +664,17 @@ function handleOpEvent(ev) {
     }
     if (op && op.after) op.after(ev);
     if (ev.ok && (kind === "commit" || kind === "stash")) $("commit-msg").value = "";
-    if (ev.ok) opLine(ev.summary || "done");
+    if (ev.ok) opLine(tag + (ev.summary || "done"));
     // commit-graph's !ok-but-changed is a genuine partial failure (the graph
     // write landed, a later step in the chain didn't) — NOT the keep-conflicts
     // shape below, so it must not print the success summary and swallow ev.error.
-    else if (!ev.ok && ev.changed && kind === "commit-graph") opLine("error: " + (ev.error || "operation failed"), true);
+    else if (!ev.ok && ev.changed && kind === "commit-graph") opLine(tag + "error: " + (ev.error || "operation failed"), true);
     // changed && !ok is the engine's deliberate success-with-conflicts shape
     // (a chosen keep-conflicts on merge/rebase/pull/apply-patch/stash-pop):
     // conflicts were left in the tree on purpose, not a failure — the
     // summary already reads as "…has conflicts (left in tree)" etc.
-    else if (ev.changed) opLine(ev.summary || "left conflicts in the working tree — resolve them, then commit");
-    else opLine("error: " + (ev.error || "operation failed") + lockHint(ev), true);
+    else if (ev.changed) opLine(tag + (ev.summary || "left conflicts in the working tree — resolve them, then commit"));
+    else opLine(tag + "error: " + (ev.error || "operation failed") + lockHint(ev), true);
     if (kind === "commit-graph" || kind === "commit-graph-auto") fetchHealth(); // retires the banner group
     // Post-op drift summary: only for the drift-eligible kinds driftArmFor
     // armed (op.driftBranch), and only when the op actually COMPLETED —

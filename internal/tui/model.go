@@ -3813,9 +3813,9 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case opEventMsg:
 		switch e := msg.event.(type) {
 		case engine.Progress:
-			m.statusMsg = renderProgress(e)
+			m.statusMsg = m.opStatus(renderProgress(e))
 		case engine.Done:
-			m.statusMsg = renderSummary(e.Result)
+			m.statusMsg = m.opStatus(renderSummary(e.Result))
 		}
 		return m, m.waitForOp(m.opMsgs)
 	case opDecisionMsg:
@@ -4141,7 +4141,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m, sendCmd = m.forgeSendFinished(fs, msg.res, msg.err)
 		}
 		if msg.err != nil {
-			m.statusMsg = friendlyOpError(msg.err)
+			m.statusMsg = m.opStatus(friendlyOpError(msg.err))
 			if len(msg.res.DeletedBranches) > 0 { // cut off midway: what it did still happened
 				m.statusMsg += " — " + renderSummary(msg.res)
 			}
@@ -4170,7 +4170,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.pendingRemoteTagAdds = nil
 		} else {
 			if msg.res.Summary != "" {
-				m.statusMsg = renderSummary(msg.res)
+				m.statusMsg = m.opStatus(renderSummary(msg.res))
 			}
 			for _, name := range m.pendingSeqBump {
 				_, _ = config.BumpSeq(m.gitCommonDir, name)

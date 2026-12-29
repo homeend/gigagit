@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## The status line names the repository in a workspace
+
+### Changed
+- In a workspace the status line starts with the repository an operation runs
+  in, from its first word to its result: `[gigagit] pushing: origin main`,
+  `[gigagit] pushed`, and the same for pull, fetch, commit and errors, in the
+  TUI and gg web. With `main` in every repository, "pushed" did not say which.
+- The folder of a console shown beside another worktree reads `console in
+  <path>` instead of `worktree: <path>`: after "pushed" it looked like the
+  place that was pushed.
+
 ## Pi sessions in the agent sessions window
 
 ### Added

@@ -141,7 +141,7 @@ func TestUserSwitchUnderAConsoleSwapsAndLabelsTheHint(t *testing.T) {
 	if m.viewed != m.home || m.console == nil || m.console.ret.view != m.home {
 		t.Fatalf("viewed=%q console=%+v", m.viewed, m.console)
 	}
-	if row := m.withConsoleWorktree("", 120); !strings.HasPrefix(row, "worktree: ") {
+	if row := m.withConsoleWorktree("", 120); !strings.HasPrefix(row, "console in ") {
 		t.Fatalf("console elsewhere than the panels: row = %q", row)
 	}
 }

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/homeend/gigagit/internal/engine"
@@ -216,5 +218,72 @@ func TestModalKeepsRepoTagWhole(t *testing.T) {
 		if prompt, _ := m.modalLines(); !strings.HasPrefix(prompt[0], tag) {
 			t.Fatalf("width %d breaks the tag: %q", w, prompt)
 		}
+	}
+}
+
+// The status line names the member an operation runs in, from its first
+// word to its result: with main in every member "pushing: origin main" says
+// nothing about which repository is being pushed.
+func TestOpStatusLineNamesRepo(t *testing.T) {
+	m, _ := openTwo(t, loadedModel(t))
+	want := "[" + m.repoTag() + "] "
+	run, _ := m.startOp(blockingOp{})
+	defer run.opCancel()
+	if !strings.HasPrefix(run.statusMsg, want) {
+		t.Fatalf("start = %q, want prefix %q", run.statusMsg, want)
+	}
+	step := func(msg tea.Msg, text string) {
+		t.Helper()
+		nm, _ := run.Update(msg)
+		if got := nm.(Model).statusMsg; got != want+text {
+			t.Errorf("%T: status = %q, want %q", msg, got, want+text)
+		}
+	}
+	step(opEventMsg{event: engine.Progress{Step: "pushing", Detail: "origin main"}}, "pushing: origin main")
+	step(opEventMsg{event: engine.Done{Result: engine.Result{Summary: "pushed"}}}, "pushed")
+	step(opFinishedMsg{res: engine.Result{Summary: "pushed"}}, "pushed")
+	step(opFinishedMsg{err: errors.New("no upstream")}, "error: no upstream")
+	nm, _ := run.Update(opEventMsg{event: engine.Progress{Step: "pushing", Detail: "origin main"}})
+	m2 := nm.(Model)
+	m2.width, m2.height = 160, 40
+	if out := ansi.Strip(m2.View()); !strings.Contains(out, "⏳ "+want+"pushing: origin main") {
+		t.Fatalf("the drawn line lacks the repository:\n%s", out)
+	}
+}
+
+// The tag is the member the operation STARTED in, as its questions' is.
+func TestOpStatusLineKeepsStartingTag(t *testing.T) {
+	m, _ := openTwo(t, loadedModel(t))
+	m.opRepoTag = "elsewhere"
+	nm, _ := m.Update(opFinishedMsg{res: engine.Result{Summary: "pushed"}})
+	if got := nm.(Model).statusMsg; got != "[elsewhere] pushed" {
+		t.Fatalf("status = %q", got)
+	}
+}
+
+// One repository: the line is as it always was.
+func TestOpStatusLineNoTagOutsideWorkspace(t *testing.T) {
+	m, _ := loadedModel(t).startOp(blockingOp{})
+	defer m.opCancel()
+	if m.statusMsg != "working…" {
+		t.Fatalf("start = %q", m.statusMsg)
+	}
+	nm, _ := m.Update(opEventMsg{event: engine.Progress{Step: "pushing", Detail: "origin main"}})
+	if got := nm.(Model).statusMsg; got != "pushing: origin main" {
+		t.Fatalf("progress = %q", got)
+	}
+	nm, _ = m.Update(opFinishedMsg{res: engine.Result{Summary: "pushed"}})
+	if got := nm.(Model).statusMsg; got != "pushed" {
+		t.Fatalf("result = %q", got)
+	}
+}
+
+// The wait before a push of a tagged tip names the member too.
+func TestPushTagCheckNamesRepo(t *testing.T) {
+	m, _ := openTwo(t, loadedModel(t))
+	m.tags = []model.Tag{{Name: "v1", Target: m.currentBranchTipHash()}}
+	nm, _ := m.startPush()
+	if got, want := nm.(Model).statusMsg, "["+m.repoTag()+"] checking remote tags…"; got != want {
+		t.Fatalf("status = %q, want %q", got, want)
 	}
 }

@@ -130,6 +130,6 @@ func (m Model) startPush() (tea.Model, tea.Cmd) {
 		return m.startOp(m.pushCurrentOp())
 	}
 	m.pushCheckGen++
-	m.statusMsg = i18n.T("checking remote tags…")
+	m.statusMsg = tagged(m.repoTag(), i18n.T("checking remote tags…"))
 	return m, m.pushTagCheckCmd(m.pushCheckGen, tipTags)
 }

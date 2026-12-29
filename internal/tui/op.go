@@ -275,7 +275,7 @@ func (m Model) startOp(op engine.Operation) (Model, tea.Cmd) {
 	m.opName = engine.OpName(op)
 	m.opRepoTag = m.repoTag()
 	m.opStart = clock.Now() // the perpetual heartbeat (Init) reads this to show elapsed time
-	m.statusMsg = i18n.T("working…")
+	m.statusMsg = m.opStatus(i18n.T("working…"))
 	m.opMsgs = msgs
 	m.opCancel = cancel
 	return m, m.waitForOp(msgs)
