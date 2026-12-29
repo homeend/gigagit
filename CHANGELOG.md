@@ -16,6 +16,10 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
   group. On a short terminal the list scrolls.
 - gg web's settings page has the same groups in the same order.
 
+### Fixed
+- `/` in Settings, in the TUI and gg web, opens the filter instead of becoming
+  its text and matching nothing.
+
 ## Settings opens wide enough for its rows
 
 ### Changed

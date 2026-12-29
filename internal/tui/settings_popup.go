@@ -45,6 +45,7 @@ type settingsPopup struct {
 	toolChecked       []bool
 	sel               int      // selection within the agent picker list
 	menuSel           int      // selection within visibleMenu() (independent of sel)
+	filterOpen        bool     // "/" was pressed: the header shows the filter's cursor before any text
 	query             string   // menu-screen type-to-filter text (the ctrl+p palette's model)
 	mode              dispMode // text display mode; z cycles (cutoff default)
 	hscroll           int      // modeScroll horizontal offset
@@ -740,8 +741,8 @@ func (p *settingsPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 			return m, nil
 		}
 		// First esc clears an active menu filter; esc with no filter closes.
-		if p.query != "" {
-			p.query, p.menuSel = "", 0
+		if p.query != "" || p.filterOpen {
+			p.query, p.menuSel, p.filterOpen = "", 0, false
 			return m, nil
 		}
 		m = m.popLayer()
@@ -819,7 +820,16 @@ func (p *settingsPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 			p.selectFirstMatch()
 			return m, nil
 		case tea.KeyRunes:
-			p.query += string(msg.Runes)
+			text := string(msg.Runes)
+			if p.query == "" && strings.HasPrefix(text, "/") {
+				// The key that opens a filter elsewhere: typing filters here
+				// anyway, so it only shows the cursor and is never the text.
+				p.filterOpen = true
+				if text = text[1:]; text == "" {
+					return m, nil
+				}
+			}
+			p.query += text
 			p.selectFirstMatch()
 			return m, nil
 		case tea.KeyEnter:
@@ -1521,7 +1531,7 @@ func (p *settingsPopup) box(m Model) string {
 				header = i18n.T("Settings — %s", sr.name) // the workspace's settings repository is what the edits reach
 			}
 		}
-		if p.query != "" {
+		if p.query != "" || p.filterOpen {
 			header += "  " + p.query + "█"
 		}
 		vis := p.visibleMenu()

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
@@ -112,5 +113,21 @@ func TestSettingsMenuScrolls(t *testing.T) {
 		if !strings.Contains(box, "> "+settingsRowTitle(settingsMenu[i])) || !strings.Contains(box, "[esc]") {
 			t.Fatalf("row %q or the footer is out of view:\n%s", settingsMenu[i], box)
 		}
+	}
+}
+
+// User report 2026-12-30: "/" went into the filter as text and matched
+// nothing. It opens the filter, as everywhere else, and is not part of it.
+func TestSettingsSlashOpensTheFilter(t *testing.T) {
+	m, p := settingsType(t, "/")
+	if p.query != "" || len(p.visibleMenu()) != len(settingsMenu) || !strings.Contains(ansi.Strip(p.box(m)), "Settings  █") {
+		t.Fatalf("query %q", p.query)
+	}
+	m, _ = send(m, keyType(tea.KeyEsc))
+	if p.filterOpen || layerOf[*settingsPopup](m) == nil {
+		t.Fatal("esc closes the filter first")
+	}
+	if _, p = settingsType(t, "/theme"); p.query != "theme" || len(p.visibleMenu()) != 2 {
+		t.Fatalf("query %q, %v", p.query, visibleEntries(p))
 	}
 }

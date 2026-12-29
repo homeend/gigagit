@@ -62,7 +62,7 @@ async function openSettings() {
       const inField = t && (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName) || t.isContentEditable);
       if (!inField && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
-        setSettingsQuery((state.settingsQuery || "") + e.key);
+        setSettingsQuery(settingsQueryText((state.settingsQuery || "") + e.key));
         $("settings-filter").focus();
         return true;
       }
@@ -76,7 +76,9 @@ async function openSettings() {
 
 $("settings-box").addEventListener("input", (e) => {
   if (e.target.id !== "settings-filter") return;
-  state.settingsQuery = e.target.value;
+  const text = settingsQueryText(e.target.value);
+  if (text !== e.target.value) e.target.value = text;
+  state.settingsQuery = text;
   applySettingsFilter();
 });
 
@@ -565,6 +567,12 @@ function renderSettings(opts = {}) {
     }
   }
   applySettingsFilter();
+}
+
+// settingsQueryText drops a leading "/": the key that opens a filter
+// elsewhere, never text to look for.
+function settingsQueryText(raw) {
+  return raw.replace(/^\//, "");
 }
 
 // settingsRowMatch is the TUI Settings menu's type-to-filter (a
