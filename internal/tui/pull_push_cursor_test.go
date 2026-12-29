@@ -101,6 +101,15 @@ func TestPullPushStayOnScreenWhenSetSo(t *testing.T) {
 // A branch switched while the repository was off screen: the push reads the
 // branch, never the one remembered from the last visit.
 func TestPushAfterSwitchReadsTheBranch(t *testing.T) {
+	// Whichever way B came back: P's own switch, or one before it (alt+w,
+	// enter, a console) whose status read has not landed.
+	for _, before := range []bool{false, true} {
+		pushAfterSwitch(t, before)
+	}
+}
+
+func pushAfterSwitch(t *testing.T, switchedBefore bool) {
+	t.Helper()
 	m := loadedModel(t)
 	m.width, m.height = 160, 50
 	m, b := openTwo(t, m)
@@ -124,9 +133,15 @@ func TestPushAfterSwitchReadsTheBranch(t *testing.T) {
 	if remembered != "main" {
 		t.Fatalf("the fixture must remember main, has %q", remembered)
 	}
+	if switchedBefore {
+		if m, ok = m.switchRepo(b, "", true); !ok {
+			t.Fatal("no switch to B")
+		}
+		m.loading = false
+	}
 	m = pushKey(t, onRowOf(t, m, panelBranches, 1))
 	if got := gitOut(t, origin, "for-each-ref", "--format=%(refname:short)"); got != "elsewhere" {
-		t.Fatalf("pushed %q, want elsewhere (%q)", got, m.statusMsg)
+		t.Fatalf("pushed %q, want elsewhere (switched before: %v, %q)", got, switchedBefore, m.statusMsg)
 	}
 }
 
@@ -140,7 +155,7 @@ func TestPushBeforeTheStatusLanded(t *testing.T) {
 		t.Fatalf("nothing pushed: %q", m.statusMsg)
 	}
 	m = loadedModel(t)
-	m.status = model.WorkingTreeStatus{}
+	m.status = model.WorkingTreeStatus{Branch: "(detached)"} // as a landed status says it
 	gitIn(t, m.currentWorktree, "checkout", "-q", "--detach")
 	if m = pushKey(t, m); m.running || !strings.Contains(m.statusMsg, "detached HEAD") {
 		t.Fatalf("detached: running=%v %q", m.running, m.statusMsg)
@@ -204,5 +219,30 @@ func TestFollowsCursorSettings(t *testing.T) {
 	}
 	if m = m.toggleFollowsCursor(pullFollowsCursor); !m.cfg.UI.DisablePullFollowsCursor || stored().DisablePullFollowsCursor || !strings.Contains(m.statusMsg, "this repo's settings") {
 		t.Fatalf("the repo's setting: %q", m.statusMsg)
+	}
+}
+
+// A group with no rows leaves the cursor on its heading: P still pushes that
+// repository, the live one's heading included; other keys stay swallowed.
+func TestPushOnAHeading(t *testing.T) {
+	for member := range 2 {
+		m := loadedModel(t)
+		m.width, m.height = 160, 50
+		m, b := openTwo(t, m)
+		want := []*repoView{m.liveRepo(), b}[member]
+		origin := withOrigin(t, want.mainPath)
+		m = onRowOf(t, m, panelBranches, member)
+		_, m.sel[panelBranches] = rowOfMember(m, panelBranches, member)
+		if _, stop := m.switchForCursorRow("d"); !stop {
+			t.Fatal("d acts on a heading")
+		}
+		nm, stop := m.switchForCursorRow("P")
+		if stop || nm.liveRepo() != want {
+			t.Fatalf("member %d: stop=%v live=%s", member, stop, nm.repoTag())
+		}
+		m = pushKey(t, nm)
+		if gitOut(t, origin, "for-each-ref") == "" {
+			t.Fatalf("member %d: nothing pushed: %q", member, m.statusMsg)
+		}
 	}
 }

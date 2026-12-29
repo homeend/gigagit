@@ -21,8 +21,10 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
 
 ### Fixed
 - `P` right after a repository or worktree came on screen did nothing and said
-  nothing until its status was read. It now reads the branch and pushes it, and
-  says so when the worktree is on a detached HEAD.
+  nothing until its status was read, or pushed the branch remembered from the
+  last visit. It now asks git which branch is checked out.
+- `P` on a detached HEAD says there is nothing to push, instead of git's
+  refspec error.
 
 ## The status line names the repository in a workspace
 

@@ -8260,9 +8260,10 @@ Headings render as `[name]` (`headingLabel` adds the parent directory on a
 clash, "(missing)" for a path that was not there). The Update tail keeps
 the cursor off headings. `p` / `P` are switch keys unless `[ui]
 disable_pull_follows_cursor` / `disable_push_follows_cursor` is set
-(process-wide: `toggleFollowsCursor` writes every member's config). A `P` that
-switched, or that finds no status yet, goes through `readPushBranch` (git's
-branch, never the slot's remembered one). In gg web `inCursorRepo` does it.
+(process-wide: `toggleFollowsCursor` writes every member's config). While the
+status is the slot's own from an earlier visit (`statusCarried`: set by
+`loadView`, cleared by `withStatus`), missing or detached, `P` goes through
+`readPushBranch` (git's branch, never the remembered one). In gg web `inCursorRepo` does it.
 
 **The ring.** `worktreeRing()` = each member's `worktreeOrder()` (over
 `asMember`), group after group; `ringIndex`. `cycleWorktrees` walks it,

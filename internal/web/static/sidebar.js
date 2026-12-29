@@ -513,6 +513,11 @@ function branchWorktree(member, name) {
 // cursor's row: another member's row switches there first, as every action on
 // the row does. follow false (Settings), or the keys elsewhere: on screen.
 function inCursorRepo(follow, run) {
+  // During a switch the lists still show where the page was: whichever
+  // repository the key meant, it is not certain, and a push is not undone.
+  if (workspaceOpen() && pathKey(switchingWorktree()) !== pathKey(state.worktree)) {
+    return opLine("still switching — press it again there");
+  }
   const row = follow !== false && workspaceOpen() ? cursorSideRow() : null;
   const list = row && row.closest("#branches-list, #worktrees-list");
   const rows = list ? [...list.querySelectorAll("li")] : [];

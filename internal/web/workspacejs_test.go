@@ -84,6 +84,25 @@ console.log(JSON.stringify([
 	}
 }
 
+// Each key has its own action and its own setting, and neither runs while the
+// page is between two repositories.
+func TestPullPushKeysWiring(t *testing.T) {
+	t.Parallel()
+	keys, side := readStatic(t, "keys.js"), readStatic(t, "sidebar.js")
+	for _, want := range []string{
+		"e.key === \"p\") {\n    inCursorRepo(state.health && state.health.pull_follows_cursor, doPull);",
+		"inCursorRepo(state.health && state.health.push_follows_cursor, doPush);",
+	} {
+		if !strings.Contains(keys, want) {
+			t.Errorf("keys.js: missing %q", want)
+		}
+	}
+	guard, act := strings.Index(side, "return opLine(\"still switching"), strings.Index(side, "return actOnRow(to.member, to.worktree, run);")
+	if guard < 0 || act < guard {
+		t.Errorf("sidebar.js: the switch guard must come before the action (%d, %d)", guard, act)
+	}
+}
+
 // p and P act in the repository of the cursor's row; a session row under a
 // branch or worktree belongs to the row above it.
 func TestCursorRowTarget(t *testing.T) {

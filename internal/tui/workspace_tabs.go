@@ -85,14 +85,18 @@ func (m Model) memberSwitchKey(key string) bool {
 // switchForCursorRow runs before an action key on a grouped tab: with the
 // cursor on another member's row, the panels switch to that member (a
 // look, landing on the worktree the row names) and the key then acts
-// there. stop = the key is consumed here: a heading row, a refused switch
+// there. stop = the key is consumed here: a heading row (except for pull and
+// push, which need only the repository), a refused switch
 // (said on the status line), or a mark key with marks in the live member
 // (marks never cross repositories).
 func (m Model) switchForCursorRow(key string) (Model, bool) {
 	p := m.focus
 	member, heading, path, ok := m.cursorRowMember(p)
-	if !ok || heading || member == m.liveMember() {
-		return m, heading && ok
+	if heading && key != "p" && key != "P" {
+		return m, true
+	}
+	if !ok || member == m.liveMember() {
+		return m, false
 	}
 	if p == panelBranches && branchMarkKey(key) && len(m.branchMarks) > 0 {
 		// A pair, or a delete, never crosses repositories: refused in place.

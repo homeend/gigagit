@@ -42,10 +42,11 @@ type Model struct {
 
 	width, height int
 
-	loading bool
-	ready   bool // true once the first data has arrived; gates the initial blank screen (replaces softReload's role)
-	err     error
-	status  model.WorkingTreeStatus
+	loading       bool
+	ready         bool // true once the first data has arrived; gates the initial blank screen (replaces softReload's role)
+	err           error
+	status        model.WorkingTreeStatus
+	statusCarried bool // status is the slot's, from an earlier visit (or none): no read has landed since the worktree came on screen
 	// filesIdx/stagedIdx are the Files/Staged panel membership splits, derived
 	// from status whenever it is written (see withStatus). They let the unsorted,
 	// unfiltered file-panel displayIndices return in O(1) instead of rescanning
@@ -2897,17 +2898,14 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m.openActionMenu(), nil
 		}
-		switchedMember := false
 		// A grouped tab (a workspace): an action key on another member's row
 		// shows that member first, then acts there (workspace_tabs.go).
 		if m.groupedPanel(m.focus) && m.topLayer() == nil && !m.filterTyping &&
 			(m.memberSwitchKey(msg.String()) || m.focus == panelBranches && branchMarkKey(msg.String())) {
-			before := m.liveMember() // read first: the switch changes the shared workspace
 			nm, stop := m.switchForCursorRow(msg.String())
 			if stop {
 				return nm, nil
 			}
-			switchedMember = nm.liveMember() != before
 			m = nm
 		}
 		// A detached worktree's Branches row is no branch: its own keys,
@@ -2958,9 +2956,9 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.running || m.loading || m.svc == nil {
 				return m, nil
 			}
-			if switchedMember || m.status.Branch == "" {
-				// A worktree just come on screen: its status is not read yet,
-				// or is the one from its last visit.
+			if m.statusCarried || m.status.Branch == "" || m.status.Branch == "(detached)" {
+				// A worktree come on screen whose status is not read yet, or is
+				// the one from its last visit; or a detached HEAD.
 				return m.readPushBranch()
 			}
 			return m.startPush()

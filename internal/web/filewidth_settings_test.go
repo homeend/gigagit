@@ -53,6 +53,27 @@ func TestSettingsFileWidth(t *testing.T) {
 	}
 }
 
+// The page's two follow-the-cursor switches reach the hosting terminal too.
+func TestSettingsFollowsCursorTellsTheTerminal(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv := New(domain.Open(newRepoDir(t, 1)))
+	notified := 0
+	srv.SetConfigChanged(func(bool) { notified++ })
+	ts := serve(t, srv)
+	for i, key := range []string{"pull_follows_cursor", "push_follows_cursor"} {
+		if code := postJSON(t, ts, "/api/settings", `{"`+key+`":false}`, "application/json", "", nil); code != http.StatusOK || notified != i+1 {
+			t.Errorf("%s: POST = %d, told %d times", key, code, notified)
+		}
+	}
+	h := struct {
+		PullFollowsCursor bool `json:"pull_follows_cursor"`
+		PushFollowsCursor bool `json:"push_follows_cursor"`
+	}{true, true}
+	if getJSON(t, ts, "/api/health", &h); h.PullFollowsCursor || h.PushFollowsCursor {
+		t.Errorf("health = %v %v, want both off", h.PullFollowsCursor, h.PushFollowsCursor)
+	}
+}
+
 func TestSettingsFileWidthPanel(t *testing.T) {
 	t.Parallel()
 	js := readStatic(t, "settings.js")

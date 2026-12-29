@@ -474,6 +474,9 @@ func (s *Server) handleSettingsSet(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if req.PullFollowsCursor != nil || req.PushFollowsCursor != nil {
+		s.notifyConfigChanged(false) // a terminal serving this page re-reads it: its keys take the setting too
+	}
 	if req.RenderedDiff != nil {
 		if err := config.SetGlobalUIRenderedDiff(gp, *req.RenderedDiff); err != nil {
 			fail(err)
