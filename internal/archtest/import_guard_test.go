@@ -312,15 +312,17 @@ func TestSavedCompareIsALeaf(t *testing.T) {
 	allowed := map[string]bool{
 		"github.com/homeend/gigagit/internal/clock":    true,
 		"github.com/homeend/gigagit/internal/filelock": true,
-		"github.com/homeend/gigagit/internal/model":    true,
-		"github.com/pelletier/go-toml/v2":              true,
+		// storemove: what every store shares when its repository was renamed.
+		"github.com/homeend/gigagit/internal/storemove": true,
+		"github.com/homeend/gigagit/internal/model":     true,
+		"github.com/pelletier/go-toml/v2":               true,
 	}
 	for _, imp := range directImports(t, "github.com/homeend/gigagit/internal/savedcompare") {
 		if allowed[imp] {
 			continue
 		}
 		if first := strings.SplitN(imp, "/", 2)[0]; strings.Contains(first, ".") {
-			t.Errorf("internal/savedcompare imports %s — only stdlib, internal/model, internal/filelock, internal/clock and go-toml are allowed", imp)
+			t.Errorf("internal/savedcompare imports %s — only stdlib, internal/model, internal/filelock, internal/clock, internal/storemove and go-toml are allowed", imp)
 		}
 	}
 }
@@ -336,14 +338,16 @@ func TestLinkhistIsALeaf(t *testing.T) {
 	t.Parallel()
 	allowed := map[string]bool{
 		"github.com/homeend/gigagit/internal/filelock": true,
-		"github.com/pelletier/go-toml/v2":              true,
+		// storemove: what every store shares when its repository was renamed.
+		"github.com/homeend/gigagit/internal/storemove": true,
+		"github.com/pelletier/go-toml/v2":               true,
 	}
 	for _, imp := range directImports(t, "github.com/homeend/gigagit/internal/linkhist") {
 		if allowed[imp] {
 			continue
 		}
 		if first := strings.SplitN(imp, "/", 2)[0]; strings.Contains(first, ".") {
-			t.Errorf("internal/linkhist imports %s — only stdlib, internal/filelock and go-toml are allowed", imp)
+			t.Errorf("internal/linkhist imports %s — only stdlib, internal/filelock, internal/storemove and go-toml are allowed", imp)
 		}
 	}
 }
@@ -421,6 +425,20 @@ func TestWtguardIsALeaf(t *testing.T) {
 	for _, imp := range directImports(t, "github.com/homeend/gigagit/internal/wtguard") {
 		if first := strings.SplitN(imp, "/", 2)[0]; strings.Contains(first, ".") {
 			t.Errorf("internal/wtguard imports %s — only stdlib is allowed", imp)
+		}
+	}
+}
+
+// TestStoremoveIsALeaf: every store may import it, so it may import only what
+// all of them may.
+func TestStoremoveIsALeaf(t *testing.T) {
+	t.Parallel()
+	for _, imp := range directImports(t, "github.com/homeend/gigagit/internal/storemove") {
+		if imp == filelockPkg || imp == "github.com/pelletier/go-toml/v2" {
+			continue
+		}
+		if first := strings.SplitN(imp, "/", 2)[0]; strings.Contains(first, ".") {
+			t.Errorf("internal/storemove imports %s — only stdlib, internal/filelock and go-toml are allowed", imp)
 		}
 	}
 }
