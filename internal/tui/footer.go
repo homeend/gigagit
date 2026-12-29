@@ -44,6 +44,7 @@ type footerBinding struct {
 // predicates, so at most one of each key renders at a time.
 func contextBindings() []footerBinding {
 	return []footerBinding{
+		{"find-repo", ".", i18n.T("[.] find it"), func(m Model) bool { _, ok := m.missingAtCursor(); return ok }, scopeRow},
 		{"switch", "s", i18n.T("[s]witch"), func(m Model) bool { return m.focus == panelBranches && m.canSwitchBranch() }, scopeRow},
 		{"branch", "b", i18n.T("[b]ranch"), func(m Model) bool { return m.focus == panelBranches && m.canOpenBranchPopup() }, scopeRow},
 		{"worktree", "w", i18n.T("[w]orktree"), func(m Model) bool { return m.focus == panelBranches && m.canOpenWorktreePopup() }, scopeRow},

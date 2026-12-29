@@ -207,6 +207,9 @@ func availableActions(m Model) []actionRow {
 	if rows, ok := m.workingReviewRowMenu(); ok {
 		return rows
 	}
+	if rows, ok := m.missingRepoMenu(); ok {
+		return rows
+	}
 	if rows, ok := m.branchMarksMenu(); ok {
 		return rows
 	}
@@ -931,7 +934,7 @@ func (a *actionMenu) move(d int) {
 func (m Model) openActionMenu() Model {
 	m = m.recheckDisabledFeatures()
 	rows := availableActions(m)
-	if ids := m.cfg.UI.MenuActions; len(ids) > 0 {
+	if ids := m.cfg.UI.MenuActions; len(ids) > 0 && !(len(rows) > 0 && rows[0].id == relinkFindID) { // a trimmed menu never hides the way back
 		byID := make(map[string]actionRow, len(rows))
 		for _, r := range rows {
 			byID[r.id] = r

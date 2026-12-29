@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"os"
+
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/homeend/gigagit/internal/i18n"
@@ -86,6 +88,9 @@ func memberSwitchKey(key string) bool {
 func (m Model) switchForCursorRow(key string) (Model, bool) {
 	p := m.focus
 	member, heading, path, ok := m.cursorRowMember(p)
+	if ok && heading && key == "." && m.ws.members[member].away() {
+		return m, false // its own menu (missingRepoMenu)
+	}
 	if !ok || heading || member == m.liveMember() {
 		return m, heading && ok
 	}
@@ -113,8 +118,14 @@ func (m Model) clickHeading(p panel, row int) (Model, tea.Cmd) {
 	if !ok || !heading {
 		return m, nil
 	}
+	r := m.ws.members[member] // one remounted is revived by switchRepo
+	if r.away() {
+		if st, err := os.Stat(r.mainPath); err != nil || !st.IsDir() {
+			m.statusMsg = missingText(r)
+			return m, nil
+		}
+	}
 	m.sel[p] = min(row+1, max(0, m.panelLen(p)-1))
-	r := m.ws.members[member] // a member still missing is refused by switchRepo; one remounted is revived there
 	if r == m.liveRepo() {
 		return m, nil
 	}

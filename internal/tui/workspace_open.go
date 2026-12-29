@@ -287,7 +287,7 @@ func (m Model) applyMemberLoad(msg memberLoadedMsg) (Model, tea.Cmd) {
 			return m, nil // the member on screen is never marked away under the user; its reads say what failed
 		}
 		r.closeWatch()
-		r.missing, r.loaded, r.everLive, r.svc, r.feed = true, false, false, nil, nil
+		r.missing, r.gone, r.loaded, r.everLive, r.svc, r.feed = true, false, false, false, nil, nil
 		// Its rows go with it: a group that is not there lists nothing
 		// (as one missing at open), and its stops leave the ring.
 		r.branches, r.worktrees, r.lastViewed = nil, nil, ""
@@ -671,7 +671,10 @@ func (m Model) closeMembersExcept(keep *repoView) (Model, tea.Cmd) {
 func (m Model) dropMember(r *repoView) (Model, tea.Cmd) {
 	r.closeWatch()
 	cmd := m.failMemberSteer(r, "the repository left the workspace") // what its slots still owe is answered, not lost
-	for _, v := range r.views {
+	for k, v := range r.views {
+		if r != m.liveRepo() && k == m.viewed {
+			continue // a reconnected repository's new slot shows the same worktree
+		}
 		m.detachDocs(v.path)
 	}
 	r.views = map[model.CheckoutKey]*worktreeView{}

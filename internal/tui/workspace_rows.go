@@ -29,10 +29,10 @@ type ringStop struct {
 func headingText(label string) string { return "[" + label + "]" }
 
 // headingRow is member i's heading row: its label, "(missing)" when its
-// path was not there when the workspace opened.
+// folder is not there.
 func (m Model) headingRow(i int) string {
 	label := headingLabel(m.ws.members, i)
-	if m.ws.members[i].missing {
+	if m.ws.members[i].away() {
 		label = i18n.T("%s (missing)", label)
 	}
 	return headingText(label)
@@ -237,12 +237,23 @@ func (m Model) isHeadingRow(p panel, i int) bool {
 	return false
 }
 
+// skippedHeading is a heading the cursor passes over: every one but a
+// missing member's, which has no rows and a menu of its own (relink_notice.go).
+func (m Model) skippedHeading(p panel, i int) bool {
+	if !m.isHeadingRow(p, i) {
+		return false
+	}
+	m.sel = map[panel]int{p: i}
+	member, _, _, ok := m.cursorRowMember(p)
+	return !ok || !m.ws.members[member].away()
+}
+
 // skipHeading moves the cursor of panel p off a heading row in direction
 // dir (+1 down, -1 up); at the list's edge it comes back to `from`, the
 // row the move started from.
 func (m Model) skipHeading(p panel, dir, from int) Model {
 	n := m.panelLen(p)
-	for m.isHeadingRow(p, m.sel[p]) {
+	for m.skippedHeading(p, m.sel[p]) {
 		next := m.sel[p] + dir
 		if next < 0 || next >= n {
 			m.sel[p] = from
@@ -261,7 +272,7 @@ func (m Model) skipHeading(p panel, dir, from int) Model {
 // and the pass after its rows land moves it down.
 func (m Model) cursorIntoHeadingGroup(p panel) Model {
 	sel := m.sel[p]
-	if !m.isHeadingRow(p, sel) {
+	if !m.skippedHeading(p, sel) {
 		return m
 	}
 	if sel+1 < m.panelLen(p) && !m.isHeadingRow(p, sel+1) {

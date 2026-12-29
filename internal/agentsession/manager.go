@@ -95,6 +95,25 @@ func (m *Manager) List() []Info {
 	return out
 }
 
+// MoveDirs gives every session whose folder was renamed its new one (mv maps
+// an old path to the new), and the repository's new name where it went under
+// the old. The programs run on: the system moved their working directory.
+func (m *Manager) MoveDirs(mv func(string) (string, bool), oldName, newName string) {
+	m.mu.Lock()
+	for _, s := range m.sessions {
+		s.mu.Lock()
+		if dir, ok := mv(s.info.Dir); ok {
+			s.info.Dir = dir
+			if s.info.Repo == oldName {
+				s.info.Repo = newName
+			}
+		}
+		s.mu.Unlock()
+	}
+	m.mu.Unlock()
+	m.signal()
+}
+
 // LiveCount is the number of running sessions.
 func (m *Manager) LiveCount() int {
 	n := 0

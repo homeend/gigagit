@@ -136,6 +136,9 @@ func (m Model) applyNoticeAction(n notice, act noticeAction) (Model, tea.Cmd) {
 	if !act.keep && !act.sourced {
 		m = m.removeNotice(n.id)
 		m.noticeSessionDismissed[n.id] = true // a mid-session health re-read must not resurrect it
+		if isMissingNotice(n.id) && m.away != nil {
+			m.away.dismissed[n.id] = true // whichever repository is on screen
+		}
 	}
 	if act.never {
 		if m.promptStore == nil {

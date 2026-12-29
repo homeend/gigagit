@@ -117,6 +117,7 @@ type repoView struct {
 
 	loaded   bool // its first load landed (false: the member's panels show the loading marker)
 	missing  bool // its path did not exist when the workspace opened
+	gone     bool // it was on screen when its folder went: the panels keep what they showed
 	everLive bool // it has been on screen: its whole repository was read once (the first switch's full read)
 	// dropAnswered: the drop prompt for this member was answered for the
 	// drop in progress (askBeforeDrop re-enters its caller once).
@@ -310,7 +311,7 @@ func (m Model) switchRepo(r *repoView, worktree string, byUser bool) (Model, boo
 		// refusal is past (a refused switch must leave it as it was), and
 		// the first switch's full read fills it.
 		if st, err := os.Stat(r.mainPath); err != nil || !st.IsDir() {
-			m.statusMsg = i18n.T("%s (missing)", r.name)
+			m.statusMsg = missingText(r)
 			return m, false
 		}
 		worktree = r.mainPath
@@ -332,6 +333,10 @@ func (m Model) switchRepo(r *repoView, worktree string, byUser bool) (Model, boo
 	}
 	if verdict, _ := checkSwitchTarget(guardStat, guardGOOS, worktree); verdict != switchOK {
 		m.statusMsg = i18n.T("cannot switch: %s is not reachable from here", worktree)
+		if guardStat(r.mainPath) != nil { // renamed with no event to say so: the check marks it
+			m.statusMsg = missingText(r)
+			m.awayKick = r
+		}
 		return m, false
 	}
 	if why := m.switchRefusalBy(byUser); why != "" {
@@ -339,9 +344,7 @@ func (m Model) switchRepo(r *repoView, worktree string, byUser bool) (Model, boo
 		return m, false
 	}
 	if reviving {
-		r.svc = domain.OpenTUIMemberRooted(r.mainPath, m.homeSvc())
-		r.feed = r.svc.CommitFeed()
-		r.missing, r.loaded, r.everLive = false, false, false // read again as on its first visit: what it showed is from before it went away
+		m.reviveMember(r)
 	}
 	m = m.parkView()
 	m = m.sleepView()

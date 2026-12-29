@@ -299,6 +299,9 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 		if idx, ok := m.panelRowAt(p, msg.Y); ok {
 			m.sel[p] = idx
+			if _, missing := m.missingAtCursor(); missing {
+				return m.openActionMenu(), nil
+			}
 			if m.isHeadingRow(p, idx) {
 				return m.clickHeading(p, idx)
 			}
