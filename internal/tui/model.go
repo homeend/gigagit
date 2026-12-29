@@ -42,10 +42,11 @@ type Model struct {
 
 	width, height int
 
-	loading bool
-	ready   bool // true once the first data has arrived; gates the initial blank screen (replaces softReload's role)
-	err     error
-	status  model.WorkingTreeStatus
+	loading       bool
+	ready         bool // true once the first data has arrived; gates the initial blank screen (replaces softReload's role)
+	err           error
+	status        model.WorkingTreeStatus
+	statusCarried bool // status is the slot's, from an earlier visit (or none): no read has landed since the worktree came on screen
 	// filesIdx/stagedIdx are the Files/Staged panel membership splits, derived
 	// from status whenever it is written (see withStatus). They let the unsorted,
 	// unfiltered file-panel displayIndices return in O(1) instead of rescanning
@@ -2935,7 +2936,7 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// A grouped tab (a workspace): an action key on another member's row
 		// shows that member first, then acts there (workspace_tabs.go).
 		if m.groupedPanel(m.focus) && m.topLayer() == nil && !m.filterTyping &&
-			(memberSwitchKey(msg.String()) || m.focus == panelBranches && branchMarkKey(msg.String())) {
+			(m.memberSwitchKey(msg.String()) || m.focus == panelBranches && branchMarkKey(msg.String())) {
 			if _, missing := m.missingAtCursor(); missing && msg.String() == "enter" {
 				return m.clickHeading(m.focus, m.sel[m.focus])
 			}
@@ -2990,9 +2991,15 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m.findCurrentRow(), nil
 			}
 		case "P":
-			if !m.running && !m.loading && m.status.Branch != "" {
-				return m.startPush()
+			if m.running || m.loading || m.svc == nil {
+				return m, nil
 			}
+			if m.statusCarried || m.status.Branch == "" || m.status.Branch == "(detached)" {
+				// A worktree come on screen whose status is not read yet, or is
+				// the one from its last visit; or a detached HEAD.
+				return m.readPushBranch()
+			}
+			return m.startPush()
 		case "c":
 			if m.focus == panelRemotes && m.canCheckoutRemote() {
 				rb, _ := m.selectedRemote()
@@ -4065,27 +4072,18 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Channel closed (Close called). Nothing to re-arm; a rebuild issues a
 		// fresh listener with a new gen.
 		return m, nil
+	case pushBranchMsg:
+		return m.handlePushBranch(msg)
 	case pushTagCheckMsg:
 		if msg.gen != m.pushCheckGen {
 			return m, nil // superseded (another P / op / repo switch)
 		}
-		if msg.svc != nil && msg.svc != m.svc {
-			// The panels swapped during the check (alt+w, a console): the
-			// push would go through the worktree on screen NOW, with ITS
-			// branch. The worktree P was pressed in is the only honest target.
-			m.statusMsg = i18n.T("push cancelled (the worktree on screen changed) — press P again there")
+		if why := m.pushInterrupted(msg.svc); why != "" {
+			m.statusMsg = why
 			return m, nil
 		}
-		if m.running {
-			// An op started during the 5s check — never start a push under it.
-			m.statusMsg = i18n.T("push cancelled (an operation is running) — press P again")
-			return m, nil
-		}
-		if m.modal != nil {
-			// Another dialog opened during the 5s check — never clobber it
-			// (and never start a push under it).
-			m.statusMsg = i18n.T("push cancelled (another dialog opened) — press P again")
-			return m, nil
+		if msg.branch == "" {
+			msg.branch = m.status.Branch
 		}
 		m.statusMsg = ""
 		if msg.err == nil && msg.remoteSet != nil {
@@ -4100,11 +4098,11 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		if len(unpushed) == 0 {
-			return m.startOp(m.pushCurrentOp()) // nothing to offer (or timed out) → just push
+			return m.startOp(pushBranchOp(msg.branch)) // nothing to offer (or timed out) → just push
 		}
-		prompt := i18n.T("Push %s: branch tip has tags %s not on the remote. Push too?", m.status.Branch, strings.Join(unpushed, ", "))
+		prompt := i18n.T("Push %s: branch tip has tags %s not on the remote. Push too?", msg.branch, strings.Join(unpushed, ", "))
 		if len(unpushed) == 1 {
-			prompt = i18n.T("Push %s: branch tip has tag %s not on the remote. Push too?", m.status.Branch, unpushed[0])
+			prompt = i18n.T("Push %s: branch tip has tag %s not on the remote. Push too?", msg.branch, unpushed[0])
 		}
 		m.modal = &decisionState{
 			repo: m.repoTag(),
@@ -4117,9 +4115,9 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 				switch opt {
 				case "Push branch + tags":
 					m.pendingPushTags = unpushed
-					return m.startOp(m.pushCurrentOp())
+					return m.startOp(pushBranchOp(msg.branch))
 				case "Push branch only":
-					return m.startOp(m.pushCurrentOp())
+					return m.startOp(pushBranchOp(msg.branch))
 				default:
 					return m, nil
 				}

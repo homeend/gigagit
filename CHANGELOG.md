@@ -6,6 +6,72 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## A renamed repository is reconnected, not lost
+
+### Added
+- gg gives every repository it opens an ID (`.git/gg/repo-id`, never
+  committed) and remembers where it last saw it. When the folder is renamed or
+  moved, by you or by an agent, gg can find it again.
+- **Find the renamed repository** (`.` on a missing repository's heading in a
+  workspace, or its warning under `!`; right-click the heading or the bell in
+  gg web): gg looks in the folders beside the old path and in the repositories
+  it knows for the ID, shows what it found and what is saved, and asks.
+  Reconnecting moves everything kept under the old path to the new one: notes,
+  bookmarks, shelves, saved comparisons, agent sessions, prefixes, profiles,
+  text templates, the private config, the workspaces and the recent list.
+  Nothing is moved unasked.
+- **Choose its folder…** does the same for a folder you type, for a repository
+  moved further away or one that never got an ID.
+- A repository opened at a new path says so under `!` and offers to reconnect
+  what was saved at the old one. A copy of a repository is told apart from a
+  renamed one and gets an ID of its own.
+
+### Changed
+- A missing repository is marked and warned about within seconds, also when it
+  is the one on screen and when gg is idle.
+
+## Settings in groups
+
+### Changed
+- **Settings (`,`) is grouped**: Display, Branches & worktrees, Refresh,
+  Agents, tools & web, Repository, History & logs. The values stand in a column
+  of their own, and `…` after an option means it opens another window; an
+  option without it changes in place. Typing a group's name keeps the whole
+  group. On a short terminal the list scrolls.
+- gg web's settings page has the same groups in the same order.
+
+### Fixed
+- `/` in Settings, in the TUI and gg web, opens the filter instead of becoming
+  its text and matching nothing.
+
+## Settings opens wide enough for its rows
+
+### Changed
+- The Settings window (`,`) and its agent-skills list are as wide as their
+  longest row, up to the width of the terminal, so a log path or a long value
+  is no longer cut while there is room to show it. Filtering does not resize
+  the window.
+
+## Pull and push follow the cursor in a workspace
+
+### Changed
+- **`P` pushes the repository under the cursor.** With the cursor on another
+  repository's row of the Branches or Worktrees tab, `P` goes to that
+  repository first and pushes the branch checked out there, as `p` already did
+  for pull. Before, it pushed the repository on screen. gg web does the same,
+  for both keys, when the sidebar has the keyboard.
+- Two settings (`,`; *workspace* on the web page): **Pull (p) in a workspace**
+  and **Push (P) in a workspace**, each *the repository under the cursor*
+  (default) or *the repository on screen*. In the config: `[ui]
+  disable_pull_follows_cursor`, `disable_push_follows_cursor`.
+
+### Fixed
+- `P` right after a repository or worktree came on screen did nothing and said
+  nothing until its status was read, or pushed the branch remembered from the
+  last visit. It now asks git which branch is checked out.
+- `P` on a detached HEAD says there is nothing to push, instead of git's
+  refspec error.
+
 ## The status line names the repository in a workspace
 
 ### Changed

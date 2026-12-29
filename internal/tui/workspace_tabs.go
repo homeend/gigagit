@@ -66,13 +66,18 @@ func (m Model) cursorRowMember(p panel) (member int, heading bool, path string, 
 // memberSwitchKey reports a key that ACTS ON THE ROW under the cursor
 // (the Branches/Worktrees row keys: enter, switch, branch, worktree,
 // delete, mark, rename, start agent / terminal, the session row keys, the . menu, go-to-worktree,
-// solo, the per-group branch-filter slots) and so switches to the row's
+// solo, the per-group branch-filter slots, pull and push unless Settings
+// keeps them on the repository on screen) and so switches to the row's
 // member first. Every other key — navigation, focus moves, global actions
-// such as undo, push, commit, find current — acts on the repository on
-// screen and never switches.
-func memberSwitchKey(key string) bool {
+// such as undo, commit, find current — acts on the repository on screen and
+// never switches.
+func (m Model) memberSwitchKey(key string) bool {
 	switch key {
-	case "enter", ".", "s", "b", "B", "w", "W", "d", "D", "m", "e", "x", "X", "p", "A", "T", "ctrl+s", "ctrl+g",
+	case "p":
+		return !m.cfg.UI.DisablePullFollowsCursor
+	case "P":
+		return !m.cfg.UI.DisablePushFollowsCursor
+	case "enter", ".", "s", "b", "B", "w", "W", "d", "D", "m", "e", "x", "X", "A", "T", "ctrl+s", "ctrl+g",
 		"alt+1", "alt+2", "alt+3", "alt+4", "alt+5":
 		return true
 	}
@@ -82,7 +87,8 @@ func memberSwitchKey(key string) bool {
 // switchForCursorRow runs before an action key on a grouped tab: with the
 // cursor on another member's row, the panels switch to that member (a
 // look, landing on the worktree the row names) and the key then acts
-// there. stop = the key is consumed here: a heading row, a refused switch
+// there. stop = the key is consumed here: a heading row (except for pull and
+// push, which need only the repository), a refused switch
 // (said on the status line), or a mark key with marks in the live member
 // (marks never cross repositories).
 func (m Model) switchForCursorRow(key string) (Model, bool) {
@@ -91,8 +97,11 @@ func (m Model) switchForCursorRow(key string) (Model, bool) {
 	if ok && heading && key == "." && m.ws.members[member].away() {
 		return m, false // its own menu (missingRepoMenu)
 	}
-	if !ok || heading || member == m.liveMember() {
-		return m, heading && ok
+	if heading && key != "p" && key != "P" {
+		return m, true
+	}
+	if !ok || member == m.liveMember() {
+		return m, false
 	}
 	if p == panelBranches && branchMarkKey(key) && len(m.branchMarks) > 0 {
 		// A pair, or a delete, never crosses repositories: refused in place.

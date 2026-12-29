@@ -8209,6 +8209,34 @@ whose path is `state.worktrees[0]` (`ownerOf`), not to the pushed `Live`: identi
 can arrive before the switch lands. A blocked terminal keeps fetching sleeping
 members and establishing identity; everything else waits for activation.
 
+### A renamed repository (`internal/domain/relink*.go`, `internal/repoid`, 2026-12-30)
+
+Spec `docs/superpowers/specs/2026-12-29-repo-relink-design.md`.
+
+- **Identity.** `Service.EnsureRepoID` mints `.git/gg/repo-id` and records
+  ID → main path in `repo-ids.toml`. The same ID at another path while the old
+  one is gone = `MovedFrom`; while the old one still holds it = a copy, which
+  gets a new ID; another repository at the old path = `Taken` (nothing moves).
+  Minting never creates the git dir: a rename in that moment would bring the
+  old folder back empty, and hide that it went.
+- **Finding** (`FindMovedRepo`) reads the old path's siblings and the known
+  repositories, bounded, and never runs unasked. `CheckRelinkTarget` = one
+  folder the user names. `Certain` (same ID) and not `ParentGone` is the only
+  case whose default answer is Reconnect.
+- **Moving** (`RelinkRepository`) reads git first, then takes the gates, then
+  each store in turn; the registry's path moves LAST, so an interrupted run is
+  offered again. `Left` = what stayed and why.
+- **Noticing.** No file event reports a renamed folder: `awayTick` (TUI
+  heartbeat) and `awayLoop` (gg web) stat the held folders every 5 s. The
+  notice ids and the dismissal key (`domain.RepoMissingNoticeID`,
+  `RepoMissingKey`) are shared by both frontends.
+- **TUI.** `relink_popup.go` asks, `relink_apply.go` follows from the Update
+  tail once nothing runs: sessions re-pointed, the workspace reopened at the
+  new path, before the page is told.
+- **gg web.** `/api/relink/find|check|run|accept`; `run` takes only a folder
+  `find` or `check` answered for that old path. Under a terminal `run` is the
+  `relink` workspace request, answered when the terminal has followed.
+
 ### Workspaces — repository slots over worktree slots (`internal/tui/repo_view.go`, 2026-10-23)
 
 Spec `docs/superpowers/specs/2026-10-22-workspaces-design.md`, plan
@@ -8258,7 +8286,12 @@ member's row; `switchForCursorRow` (keys that act, `memberSwitchKey`) and
 the mouse switch to the row's member first; `clickHeading` adopts.
 Headings render as `[name]` (`headingLabel` adds the parent directory on a
 clash, "(missing)" for a path that was not there). The Update tail keeps
-the cursor off headings.
+the cursor off headings. `p` / `P` are switch keys unless `[ui]
+disable_pull_follows_cursor` / `disable_push_follows_cursor` is set
+(process-wide: `toggleFollowsCursor` writes every member's config). While the
+status is the slot's own from an earlier visit (`statusCarried`: set by
+`loadView`, cleared by `withStatus`), missing or detached, `P` goes through
+`readPushBranch` (git's branch, never the remembered one). In gg web `inCursorRepo` does it.
 
 **The ring.** `worktreeRing()` = each member's `worktreeOrder()` (over
 `asMember`), group after group; `ringIndex`. `cycleWorktrees` walks it,
@@ -8814,3 +8847,15 @@ only `[]string` literals, `decisionState` and the two web confirm functions; a
 popup with its own y/n keys (`updateOffer`, `repoConfigPopup`, `repoloc.js`)
 needs its own test. `remove-and-retry` (a stale fetch mapping) stays first: it
 loses no work.
+
+## Settings menu groups (TUI `,`)
+
+`settingsGroups` (`settings_popup.go`) is the menu; `settingsMenu` and
+`settingsGroupAt` are derived from it, so a new option goes into its group and
+nowhere else. `menuSel` indexes `visibleMenu()` — options only: headings and
+blank lines exist only in the drawn rows. `settingsOpensWindow` says which rows
+end in "…"; `settingsMenuValue` is the second column. A query matching a
+group's name keeps the group, and `selectFirstMatch` puts the cursor on the
+first option matching by itself. The box is as wide as its longest row
+(`listWidth`, filter-independent); too short a terminal scrolls the list and
+shows the position (`4/25`). gg web's page has the same groups in its order.

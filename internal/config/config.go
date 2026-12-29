@@ -124,6 +124,13 @@ type UIConfig struct {
 	// fast-forward, reset). Inverted polarity: default false ⇒ confirmation ON;
 	// only a true in a higher layer overlays (matching the zero-is-unset rule).
 	DisableSlowOpConfirm bool `toml:"disable_slow_op_confirm"`
+
+	// DisablePullFollowsCursor / DisablePushFollowsCursor keep p / P on the
+	// repository on screen in a workspace. Inverted polarity: default false ⇒
+	// with the cursor on another repository's row the key goes to that
+	// repository first and acts there.
+	DisablePullFollowsCursor bool `toml:"disable_pull_follows_cursor"`
+	DisablePushFollowsCursor bool `toml:"disable_push_follows_cursor"`
 }
 
 // SyntaxOn reports whether diff syntax colouring is enabled: everything but
@@ -518,6 +525,12 @@ func overlayUI(dst *UIConfig, src UIConfig) {
 	}
 	if src.DisableSlowOpConfirm {
 		dst.DisableSlowOpConfirm = true
+	}
+	if src.DisablePullFollowsCursor {
+		dst.DisablePullFollowsCursor = true
+	}
+	if src.DisablePushFollowsCursor {
+		dst.DisablePushFollowsCursor = true
 	}
 }
 

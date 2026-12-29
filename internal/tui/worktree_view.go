@@ -354,6 +354,7 @@ func (m Model) loadView(v *worktreeView) Model {
 	// worktree's — over the leaving one's pile it popped the leaving diff.
 	m.workingReviews = v.workingReviews // before the rows: withStatus derives the Review row from the reviews
 	m = m.withStatus(v.status)          // recomputes the index slices and the status stack
+	m.statusCarried = true              // until this visit reads its own
 	m.conflict = v.conflict
 	m.reflog = v.reflog // its own HEAD reflog (a fresh slot: none until the kick's read)
 	m.resumePromptShown = v.resumePromptShown

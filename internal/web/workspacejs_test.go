@@ -84,6 +84,42 @@ console.log(JSON.stringify([
 	}
 }
 
+// Each key has its own action and its own setting, and neither runs while the
+// page is between two repositories.
+func TestPullPushKeysWiring(t *testing.T) {
+	t.Parallel()
+	keys, side := readStatic(t, "keys.js"), readStatic(t, "sidebar.js")
+	for _, want := range []string{
+		"e.key === \"p\") {\n    inCursorRepo(state.health && state.health.pull_follows_cursor, doPull);",
+		"inCursorRepo(state.health && state.health.push_follows_cursor, doPush);",
+	} {
+		if !strings.Contains(keys, want) {
+			t.Errorf("keys.js: missing %q", want)
+		}
+	}
+	guard, act := strings.Index(side, "return opLine(\"still switching"), strings.Index(side, "return actOnRow(to.member, to.worktree, run);")
+	if guard < 0 || act < guard {
+		t.Errorf("sidebar.js: the switch guard must come before the action (%d, %d)", guard, act)
+	}
+}
+
+// p and P act in the repository of the cursor's row; a session row under a
+// branch or worktree belongs to the row above it.
+func TestCursorRowTarget(t *testing.T) {
+	t.Parallel()
+	out := runPureJS(t, "workspace.js", wsPureStart, wsPureEnd, `
+const bwt = (m, n) => (n === "main" ? m : "");
+const br = [{ member: "/a" }, { member: "/a", n: "main" }, { sid: "1" }, { member: "/b" }, { member: "/b", wt: "/b-det" }, { member: "/b", n: "side" }, { member: "/b", n: "main" }, { sid: "2" }];
+console.log(JSON.stringify([
+  cursorRowTarget(br, 2, bwt), cursorRowTarget(br, 3, bwt), cursorRowTarget(br, 4, bwt), cursorRowTarget(br, 5, bwt), cursorRowTarget(br, 7, bwt),
+  cursorRowTarget([{ member: "/b", p: "/b-wt" }, { tid: "3" }], 1, bwt), cursorRowTarget([{ n: "main" }], 0, bwt), cursorRowTarget(br, -1, bwt),
+].map((x) => x && x.member + ">" + x.worktree)));
+`)
+	if want := `["/a>/a","/b>","/b>/b-det","/b>","/b>/b","/b>/b-wt",null,null]`; out != want {
+		t.Fatalf("got  %s\nwant %s", out, want)
+	}
+}
+
 // A click on a branch checked out in another worktree of the repository on
 // screen switches there, as a click on another member's branch does; the
 // right-click (rowActionPlan) stays put and offers "go to its worktree".

@@ -61,6 +61,18 @@ function rowActionPlan(rowMember, liveMember, rowWorktree, defaultWorktree) {
   return { switchTo: rowWorktree || defaultWorktree, member: rowMember };
 }
 
+// cursorRowTarget is the repository the sidebar's row cursor stands in and the
+// worktree its row names ("" when none). rows are the section's rows top to
+// bottom as datasets, at the cursor's index: a session or review row under a
+// branch or worktree names no repository itself, so the row above it does.
+function cursorRowTarget(rows, at, branchWt) {
+  for (let i = at; i >= 0; i--) {
+    const { member, n, p, wt } = rows[i];
+    if (member) return { member, worktree: p || wt || (n ? branchWt(member, n) : "") };
+  }
+  return null;
+}
+
 // branchClickPlan is what a click on a Branches row does first: a branch
 // checked out in another worktree of the repository on screen (viewed: the
 // worktree the page is on or going to) switches there, as the Worktrees row
@@ -336,4 +348,4 @@ function definedError() {
   return definedErr;
 }
 
-export { definedError, memberTag, repoTag, repoTagFor, noteLeaving, onLeftLine, DROP_OPTIONS, dropAnswer, launchAnswer, launchOptions, repoEnterPlan, repoListRows, allWorktreePaths, allWorktreeRows, compareAllowed, defaultWorktreeOf, liveDirs, liveMemberPath, branchClickPlan, rowActionPlan, runRowPlan, walkOrder, groupedRows, headMark, loadMember, loadWorkspace, memberOfPath, memberRows, membersToReread, ownerOf, rememberLive, samePath, workspaceOpen, wsDefined, wsMembers, wsQuestion };
+export { cursorRowTarget, definedError, memberTag, repoTag, repoTagFor, noteLeaving, onLeftLine, DROP_OPTIONS, dropAnswer, launchAnswer, launchOptions, repoEnterPlan, repoListRows, allWorktreePaths, allWorktreeRows, compareAllowed, defaultWorktreeOf, liveDirs, liveMemberPath, branchClickPlan, rowActionPlan, runRowPlan, walkOrder, groupedRows, headMark, loadMember, loadWorkspace, memberOfPath, memberRows, membersToReread, ownerOf, rememberLive, samePath, workspaceOpen, wsDefined, wsMembers, wsQuestion };

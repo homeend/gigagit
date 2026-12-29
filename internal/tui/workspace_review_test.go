@@ -121,17 +121,17 @@ func TestMemberLoadForLiveMemberApplies(t *testing.T) {
 // C4: only keys that act on the row switch members; global actions and
 // focus moves do not.
 func TestGlobalKeysNeverSwitchMember(t *testing.T) {
-	for _, k := range []string{"u", "P", "c", "right", "left", "f", "o", ",", "g", "!", "F", "#", "<", ">", "=", "shift+left", "r", "t", "?"} {
-		if memberSwitchKey(k) {
+	m := loadedModel(t)
+	for _, k := range []string{"u", "c", "right", "left", "f", "o", ",", "g", "!", "F", "#", "<", ">", "=", "shift+left", "r", "t", "?"} {
+		if m.memberSwitchKey(k) {
 			t.Errorf("%q switches members", k)
 		}
 	}
-	for _, k := range []string{"enter", ".", "s", "b", "w", "d", "m", "e", "x", "X", "A", "T", "ctrl+s", "ctrl+g", "alt+1", "alt+5"} {
-		if !memberSwitchKey(k) {
+	for _, k := range []string{"enter", ".", "s", "b", "w", "d", "m", "e", "x", "X", "p", "P", "A", "T", "ctrl+s", "ctrl+g", "alt+1", "alt+5"} {
+		if !m.memberSwitchKey(k) {
 			t.Errorf("%q does not switch members", k)
 		}
 	}
-	m := loadedModel(t)
 	m.width, m.height = 160, 50
 	m, b := openTwo(t, m)
 	m = m.activateTab(panelBranches)

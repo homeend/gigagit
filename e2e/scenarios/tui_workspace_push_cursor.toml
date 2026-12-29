@@ -1,0 +1,33 @@
+name = "tui: P in a workspace acts in the repository under the cursor"
+
+# local is on screen; the cursor goes to [api]'s last row. P switches to api
+# and reads the branch checked out there: none, and it says so by api's name.
+# (The push itself is pull_push_cursor_test.go's: quiet mode runs one command
+# at a time, and the switch's reads would wait for the running push.)
+[input]
+steps = [{ write = "a.txt", content = "a\n" }, { commit = "one" }]
+extra = [
+  { name = "api", steps = [{ write = "c.txt", content = "c\n" }, { commit = "c-one" }, { branch = "feature/c" }, { detach = "HEAD" }] },
+]
+
+[tui]
+size = "160x40"
+workspace = "shop"
+workspaces = """
+format = 1
+
+[[workspace]]
+name = "shop"
+repos = ["{{root}}/local", "{{root}}/api"]
+"""
+
+[[tui.step]]
+name = "branches"
+wait = true
+screen_contains = ["[api]", "feature/c"]
+
+[[tui.step]]
+name = "nothing-to-push"
+keys = ["end", "P"]
+wait = true
+screen_contains = ["[api] nothing to push: the worktree is on a detached HEAD"]

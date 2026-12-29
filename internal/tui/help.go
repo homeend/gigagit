@@ -77,6 +77,7 @@ func helpContent() []contentLine {
 		r("b", i18n.T("create a branch off the selected one (popup). In the popup, ctrl+p picks a saved branch prefix (Settings → Branch prefixes) and seeds the name")),
 		r("B", i18n.T("create a branch and switch to it")),
 		r("", i18n.T("in a workspace every repository's group carries its own head star (*); the branch checked out in the worktree on screen is the one marked *: — the Worktrees tab's star is that worktree too")),
+		r("p/P", i18n.T("in a workspace, with the cursor on another repository's row (here or on the Worktrees tab), pull and push go to that repository first and act there; Settings (,) → Pull (p) / Push (P) in a workspace keeps either on the repository on screen")),
 		r("space", i18n.T("mark / unmark the selected branch (◆); space on a second branch opens the pair menu on the two — merge, rebase, fast-forward when one is strictly behind, interactive rebase, compare, merge previews. The branch marked first is the source: merge first into second")),
 		r("m", i18n.T("mark / unmark the selected branch without opening anything, any number of them; with 2 or more marked, d and the . menu act on the marked branches. esc unmarks all")),
 		r("shift+↑/↓", i18n.T("mark a run of branches")),

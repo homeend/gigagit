@@ -27,6 +27,14 @@ func settingsType(t *testing.T, s string) (Model, *settingsPopup) {
 	return m, p
 }
 
+// settingsMenuLabel is row i as "title: value", for the tests of its state.
+func settingsMenuLabel(m Model, i int) string {
+	if v := settingsMenuValue(m, i); v != "" {
+		return settingsMenuTitle(settingsMenu[i]) + ": " + v
+	}
+	return settingsMenuTitle(settingsMenu[i])
+}
+
 // visibleEntries maps the visible menu indices back to their entries.
 func visibleEntries(p *settingsPopup) []string {
 	var out []string
@@ -73,8 +81,7 @@ func TestSettingsMenuTypingFiltersRows(t *testing.T) {
 func TestSettingsMenuEnterRunsFilteredRow(t *testing.T) {
 	t.Parallel()
 	m, _ := settingsType(t, "refresh")
-	// Auto-refresh, Auto remote-tag refresh, Refresh rates → down twice = rates.
-	m, _ = send(m, keyType(tea.KeyDown))
+	// Auto-refresh, Refresh rates → down once = rates.
 	m, _ = send(m, keyType(tea.KeyDown))
 	m, _ = send(m, keyType(tea.KeyEnter))
 	if p := layerOf[*settingsPopup](m); p == nil || !p.ratesView {

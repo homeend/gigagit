@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,7 +48,7 @@ func TestSettingsMenuHighlightsSelectedRow(t *testing.T) {
 	// reverse code specifically isolates the row highlight from frame styling.
 	const reverse = "\x1b[7m"
 
-	sel := lineWith(out, "External tools") // settingsMenuTools, now the first row (menuSel 0)
+	sel := lineWith(out, "> Theme ") // the first row (menuSel 0)
 	if sel == "" {
 		t.Fatalf("selected menu row not found:\n%s", ansi.Strip(out))
 	}
@@ -55,7 +56,7 @@ func TestSettingsMenuHighlightsSelectedRow(t *testing.T) {
 		t.Fatalf("selected row must carry the reverse-video highlight; got: %q", sel)
 	}
 
-	other := lineWith(out, "Identity & profiles") // not selected
+	other := lineWith(out, "Language…") // not selected
 	if other == "" {
 		t.Fatalf("unselected menu row not found:\n%s", ansi.Strip(out))
 	}
@@ -80,6 +81,7 @@ func settingsModel(t *testing.T) (Model, string) {
 
 func TestCommaOpensSettingsMenu(t *testing.T) {
 	m, _ := settingsModel(t)
+	m.width, m.height = 100, 60 // room for the whole menu
 	u, _ := m.Update(keyMsg(","))
 	m = u.(Model)
 	if layerOf[*settingsPopup](m) == nil {
@@ -198,12 +200,13 @@ func TestPickerToggleAndApply(t *testing.T) {
 }
 
 // Two-level esc navigation within Settings: esc from a sub-screen (here the
-// Tools wizard, menuSel 0 since agent skills moved to the palette) backs out
+// Tools wizard) backs out
 // to the menu, then esc from the menu closes the popup entirely.
 func TestSettingsEscBackThenClose(t *testing.T) {
 	m, _ := settingsModel(t)
 	u, _ := m.Update(keyMsg(","))
 	m = u.(Model)
+	layerOf[*settingsPopup](m).menuSel = slices.Index(settingsMenu, settingsMenuTools)
 	u, _ = m.Update(keyMsg("enter")) // menu entry (External tools) -> tools wizard
 	m = u.(Model)
 	u, _ = m.Update(keyMsg("esc")) // tools wizard -> menu

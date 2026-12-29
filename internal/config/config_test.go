@@ -364,6 +364,34 @@ func TestOverlayDisableSlowOpConfirm(t *testing.T) {
 	}
 }
 
+// p and P follow the cursor by default; each is switched off on its own, by
+// either file, and a writer flips the global one back.
+func TestFollowsCursorLayers(t *testing.T) {
+	dir := t.TempDir()
+	missing, g, r := filepath.Join(dir, "missing.toml"), filepath.Join(dir, "global.toml"), filepath.Join(dir, "repo.toml")
+	check := func(global, repo string, pull, push bool) {
+		t.Helper()
+		cfg, err := Load(global, repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.UI.DisablePullFollowsCursor != pull || cfg.UI.DisablePushFollowsCursor != push {
+			t.Errorf("pull off=%v push off=%v, want %v %v", cfg.UI.DisablePullFollowsCursor, cfg.UI.DisablePushFollowsCursor, pull, push)
+		}
+	}
+	check(missing, missing, false, false)
+	if err := SetGlobalDisablePullFollowsCursor(g, true); err != nil {
+		t.Fatal(err)
+	}
+	check(g, missing, true, false)
+	writeFile(t, r, "[ui]\ndisable_push_follows_cursor = true\n")
+	check(g, r, true, true)
+	if err := SetGlobalDisablePullFollowsCursor(g, false); err != nil {
+		t.Fatal(err)
+	}
+	check(g, r, false, true)
+}
+
 func TestCommitPageSizeDefaultsAndOverlay(t *testing.T) {
 	// Defaults.
 	d := Defaults().UI
