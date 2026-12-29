@@ -23,10 +23,10 @@ func TestPushTagCheckClientShowsItsWait(t *testing.T) {
 	}
 	body := funcBody(t, string(src), "async function doPush()")
 	for _, want := range []string{
-		`runOnce("push-check"`,              // one check in flight, a repeat press is dropped onto it
-		`opLine("⟳ checking remote tags…")`, // the TUI's status line, word for word
-		`$("push-btn").disabled = true`,     // the button is held for the check
-		`$("push-btn").disabled = false`,    // and released when it settles
+		`runOnce("push-check"`, // one check in flight, a repeat press is dropped onto it
+		`opLine("⟳ " + repoTag() + "checking remote tags…")`, // the TUI's status line, word for word
+		`$("push-btn").disabled = true`,                      // the button is held for the check
+		`$("push-btn").disabled = false`,                     // and released when it settles
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("doPush lacks %s:\n%s", want, body)

@@ -48,7 +48,7 @@ func TestConsoleWorktreeHintOnlyWhenTheConsoleIsElsewhere(t *testing.T) {
 	if got := m.consoleWorktreeHint(); got != other {
 		t.Fatalf("console outside the repository: hint = %q, want %q", got, other)
 	}
-	if row := statusRowOf(m); !strings.Contains(row, "worktree: ") {
+	if row := statusRowOf(m); !strings.Contains(row, "console in ") {
 		t.Fatalf("status row %q lacks the worktree label", row)
 	}
 }
