@@ -20,6 +20,7 @@ import (
 // bug is self-consistent. Adding a row here is a deliberate act; editing one
 // is a data migration.
 var stateBaseDirKinds = []string{
+	"relink.lock",   // a file: one reconnect at a time
 	"repo-ids.toml", // a file, not a directory: where each repository was last seen
 	"bookmark",
 	"linkhist",
@@ -99,6 +100,9 @@ func TestStateBaseDirCallersPassKnownKinds(t *testing.T) {
 					"user's data there; if it is a new store, add it to "+
 					"stateBaseDirKinds (and to TestStateBaseDirKinds).",
 					fset.Position(call.Pos()), kind, kind)
+			}
+			if name == "relink.go" && kind != "relink.lock" {
+				return true // it opens every store to carry it over, and owns none
 			}
 			if prev, dup := seen[kind]; dup {
 				t.Errorf("%s: stateBaseDir(%q) duplicates %s — two stores would "+

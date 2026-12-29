@@ -28,6 +28,8 @@ func TestStateBaseDirKinds(t *testing.T) {
 		"tasks",
 		"task-results",
 		"session-hooks",
+		"repo-ids.toml",
+		"relink.lock",
 	}
 	for _, kind := range kinds {
 		want := filepath.Join(stateHome, "gg", kind)
