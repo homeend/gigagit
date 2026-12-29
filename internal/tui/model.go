@@ -2902,11 +2902,12 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// shows that member first, then acts there (workspace_tabs.go).
 		if m.groupedPanel(m.focus) && m.topLayer() == nil && !m.filterTyping &&
 			(m.memberSwitchKey(msg.String()) || m.focus == panelBranches && branchMarkKey(msg.String())) {
+			before := m.liveMember() // read first: the switch changes the shared workspace
 			nm, stop := m.switchForCursorRow(msg.String())
 			if stop {
 				return nm, nil
 			}
-			switchedMember = nm.liveMember() != m.liveMember()
+			switchedMember = nm.liveMember() != before
 			m = nm
 		}
 		// A detached worktree's Branches row is no branch: its own keys,

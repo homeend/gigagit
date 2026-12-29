@@ -104,10 +104,25 @@ func TestPushAfterSwitchReadsTheBranch(t *testing.T) {
 	m := loadedModel(t)
 	m.width, m.height = 160, 50
 	m, b := openTwo(t, m)
+	a := m.liveRepo()
 	origin := withOrigin(t, b.mainPath)
+	// A visit to B that read its status, then back to A.
+	m, ok := m.switchRepo(b, "", true)
+	if !ok {
+		t.Fatal("no switch to B")
+	}
+	m.status.Branch, m.loading = "main", false
+	if m, ok = m.switchRepo(a, "", true); !ok {
+		t.Fatal("no switch back to A")
+	}
+	m.loading = false
 	gitIn(t, b.mainPath, "checkout", "-q", "-b", "elsewhere")
+	remembered := ""
 	for _, v := range b.views {
-		v.status.Branch = "main"
+		remembered = v.status.Branch
+	}
+	if remembered != "main" {
+		t.Fatalf("the fixture must remember main, has %q", remembered)
 	}
 	m = pushKey(t, onRowOf(t, m, panelBranches, 1))
 	if got := gitOut(t, origin, "for-each-ref", "--format=%(refname:short)"); got != "elsewhere" {
