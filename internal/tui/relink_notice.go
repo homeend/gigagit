@@ -3,6 +3,8 @@ package tui
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,7 +28,8 @@ type awayState struct {
 	known     map[string]bool // its dismissal on disk was read
 	dismissed map[string]bool // "Not now" or "Never"
 	announced map[string]bool // it has blinked
-	polling   bool            // the beat that notices a returned folder is armed
+	looking   bool            // awayTick's look is out
+	looked    time.Time       // when it last went
 }
 
 func newAwayState() *awayState {
@@ -69,16 +72,41 @@ func (m Model) awayRepos() []*repoView {
 	return out
 }
 
-// awayPoll is how often a missing folder is looked for again.
+// awayPoll is how often gg looks whether the folders of its repositories are
+// there. No event says so: a watch on a renamed folder dies silently, and a
+// 9p mount has none.
 const awayPoll = 5 * time.Second
 
-type awayTickMsg struct{}
-
 // awayCheckedMsg says which of the asked repositories are there.
-type awayCheckedMsg struct{ there map[*repoView]bool }
+type awayCheckedMsg struct {
+	there map[*repoView]bool
+	beat  bool // awayTick's own look
+}
+
+// awayTick is the heartbeat's look at every repository gg holds, one at a
+// time: a mount that hangs holds up one goroutine.
+func (m Model) awayTick(now time.Time) (Model, tea.Cmd) {
+	if m.away == nil || m.away.looking || now.Sub(m.away.looked) < awayPoll {
+		return m, nil
+	}
+	held := []*repoView{m.liveRepo()}
+	if m.ws != nil {
+		held = m.ws.members
+	}
+	look := m.awayCheckCmd(held...)
+	if look == nil {
+		return m, nil
+	}
+	m.away.looking, m.away.looked = true, now
+	return m, func() tea.Msg {
+		msg := look().(awayCheckedMsg)
+		msg.beat = true
+		return msg
+	}
+}
 
 // awayCheckCmd looks, off-thread, whether the missing repositories (and
-// also) are there.
+// also) are there. One whose folder cannot be looked at is left as it is.
 func (m Model) awayCheckCmd(also ...*repoView) tea.Cmd {
 	paths := map[*repoView]string{}
 	for _, r := range append(m.awayRepos(), also...) {
@@ -93,22 +121,20 @@ func (m Model) awayCheckCmd(also ...*repoView) tea.Cmd {
 		there := map[*repoView]bool{}
 		for r, p := range paths {
 			st, err := os.Stat(p)
-			there[r] = err == nil && st.IsDir()
+			if err == nil || errors.Is(err, fs.ErrNotExist) {
+				there[r] = err == nil && st.IsDir()
+			}
 		}
 		return awayCheckedMsg{there: there}
 	}
 }
 
-func (m Model) onAwayTick() (Model, tea.Cmd) {
-	if m.away != nil {
-		m.away.polling = false // applyAway arms the next beat while something is missing
-	}
-	return m, m.awayCheckCmd()
-}
-
 // onAwayChecked marks what went and takes back what returned. The repository
 // on screen keeps what its panels show either way.
 func (m Model) onAwayChecked(msg awayCheckedMsg) (Model, tea.Cmd) {
+	if msg.beat && m.away != nil {
+		m.away.looking = false
+	}
 	var cmds []tea.Cmd
 	for r, there := range msg.there {
 		if r != m.liveRepo() && !m.isMember(r) {
@@ -143,8 +169,7 @@ func (m Model) reviveMember(r *repoView) {
 }
 
 // applyAway keeps the warnings on the repositories that are missing now,
-// whatever changed that, blinks once for a new one, and keeps the beat that
-// notices a returned folder. Run after every message (syncPausedNotices'
+// whatever changed that, and blinks once for a new one. Run after every message (syncPausedNotices'
 // rule): cheap while nothing is missing.
 func (m Model) applyAway() (Model, tea.Cmd) {
 	if m.away == nil {
@@ -172,11 +197,6 @@ func (m Model) applyAway() (Model, tea.Cmd) {
 			delete(m.away.announced, id)
 		}
 	}
-	var beat tea.Cmd
-	if len(away) > 0 && !m.away.polling {
-		m.away.polling = true
-		beat = m.tick(awayPoll, func(time.Time) tea.Msg { return awayTickMsg{} })
-	}
 	have, stale := 0, false
 	for _, n := range m.notices {
 		if isMissingNotice(n.id) {
@@ -185,7 +205,7 @@ func (m Model) applyAway() (Model, tea.Cmd) {
 		}
 	}
 	if have == len(want) && !stale {
-		return m, beat
+		return m, nil
 	}
 	prev := m.noticeIDs()
 	for id := range m.away.announced {
@@ -198,7 +218,7 @@ func (m Model) applyAway() (Model, tea.Cmd) {
 	if len(m.notices) == 0 {
 		m.noticesUnread = false
 	}
-	return m, tea.Batch(beat, blink)
+	return m, blink
 }
 
 // missingRepoNotices is one warning per missing repository.

@@ -286,11 +286,13 @@ func (m Model) applyMemberLoad(msg memberLoadedMsg) (Model, tea.Cmd) {
 		if r == m.liveRepo() {
 			return m, nil // the member on screen is never marked away under the user; its reads say what failed
 		}
+		br, wt := m.rowAnchor(panelBranches), m.rowAnchor(panelWorktrees)
 		r.closeWatch()
 		r.missing, r.gone, r.loaded, r.everLive, r.svc, r.feed = true, false, false, false, nil, nil
 		// Its rows go with it: a group that is not there lists nothing
 		// (as one missing at open), and its stops leave the ring.
 		r.branches, r.worktrees, r.lastViewed = nil, nil, ""
+		m = m.restoreRowAnchor(panelBranches, br).restoreRowAnchor(panelWorktrees, wt) // from its rows to its heading
 		var cmds []tea.Cmd
 		for key, v := range r.views {
 			delete(r.views, key)

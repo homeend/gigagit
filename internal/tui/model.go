@@ -1137,8 +1137,6 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.applyDriftReport(msg.branch, domain.DriftReport{}, true)
 		}
 		return m.applyDriftReport(msg.branch, msg.report, msg.paused)
-	case awayTickMsg:
-		return m.onAwayTick()
 	case awayCheckedMsg:
 		return m.onAwayChecked(msg)
 	case relinkFoundMsg:
@@ -3989,6 +3987,9 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m, docCmd = m.openFilesTick(time.Now())
 			cmd = tea.Batch(cmd, prcCmd, docCmd)
 		}
+		var awayCmd tea.Cmd
+		m, awayCmd = m.awayTick(time.Now())
+		cmd = tea.Batch(cmd, awayCmd)
 		m = m.maybeWriteSnapshot()
 		m.touchSteerPresence()
 		m = m.tendKeptInboxes()

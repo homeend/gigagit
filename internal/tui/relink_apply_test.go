@@ -62,7 +62,11 @@ func TestRelinkSleepingMember(t *testing.T) {
 	m, b, moved := relinkModel(t)
 	old := b.mainPath
 	home := m.liveRepo()
+	m = onMissing(t, m)
 	m = reconnect(t, m, old)
+	if at := m.sel[panelWorktrees]; at != 3 {
+		t.Fatalf("the cursor is on row %d", at)
+	}
 	if m.topLayer() != nil {
 		t.Fatalf("a clean reconnect leaves %T", m.topLayer())
 	}

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/homeend/gigagit/internal/model"
 	"github.com/homeend/gigagit/internal/workspace"
@@ -372,5 +373,35 @@ func TestMovedFromNotices(t *testing.T) {
 	m = loadedModel(t)
 	if n := has(land(h)); n == nil || len(n.actions) != 1 {
 		t.Fatalf("old path taken: %+v", n)
+	}
+}
+
+// Nothing tells gg of a rename (a watch on the folder dies silently, and a
+// 9p mount has none): it looks for itself every few seconds.
+func TestIdleGgNoticesRenamedMember(t *testing.T) {
+	m := loadedModel(t)
+	m, b := openTwo(t, m)
+	if err := os.Rename(b.mainPath, b.mainPath+"-x"); err != nil {
+		t.Fatal(err)
+	}
+	m.activeLeftTab, m.focus = panelBranches, panelBranches
+	m.sel[panelBranches] = m.panelLen(panelBranches) - 1 // on B's branch
+	now := time.Now()
+	m, cmd := m.awayTick(now)
+	if again, c := m.awayTick(now.Add(awayPoll)); c != nil {
+		t.Fatalf("a second look while the first is out (%v)", again.away.looking)
+	}
+	m = landAway(t, m, cmd)
+	if !b.missing || len(missingNotices(m)) != 1 {
+		t.Fatalf("missing %v, notices %d", b.missing, len(missingNotices(m)))
+	}
+	if r, ok := m.missingAtCursor(); !ok || r != b {
+		t.Fatalf("the cursor is lost: row %d of %d", m.sel[panelBranches], m.panelLen(panelBranches))
+	}
+	if _, c := m.awayTick(now.Add(time.Second)); c != nil {
+		t.Fatal("looks again within a second")
+	}
+	if _, c := m.awayTick(now.Add(awayPoll)); c == nil {
+		t.Fatal("never looks again")
 	}
 }
