@@ -87,6 +87,12 @@ type noticeAction struct {
 	Paths []string `json:"paths,omitempty"`
 	// Reroot is a worktree this action switches the page to.
 	Reroot string `json:"reroot,omitempty"`
+	// Relink opens the reconnect window (relink.js) for the repository that
+	// was at Old: "find", "choose" or "here" (the served one is it). Accept
+	// records the served repository where it is.
+	Relink string `json:"relink,omitempty"`
+	Old    string `json:"old,omitempty"`
+	Accept bool   `json:"accept,omitempty"`
 	// Steer answers the parked steer ask (steer_ask.go): "switch" | "ignore".
 	Steer string `json:"steer,omitempty"`
 }
@@ -135,6 +141,7 @@ func init() {
 	// The TUI's order (rebuildHealthNotices, then rebuildNotices): stale locks
 	// first — they block every operation — then the advisories.
 	RegisterNotice(staleLockNotice)
+	RegisterNotice(movedFromNotice)
 	RegisterNotice(commitGraphNotice)
 	RegisterNotice(narrowRefspecNotice)
 	RegisterNotice(featureDisabledNotices)
@@ -159,9 +166,15 @@ func init() {
 func (s *Server) handleNotifications(w http.ResponseWriter, r *http.Request) {
 	svc := s.service()
 	resp := noticesResp{Notices: []noticeWire{}, Suppressed: map[string]bool{}}
+	resp.Notices = append(resp.Notices, s.awayNotices(readCtx(r))...)
+	awayIDs := make([]string, 0, len(resp.Notices))
+	for _, n := range resp.Notices {
+		awayIDs = append(awayIDs, n.ID)
+	}
+	resp.Unread = s.away.observe("", awayIDs)
 	h, err := svc.RepoHealth(readCtx(r))
 	if err != nil {
-		writeJSON(w, resp)
+		writeJSON(w, resp) // the served repository may be the one that is gone
 		return
 	}
 	rememberRepoKey(svc, h.GitCommonDir) // for the auto-answer policies, which cannot ask git
@@ -183,7 +196,7 @@ func (s *Server) handleNotifications(w http.ResponseWriter, r *http.Request) {
 			ids = append(ids, n.ID)
 		}
 	}
-	resp.Unread = s.notices.observe(key, ids)
+	resp.Unread = s.notices.observe(key, ids) || resp.Unread
 	writeJSON(w, resp)
 }
 
@@ -199,6 +212,14 @@ func (s *Server) handleNotificationDismiss(w http.ResponseWriter, r *http.Reques
 	}
 	if !dismissable(req.ID) {
 		writeErr(w, http.StatusBadRequest, errors.New("unknown notice id"))
+		return
+	}
+	if isAwayNotice(req.ID) {
+		if err := s.dismissAway(r.Context(), req.ID); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, map[string]bool{"ok": true})
 		return
 	}
 	svc := s.service()

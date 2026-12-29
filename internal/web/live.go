@@ -431,6 +431,8 @@ func (s *Server) startLive(ctx context.Context) {
 	if prev != nil {
 		prev.close()
 	}
+	s.servedMain(ctx) // known while it is there: the warning needs it when it is not
+	go s.awayLoop(h.stop)
 	// The list lane only ever RE-lists: a service nobody asked about (or one
 	// with no usable forge) never earns an interval forge call. It kicks — the
 	// ticker is one lane, and a forge listing takes seconds.

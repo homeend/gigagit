@@ -154,3 +154,16 @@ func TestPutMovesCorruptRegistryAside(t *testing.T) {
 		t.Fatalf("the corrupt file is lost: %q", b)
 	}
 }
+
+// The folder went while its ID was being made: nothing may be put where it
+// was, or the missing repository would look present.
+func TestEnsureNeverRecreatesTheRepository(t *testing.T) {
+	root := t.TempDir()
+	gone := filepath.Join(root, "repo", ".git")
+	if id, err := Ensure(gone); err == nil {
+		t.Fatalf("an ID (%s) for a repository that is not there", id)
+	}
+	if left, _ := os.ReadDir(root); len(left) != 0 {
+		t.Fatalf("created %v", left)
+	}
+}

@@ -115,13 +115,13 @@ type Model struct {
 	wsCfg           config.Config // the process-wide config source: the workspace's settings repository, else the repo's own
 	viewed          model.CheckoutKey
 	home            model.CheckoutKey
-	viewKick        bool                 // switchView ran; the Update tail launches viewKickCmd once
-	away            *awayState           // the missing repositories' warnings (relink_notice.go)
-	relinkMoved     *domain.RelinkReport // a reconnect waiting for the operation that runs to end (relink_apply.go)
-	awayKick        *repoView            // a switch found its folder gone: the Update tail checks and marks it
-	memberWatchKick bool                 // a member went to sleep or loaded; the Update tail starts the member watchers it lacks (member_watch.go)
-	learned         *repoView            // learnWorktree added an entry to this member's list; the Update tail reads its lists again
-	memberFirstLive bool                 // a member is on screen for the first time; the Update tail reads its whole repository
+	viewKick        bool         // switchView ran; the Update tail launches viewKickCmd once
+	away            *awayState   // the missing repositories' warnings (relink_notice.go)
+	relinkMoved     *relinkMoved // a reconnect waiting for the operation that runs to end (relink_apply.go)
+	awayKick        *repoView    // a switch found its folder gone: the Update tail checks and marks it
+	memberWatchKick bool         // a member went to sleep or loaded; the Update tail starts the member watchers it lacks (member_watch.go)
+	learned         *repoView    // learnWorktree added an entry to this member's list; the Update tail reads its lists again
+	memberFirstLive bool         // a member is on screen for the first time; the Update tail reads its whole repository
 	// walkGroupSeq numbers the window groups alt+q's plain stop creates
 	// (windowState.group); monotonic for the process.
 	walkGroupSeq int
@@ -715,6 +715,13 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if next.pendingReturnView != "" {
 		next = next.takeQueuedReturn() // a held return goes once the surface or the op clears (worktree_view.go)
 	}
+	// Before the page is told what is open: it hears of the move whole.
+	if rep := next.relinkMoved; rep != nil && next.switchRefusalBy(true) == "" {
+		var follow tea.Cmd
+		next.relinkMoved = nil
+		next, follow = next.applyRelinked(*rep)
+		cmd = tea.Batch(cmd, follow)
+	}
 	next.pushWebWorkspace()
 	if next.viewKick && !next.webActive { // blocked: the page does its own reads, the flag waits for activation
 		next.viewKick = false
@@ -727,12 +734,6 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if r := next.liveRepo(); r != nil && !r.gone {
 			cmd = tea.Batch(cmd, next.awayCheckCmd(r)) // did the read fail because the repository went?
 		}
-	}
-	if rep := next.relinkMoved; rep != nil && next.switchRefusalBy(true) == "" {
-		var follow tea.Cmd
-		next.relinkMoved = nil
-		next, follow = next.applyRelinked(*rep)
-		cmd = tea.Batch(cmd, follow)
 	}
 	if r := next.awayKick; r != nil {
 		next.awayKick = nil

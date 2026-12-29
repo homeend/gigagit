@@ -186,6 +186,19 @@ $("notify-list").addEventListener("click", async (e) => {
       return;
     }
   }
+  if (a.accept) {
+    try {
+      await postJSON("/api/relink/accept", {});
+    } catch (err) {
+      opLine("error: " + (err.message || err), true);
+    }
+  }
+  if (a.relink) {
+    closeLayer("notify");
+    const { openRelink } = await import("./relink.js");
+    openRelink(a.relink, a.old);
+    return;
+  }
   if (a.dismiss) await dismissNotice(a.dismiss); // persisted: Never, or the push question's silence
   if (a.op) {
     closeLayer("notify"); // the op's progress line is on the page behind this

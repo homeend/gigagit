@@ -90,6 +90,18 @@ func (n *noticeSession) forgetEndedPaused(key string, live map[string]bool) {
 	}
 }
 
+// keepOnly drops the dismissals of every id not in live: a repository that
+// went again after it was back is news.
+func (n *noticeSession) keepOnly(key string, live map[string]bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for id := range n.dismissed[key] {
+		if !live[id] {
+			delete(n.dismissed[key], id)
+		}
+	}
+}
+
 func (n *noticeSession) isDismissed(key, id string) bool {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -153,6 +165,11 @@ func (s *Server) handleNoticeSession(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("bad notice id"))
 		return
 	}
+	if isAwayNotice(req.ID) || req.ID == noticeRelinkLeft {
+		s.away.dismiss("", req.ID)
+		writeJSON(w, map[string]bool{"ok": true})
+		return
+	}
 	key, err := s.repoKey(r)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err)
@@ -164,12 +181,10 @@ func (s *Server) handleNoticeSession(w http.ResponseWriter, r *http.Request) {
 
 // handleNoticeRead marks the centre read: it was opened.
 func (s *Server) handleNoticeRead(w http.ResponseWriter, r *http.Request) {
-	key, err := s.repoKey(r)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err)
-		return
+	s.away.read("")
+	if key, err := s.repoKey(r); err == nil { // the served repository may be the one that is gone
+		s.notices.read(key)
 	}
-	s.notices.read(key)
 	if h := s.liveHubRef(); h != nil {
 		h.fanOut(liveMsg{Changed: []string{}, Reason: "notices"}) // the other tabs stop blinking too
 	}

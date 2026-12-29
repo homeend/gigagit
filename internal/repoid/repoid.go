@@ -57,7 +57,12 @@ func Ensure(commonDir string) (string, error) {
 func Renew(commonDir string) (string, error) { return mint(commonDir, true) }
 
 func mint(commonDir string, replace bool) (string, error) {
-	unlock, err := filelock.Acquire(File(commonDir) + ".lock")
+	// Never MkdirAll: a repository renamed at this moment would come back as
+	// an empty folder, and look present.
+	if err := os.Mkdir(filepath.Dir(File(commonDir)), 0o755); err != nil && !os.IsExist(err) {
+		return "", err
+	}
+	unlock, err := filelock.AcquireExisting(File(commonDir) + ".lock")
 	if err != nil {
 		return "", err
 	}

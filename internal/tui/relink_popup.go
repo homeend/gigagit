@@ -65,6 +65,7 @@ type relinkDoneMsg struct {
 	p      *relinkPopup
 	report domain.RelinkReport
 	err    error
+	reply  chan<- webWorkspaceReply // the page asked: answered instead of shown
 }
 
 // relinkRefused says why a reconnect cannot start now.

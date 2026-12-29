@@ -270,6 +270,11 @@ function leaveWorkspace() {
   return post({ kind: "leave" });
 }
 
+// removeMember takes a repository out of a workspace (a missing one's menu).
+function removeMember(name, path) {
+  return post({ kind: "edit", edit: "remove", name, args: [path] });
+}
+
 // openWorkspaceNamed is R's enter on a workspace.
 function openWorkspaceNamed(name) {
   return post({ kind: "open", name });
@@ -288,4 +293,4 @@ document.addEventListener("gg:workspace-question", () => {
   }, "launch");
 });
 
-export { leaveWorkspace, openWorkspaceNamed, openWorkspacesWindow };
+export { removeMember, leaveWorkspace, openWorkspaceNamed, openWorkspacesWindow };

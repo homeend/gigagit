@@ -42,6 +42,7 @@ import "./patch.js";
 import { fetchLocks } from "./locks.js";
 import "./conflicts.js";
 import "./notifications.js";
+import "./relink.js";
 import "./gitconfig.js";
 import "./agentsetup.js";
 import "./commitai.js";

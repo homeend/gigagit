@@ -59,6 +59,8 @@ type workspaceOwner struct {
 	lastRun  map[string]time.Time       // member path → its last fetch
 
 	cancel context.CancelFunc // ends the fetch loop
+
+	opening sync.WaitGroup // openMember in the background (tests wait: it writes the member's ID)
 }
 
 func newWorkspaceOwner(s *Server) *workspaceOwner {
@@ -194,6 +196,11 @@ func (o *workspaceOwner) act(ctx context.Context, req domain.WorkspaceRequest) (
 			return domain.WorkspaceReply{}, goneElsewhere(req.Name)
 		}
 		return o.open(ctx, e, "keep")
+	case "relink":
+		if len(req.Args) != 2 {
+			return domain.WorkspaceReply{}, errors.New("relink takes the old and the new path")
+		}
+		return o.relink(ctx, req.Args[0], req.Args[1])
 	case "edit":
 		reply, err := o.edit(ctx, req)
 		o.refreshQuestion(ctx)
@@ -402,7 +409,11 @@ func (o *workspaceOwner) install(e workspace.Entry, livePath, liveRoot string) {
 	o.rewatch()
 	o.publish()
 	for _, m := range toOpen {
-		go o.openMember(m)
+		o.opening.Add(1)
+		go func() {
+			defer o.opening.Done()
+			o.openMember(m)
+		}()
 	}
 }
 

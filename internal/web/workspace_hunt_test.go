@@ -320,7 +320,7 @@ func TestLastViewedSetWhenOpenedInALinkedWorktree(t *testing.T) {
 	t.Cleanup(srv.Close)
 	saveWS(t, srv, workspace.Entry{Name: "shop", Repos: []string{a, b}})
 	o := newWorkspaceOwner(srv)
-	t.Cleanup(o.close)
+	t.Cleanup(func() { o.close(); o.opening.Wait() })
 	if err := o.start(t.Context(), "shop"); err != nil {
 		t.Fatal(err)
 	}

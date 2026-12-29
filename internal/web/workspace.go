@@ -77,9 +77,31 @@ type wsDefinedWire struct {
 // SetWorkspace is the owner saying what is open; nil = no workspace.
 func (s *Server) SetWorkspace(info *domain.WorkspaceInfo) {
 	s.mu.Lock()
+	s.countMissing(s.ws.info, info)
 	s.ws.info = info
 	s.mu.Unlock()
 	s.fanOutWorkspace("workspace", "")
+}
+
+// countMissing makes a member that went or returned a change of it: the page's
+// last read of it said otherwise. s.mu is held.
+func (s *Server) countMissing(was, now *domain.WorkspaceInfo) {
+	if was == nil || now == nil {
+		return
+	}
+	gone := map[model.CheckoutKey]bool{}
+	for _, m := range was.Members {
+		gone[model.KeyOf(m.Path)] = m.Missing
+	}
+	for _, m := range now.Members {
+		k := model.KeyOf(m.Path)
+		if before, held := gone[k]; held && before != m.Missing {
+			if s.ws.changes == nil {
+				s.ws.changes = map[model.CheckoutKey]int{}
+			}
+			s.ws.changes[k]++
+		}
+	}
 }
 
 // SetWorkspaceQuestion holds the pending launch question; nil = none.

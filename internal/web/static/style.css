@@ -2541,6 +2541,17 @@ li.ws-head:hover { background: var(--sel); }
 /* The Workspaces window and the workspace questions. */
 #ws-win { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; z-index: 90; }
 #ws-win.hidden { display: none; }
+#relink { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: flex-start; justify-content: center; z-index: 90; }
+#relink.hidden { display: none; }
+#relink-box { margin-top: 12vh; width: 640px; max-width: 92vw; background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 8px; padding: 12px 14px 10px; }
+#relink-box h2 { margin: 0 0 8px; font-size: 14px; overflow-wrap: anywhere; }
+#relink-box .rk-line { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#relink-box .rk-err { color: var(--err, #e66); }
+#relink-box input { display: block; width: 100%; box-sizing: border-box; margin: 0 0 6px; padding: 6px 8px; background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 4px; }
+#relink-box ul { list-style: none; margin: 8px 0 0; padding: 0; }
+#relink-box li { padding: 4px 10px; cursor: pointer; border-radius: 4px; overflow-wrap: anywhere; }
+#relink-box li.sel { background: var(--sel); }
+#relink-box .ws-hint { margin: 8px 0 0; }
 #ws-box { margin-top: 12vh; width: 640px; max-width: 92vw; background: var(--bg-alt); border: 1px solid var(--accent); border-radius: 8px; padding: 12px 0 10px; }
 #ws-box h2 { margin: 0 14px 8px; font-size: 14px; }
 #ws-box pre { margin: 0 14px 8px; color: var(--dim); font: 12px/1.5 var(--mono-font, monospace); }

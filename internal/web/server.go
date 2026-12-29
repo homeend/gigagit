@@ -126,7 +126,11 @@ type Server struct {
 
 	// notices is the notification centre's session (notice_session.go);
 	// noticeExtra adds builders to the centre (test seam; nil in production).
-	notices     noticeSession
+	notices noticeSession
+	// away is the session of the notices about missing repositories: it
+	// outlives a switch, as they are not the served repository's own.
+	away        noticeSession
+	relink      relinkState
 	noticeExtra []NoticeBuilder
 	// steerAsk is the parked steer switch ask (steer_ask.go).
 	steerAsk steerAskSlot

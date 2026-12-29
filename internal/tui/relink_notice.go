@@ -1,12 +1,9 @@
 package tui
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -36,21 +33,13 @@ func newAwayState() *awayState {
 	return &awayState{known: map[string]bool{}, dismissed: map[string]bool{}, announced: map[string]bool{}}
 }
 
-const (
-	noticeMissingPrefix = "repo_missing_"
-	noticeMovedFrom     = "repo_moved_from"
-)
+const noticeMovedFrom = domain.RepoMovedFromNoticeID
 
-func isMissingNotice(id string) bool { return strings.HasPrefix(id, noticeMissingPrefix) }
+func isMissingNotice(id string) bool { return strings.HasPrefix(id, domain.RepoMissingNoticePrefix) }
 
-func missingNoticeID(r *repoView) string {
-	sum := sha256.Sum256([]byte(model.KeyOf(r.mainPath)))
-	return noticeMissingPrefix + hex.EncodeToString(sum[:4])
-}
+func missingNoticeID(r *repoView) string { return domain.RepoMissingNoticeID(r.mainPath) }
 
-// relinkKey is the dismissal scope of a repository that is not there: the
-// spelling of its git dir that needs no git to know.
-func relinkKey(r *repoView) string { return filepath.ToSlash(filepath.Join(r.mainPath, ".git")) }
+func relinkKey(r *repoView) string { return domain.RepoMissingKey(r.mainPath) }
 
 // away reports a repository whose folder is not there.
 func (r *repoView) away() bool { return r.missing || r.gone }
