@@ -70,3 +70,45 @@ func TestHeadingLabelsDisambiguateEqualNames(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
+
+func TestCommonDirOf(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	mk := func(parts ...string) string {
+		p := filepath.Join(append([]string{root}, parts...)...)
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	write := func(p, s string) {
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	normal := mk("normal")
+	mk("normal", ".git")
+	linked := mk("linked")
+	write(filepath.Join(linked, ".git"), "gitdir: "+filepath.Join(normal, ".git", "worktrees", "linked")+"\n")
+	sub := mk("sub")
+	write(filepath.Join(sub, ".git"), "gitdir: ../normal/.git/modules/sub\n")
+	bare := mk("bare")
+	mk("bare", "objects")
+	write(filepath.Join(bare, "HEAD"), "ref: refs/heads/main\n")
+	plain := mk("plain")
+	for _, c := range []struct {
+		path, dir string
+		linked    bool
+	}{
+		{normal, filepath.Join(normal, ".git"), false},
+		{linked, filepath.Join(normal, ".git"), true},
+		{sub, filepath.Join(normal, ".git", "modules", "sub"), false},
+		{bare, bare, false},
+		{plain, "", false},
+		{filepath.Join(root, "none"), "", false},
+	} {
+		if dir, l := CommonDirOf(c.path); dir != c.dir || l != c.linked {
+			t.Errorf("%s = %q %v, want %q %v", c.path, dir, l, c.dir, c.linked)
+		}
+	}
+}

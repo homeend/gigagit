@@ -157,3 +157,36 @@ func HeadingLabels(names, paths []string) []string {
 	}
 	return out
 }
+
+// CommonDirOf is the common git dir of the repository at path, read from its
+// files without a git call; linked reports that path is a linked worktree, so
+// the common dir belongs to a main checkout elsewhere. "" = no repository.
+func CommonDirOf(path string) (dir string, linked bool) {
+	dotgit := filepath.Join(path, ".git")
+	st, err := os.Stat(dotgit)
+	switch {
+	case err != nil:
+		if GitDirLayout(path) {
+			return filepath.Clean(path), false
+		}
+		return "", false
+	case st.IsDir():
+		return dotgit, false
+	}
+	if common := LinkedWorktreeCommonDir(path); common != "" {
+		return common, true
+	}
+	data, err := os.ReadFile(dotgit)
+	if err != nil {
+		return "", false
+	}
+	gitdir, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir:")
+	if !ok {
+		return "", false
+	}
+	gitdir = strings.TrimSpace(gitdir)
+	if !filepath.IsAbs(gitdir) {
+		gitdir = filepath.Join(path, gitdir)
+	}
+	return filepath.Clean(gitdir), false // a submodule, or a separate git dir
+}
