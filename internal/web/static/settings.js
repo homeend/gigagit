@@ -516,35 +516,35 @@ function renderSettings(opts = {}) {
     <h2>settings</h2>
     <input id="settings-filter" type="text" placeholder="type to filter" autocomplete="off" spellcheck="false" value="${esc(state.settingsQuery || "")}">
     <div id="settings-nomatch" class="srow sfhide"><span class="snote">(no match)</span></div>
-    <h3>tools</h3>
-    <div class="srow"><span class="slbl">external tools</span><button class="sact" data-act="exttools">open…</button><span class="snote">catalog commands for the tools detected here (global)</span></div>
-    ${toolbarSection(d)}
-    <h3>commits${sectionRepo(d, "commits")}</h3>
+    <h3>display${sectionRepo(d, "commits")}</h3>
     <div class="srow"><span class="slbl">show graph</span>${toggleBtn("show_graph", d.show_graph)}<span class="snote">lane graph vs flat list (per repo)</span></div>
     <div class="srow"><span class="slbl">commit sort</span><button class="sact" data-act="commit-sort">${esc(d.commit_sort)}</button><span class="snote">date-order: perfect lanes · plain: fastest (per repo)</span></div>
     <div class="srow"><span class="slbl">file width</span><input type="text" inputmode="numeric" id="s-file-width" value="${d.file_width}"><span class="snote">characters of text in View file, the F preview and blame; -1 = unlimited, min 20 (global)</span></div>
     <div class="srow"><span class="slbl">rendered diffs</span>${toggleBtn("rendered_diff", d.rendered_diff)}<span class="snote">a markdown or HTML file you open (enter, a click) shows its diff rendered at once — M shows the source; also the TUI's (global)</span></div>
-    <div class="srow"><span class="slbl">commit-graph file</span>${commitGraphRow(d)}<span class="snote">speeds up history walks on big repos</span></div>
-    <h3>workspace</h3>
+    <h3>branches &amp; worktrees${sectionRepo(d, "repo")}</h3>
+    <div class="srow shook"><span class="slbl">worktree post-create hook</span><textarea id="s-hook" rows="3" spellcheck="false">${esc(d.hook || "")}</textarea></div>
+    <div class="srow"><span class="snote">runs after create-worktree; shown for approval before it ever executes</span></div>
     <div class="srow"><span class="slbl">pull (p) follows the cursor</span>${toggleBtn("pull_follows_cursor", d.pull_follows_cursor)}<span class="snote">on: with the cursor on another repository's row, p goes there first and pulls that repository; off: it pulls the one on screen; also the TUI's (global)</span></div>
     <div class="srow"><span class="slbl">push (P) follows the cursor</span>${toggleBtn("push_follows_cursor", d.push_follows_cursor)}<span class="snote">the same for P (global)</span></div>
+    ${bfSection(d)}
     <h3>refresh${sectionRepo(d, "refresh")}</h3>
     <div class="srow"><span class="slbl">auto-refresh</span>${toggleBtn("auto_refresh", d.auto_refresh)}<span class="snote">background refresh master switch (global)</span></div>
-    <div class="srow"><span class="slbl">auto remote-tag refresh <span class="stui">(TUI)</span></span>${toggleBtn("remote_tags_auto", d.remote_tags_auto)}<span class="snote">▲ markers after each fetch (global)</span></div>
-    <div class="srow"><span class="slbl">fetch on start</span>${toggleBtn("fetch_on_start", d.fetch_on_start)}<span class="snote">fetch all remotes once when a repository is opened, in the background (global)</span></div>
     <div class="srow srates"><span class="slbl">intervals (s)</span><span class="sratewrap">${rates}</span></div>
     <div class="srow"><span class="snote">0 = off · min 10 · per repo · applies to the TUI and to this page · ${watchNote}</span></div>
+    <div class="srow"><span class="slbl">fetch on start</span>${toggleBtn("fetch_on_start", d.fetch_on_start)}<span class="snote">fetch all remotes once when a repository is opened, in the background (global)</span></div>
+    <div class="srow"><span class="slbl">auto remote-tag refresh <span class="stui">(TUI)</span></span>${toggleBtn("remote_tags_auto", d.remote_tags_auto)}<span class="snote">▲ markers after each fetch (global)</span></div>
+    <h3>agents, tools &amp; web</h3>
+    <div class="srow"><span class="slbl">external tools</span><button class="sact" data-act="exttools">open…</button><span class="snote">catalog commands for the tools detected here (global)</span></div>
+    <div class="srow"><span class="slbl">agent session history</span>${toggleBtn("session_history", d.session_history)}<span class="snote">record the agent sessions you start, for alt+r; off: new ones are not recorded, listed ones stay; also the TUI's (global)</span></div>
+    ${toolbarSection(d)}
+    <h3>repository${sectionRepo(d, "repo")}</h3>
+    <div class="srow"><span class="slbl">settings file</span><span class="sval">${esc(d.repo_config_path)}</span><span class="snote">${d.repo_config_private ? "machine-local (private)" : "committed .gg.toml"}</span></div>
+    <div class="srow"><span class="slbl">repo settings location</span><button class="sact" data-act="repoloc">move…</button><span class="snote">copy or move it between .gg.toml and the private file</span></div>
+    <div class="srow"><span class="slbl">commit-graph file</span>${commitGraphRow(d)}<span class="snote">speeds up history walks on big repos</span></div>
     <h3>history &amp; logs${sectionRepo(d, "history")}</h3>
     <div class="srow"><span class="slbl">operations history</span>${toggleBtn("versions_enabled", d.versions_enabled)}<span class="snote">pre-operation branch snapshots (per repo)</span></div>
     <div class="srow"><span class="slbl">history retention</span><input type="text" inputmode="numeric" id="s-retention" value="${d.versions_max_age_days}"><span class="snote">days; -1 = keep forever</span></div>
-    <div class="srow"><span class="slbl">agent session history</span>${toggleBtn("session_history", d.session_history)}<span class="snote">record the agent sessions you start, for alt+r; off: new ones are not recorded, listed ones stay; also the TUI's (global)</span></div>
     <div class="srow"><span class="slbl">operation log${d.op_log_here ? "" : ` <span class="stui">(TUI)</span>`}</span>${toggleBtn("op_log", d.op_log)}<span class="snote">${esc(d.op_log_path || "")}</span></div>
-    ${bfSection(d)}
-    <h3>repo${sectionRepo(d, "repo")}</h3>
-    <div class="srow"><span class="slbl">settings file</span><span class="sval">${esc(d.repo_config_path)}</span><span class="snote">${d.repo_config_private ? "machine-local (private)" : "committed .gg.toml"}</span></div>
-    <div class="srow"><span class="slbl">repo settings location</span><button class="sact" data-act="repoloc">move…</button><span class="snote">copy or move it between .gg.toml and the private file</span></div>
-    <div class="srow shook"><span class="slbl">worktree post-create hook</span><textarea id="s-hook" rows="3" spellcheck="false">${esc(d.hook || "")}</textarea></div>
-    <div class="srow"><span class="snote">runs after create-worktree; shown for approval before it ever executes</span></div>
     <div class="ssave hidden"><span class="swarn">unsaved changes — nothing is applied until you save</span><button data-act="save">save</button></div>
     <div class="serr"></div>
     <div class="sfoot">toggles apply on click · edited fields need <b>save</b> · identity &amp; profiles, branch prefixes, external tools: also in the ☰ git group · language: in the TUI settings (,) · esc closes</div>`;

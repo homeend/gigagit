@@ -78,8 +78,70 @@ const (
 	settingsMenuCommitGraph   = "Commit-graph"
 )
 
-// settingsMenu is the top-level menu order.
-var settingsMenu = []string{settingsMenuTools, settingsMenuIdentity, settingsMenuPrefixes, settingsMenuBranchFilters, settingsMenuHook, settingsMenuOpLog, settingsMenuErrors, settingsMenuAutoRefresh, settingsMenuRemoteTags, settingsMenuFetchOnStart, settingsMenuSessionLog, settingsMenuPullCursor, settingsMenuPushCursor, settingsMenuRates, settingsMenuOpsHist, settingsMenuWeb, settingsMenuCommitSort, settingsMenuShowGraph, settingsMenuFileWidth, settingsMenuRenderedDiff, settingsMenuLanguage, settingsMenuTheme, settingsMenuThemeColours, settingsMenuRepoLoc, settingsMenuCommitGraph}
+// settingsGroup is one headed group of the menu.
+type settingsGroup struct {
+	name    string
+	entries []string
+}
+
+// The groups' identity values (settingsGroupTitle translates them).
+const (
+	settingsGroupDisplay  = "Display"
+	settingsGroupBranches = "Branches & worktrees"
+	settingsGroupRefresh  = "Refresh"
+	settingsGroupAgents   = "Agents, tools & web"
+	settingsGroupRepo     = "Repository"
+	settingsGroupLogs     = "History & logs"
+)
+
+// settingsGroups is the menu: related options together, most used first.
+var settingsGroups = []settingsGroup{
+	{settingsGroupDisplay, []string{settingsMenuTheme, settingsMenuThemeColours, settingsMenuLanguage, settingsMenuShowGraph, settingsMenuCommitSort, settingsMenuFileWidth, settingsMenuRenderedDiff}},
+	{settingsGroupBranches, []string{settingsMenuBranchFilters, settingsMenuPrefixes, settingsMenuHook, settingsMenuPullCursor, settingsMenuPushCursor}},
+	{settingsGroupRefresh, []string{settingsMenuAutoRefresh, settingsMenuRates, settingsMenuFetchOnStart, settingsMenuRemoteTags}},
+	{settingsGroupAgents, []string{settingsMenuTools, settingsMenuSessionLog, settingsMenuWeb}},
+	{settingsGroupRepo, []string{settingsMenuIdentity, settingsMenuRepoLoc, settingsMenuCommitGraph}},
+	{settingsGroupLogs, []string{settingsMenuOpsHist, settingsMenuOpLog, settingsMenuErrors}},
+}
+
+// settingsMenu is every option in menu order; settingsGroupAt[i] is the group
+// of settingsMenu[i].
+var settingsMenu, settingsGroupAt = flattenSettingsGroups()
+
+func flattenSettingsGroups() (menu, groupAt []string) {
+	for _, g := range settingsGroups {
+		for _, e := range g.entries {
+			menu, groupAt = append(menu, e), append(groupAt, g.name)
+		}
+	}
+	return menu, groupAt
+}
+
+// settingsOpensWindow are the options whose enter opens another window: their
+// rows end in "…". Every other option changes in place.
+var settingsOpensWindow = map[string]bool{
+	settingsMenuTools: true, settingsMenuIdentity: true, settingsMenuPrefixes: true, settingsMenuBranchFilters: true,
+	settingsMenuHook: true, settingsMenuErrors: true, settingsMenuRates: true, settingsMenuOpsHist: true, settingsMenuWeb: true,
+	settingsMenuLanguage: true, settingsMenuThemeColours: true, settingsMenuRepoLoc: true,
+}
+
+func settingsGroupTitle(name string) string {
+	switch name {
+	case settingsGroupDisplay:
+		return i18n.T("Display")
+	case settingsGroupBranches:
+		return i18n.T("Branches & worktrees")
+	case settingsGroupRefresh:
+		return i18n.T("Refresh")
+	case settingsGroupAgents:
+		return i18n.T("Agents, tools & web")
+	case settingsGroupRepo:
+		return i18n.T("Repository")
+	case settingsGroupLogs:
+		return i18n.T("History & logs")
+	}
+	return name
+}
 
 // commitSortModes is the cycle order for the "Commit sort" menu toggle:
 // date-order (default; git --date-order, perfect lanes) → plain (fast, git's
@@ -154,28 +216,52 @@ func onOff(b bool) string {
 	return i18n.T("off")
 }
 
-// visibleMenu is the settingsMenu indices whose translated title contains
-// query, case-insensitively — the row's live state ("on", a path) never
-// matches. menuSel indexes this slice, never settingsMenu directly; with no
-// query the two coincide.
+// visibleMenu is the settingsMenu indices the filter keeps: those whose
+// translated title, or whose group's, contains query, case-insensitively —
+// the row's live state ("on", a path) never matches. menuSel indexes this
+// slice, never settingsMenu directly; with no query the two coincide.
 func (p *settingsPopup) visibleMenu() []int {
-	q := strings.ToLower(p.query)
 	out := make([]int, 0, len(settingsMenu))
 	for i, e := range settingsMenu {
-		if q == "" || strings.Contains(strings.ToLower(settingsMenuTitle(e)), q) {
+		if p.queryIn(settingsMenuTitle(e)) || p.queryIn(settingsGroupTitle(settingsGroupAt[i])) {
 			out = append(out, i)
 		}
 	}
 	return out
 }
 
-// settingsMenuLabel renders one menu row: translated title + live state. The
+func (p *settingsPopup) queryIn(title string) bool {
+	return strings.Contains(strings.ToLower(title), strings.ToLower(p.query))
+}
+
+// selectFirstMatch puts the cursor on the first option whose own title matches
+// the query, not on one that is only listed for its group.
+func (p *settingsPopup) selectFirstMatch() {
+	p.menuSel = 0
+	for row, i := range p.visibleMenu() {
+		if p.queryIn(settingsMenuTitle(settingsMenu[i])) {
+			p.menuSel = row
+			return
+		}
+	}
+}
+
+// settingsRowTitle is a row's first column: the title, with "…" when enter
+// opens a window.
+func settingsRowTitle(entry string) string {
+	title := strings.TrimSuffix(settingsMenuTitle(entry), "…")
+	if settingsOpensWindow[entry] {
+		title += "…"
+	}
+	return title
+}
+
+// settingsMenuValue is a row's second column, its live state ("" = none). The
 // operation-log row is dynamic: it shows the on/off state and the log
 // filename, so the menu both reveals whether logging is enabled and tells the
 // user where to find it.
-func settingsMenuLabel(m Model, i int) string {
+func settingsMenuValue(m Model, i int) string {
 	entry := settingsMenu[i]
-	title := settingsMenuTitle(entry)
 	switch entry {
 	case settingsMenuOpLog:
 		path := i18n.T("(no state dir)")
@@ -187,9 +273,9 @@ func settingsMenuLabel(m Model, i int) string {
 			}
 		}
 		if on {
-			return title + ": " + i18n.T("on") + " — " + path
+			return i18n.T("on") + " — " + path
 		}
-		return title + ": " + i18n.T("off") + " (" + path + ")"
+		return i18n.T("off") + " — " + path
 	case settingsMenuErrors:
 		path := defaultErrLogPath()
 		if path == "" {
@@ -197,58 +283,58 @@ func settingsMenuLabel(m Model, i int) string {
 		}
 		n := len(observ.SessionFailures())
 		if n == 0 {
-			return title + ": " + i18n.T("none") + " — " + path
+			return i18n.T("none") + " — " + path
 		}
-		return fmt.Sprintf("%s: %d — %s", title, n, path)
+		return fmt.Sprintf("%d — %s", n, path)
 	case settingsMenuAutoRefresh:
-		return title + ": " + onOff(m.cfg.Refresh.Enabled)
+		return onOff(m.cfg.Refresh.Enabled)
 	case settingsMenuWeb:
-		return title + ": " + m.webStatusText()
+		return m.webStatusText()
 	case settingsMenuRemoteTags:
-		return title + ": " + onOff(!m.cfg.Refresh.DisableRemoteTagsAuto)
+		return onOff(!m.cfg.Refresh.DisableRemoteTagsAuto)
 	case settingsMenuFetchOnStart:
-		return title + ": " + onOff(!m.cfg.Refresh.DisableFetchOnStart)
+		return onOff(!m.cfg.Refresh.DisableFetchOnStart)
 	case settingsMenuSessionLog:
-		return title + ": " + onOff(!m.cfg.Console.DisableSessionHistory)
+		return onOff(!m.cfg.Console.DisableSessionHistory)
 	case settingsMenuPullCursor:
-		return title + ": " + followsCursorText(!m.cfg.UI.DisablePullFollowsCursor)
+		return followsCursorText(!m.cfg.UI.DisablePullFollowsCursor)
 	case settingsMenuPushCursor:
-		return title + ": " + followsCursorText(!m.cfg.UI.DisablePushFollowsCursor)
+		return followsCursorText(!m.cfg.UI.DisablePushFollowsCursor)
 	case settingsMenuCommitSort:
-		return title + ": " + m.commitSort()
+		return m.commitSort()
 	case settingsMenuShowGraph:
-		return title + ": " + onOff(m.showGraphConfigured())
+		return onOff(m.showGraphConfigured())
 	case settingsMenuFileWidth:
 		if n := m.fileWidth(); n > 0 {
-			return title + ": " + i18n.T("%d characters", n)
+			return i18n.T("%d characters", n)
 		}
-		return title + ": " + i18n.T("unlimited")
+		return i18n.T("unlimited")
 	case settingsMenuRenderedDiff:
-		return title + ": " + onOff(m.cfg.UI.RenderedDiff)
+		return onOff(m.cfg.UI.RenderedDiff)
 	case settingsMenuLanguage:
-		return title + ": " + i18n.ActiveName()
+		return i18n.ActiveName()
 	case settingsMenuTheme:
 		name := m.cfg.UI.Theme
 		if name == "" {
 			name = theme.NameTerminal
 		}
-		return title + ": " + themeDisplayName(name)
+		return themeDisplayName(name)
 	case settingsMenuCommitGraph:
 		if !m.repoHealthKnown {
-			return title + ": " + i18n.T("(checking…)")
+			return i18n.T("(checking…)")
 		}
 		// The git option is named so the row maps to the config explorer's
 		// fetch.writeCommitGraph line — "auto-refresh" alone is unfindable there.
 		switch {
 		case !m.repoHealth.HasCommitGraph:
-			return title + ": " + i18n.T("missing — enter writes + sets fetch.writeCommitGraph")
+			return i18n.T("missing — enter writes + sets fetch.writeCommitGraph")
 		case m.repoHealth.WriteCommitGraphValue == "true":
-			return title + ": " + i18n.T("present, auto-refresh on (fetch.writeCommitGraph)")
+			return i18n.T("present, auto-refresh on (fetch.writeCommitGraph)")
 		default:
-			return title + ": " + i18n.T("present, auto-refresh off — enter sets fetch.writeCommitGraph")
+			return i18n.T("present, auto-refresh off — enter sets fetch.writeCommitGraph")
 		}
 	}
-	return title
+	return ""
 }
 
 // showGraphConfigured resolves [ui] show_graph: anything but an explicit "off"
@@ -726,15 +812,15 @@ func (p *settingsPopup) update(m Model, msg tea.KeyMsg) (Model, tea.Cmd) {
 			if r := []rune(p.query); len(r) > 0 {
 				p.query = string(r[:len(r)-1])
 			}
-			p.menuSel = 0
+			p.selectFirstMatch()
 			return m, nil
 		case tea.KeySpace:
 			p.query += " "
-			p.menuSel = 0
+			p.selectFirstMatch()
 			return m, nil
 		case tea.KeyRunes:
 			p.query += string(msg.Runes)
-			p.menuSel = 0
+			p.selectFirstMatch()
 			return m, nil
 		case tea.KeyEnter:
 			if p.menuSel < 0 || p.menuSel >= len(vis) {
@@ -1063,10 +1149,29 @@ func (p *settingsPopup) listWidth(m Model) int {
 		}
 		return widest
 	}
+	titleW := settingsTitleWidth()
 	for i := range settingsMenu {
-		widest = max(widest, prefixW+lipgloss.Width(settingsMenuLabel(m, i)))
+		widest = max(widest, prefixW+lipgloss.Width(settingsRow(titleW, i, settingsMenuValue(m, i))))
 	}
 	return widest
+}
+
+// settingsTitleWidth is the width of the menu's first column.
+func settingsTitleWidth() int {
+	w := 0
+	for _, e := range settingsMenu {
+		w = max(w, lipgloss.Width(settingsRowTitle(e)))
+	}
+	return w
+}
+
+// settingsRow is one menu row without its cursor: title column, value column.
+func settingsRow(titleW, i int, value string) string {
+	title := settingsRowTitle(settingsMenu[i])
+	if value == "" {
+		return title
+	}
+	return padCell(title, titleW) + "  " + value
 }
 
 // agentPickerRow is one agent of the skills list, without its cursor.
@@ -1419,35 +1524,52 @@ func (p *settingsPopup) box(m Model) string {
 		if p.query != "" {
 			header += "  " + p.query + "█"
 		}
-		b.WriteString(header + "\n\n")
 		vis := p.visibleMenu()
-		if len(vis) == 0 {
-			b.WriteString("  " + i18n.T("(no match)") + "\n")
-		}
-		wr := make([]winRow, len(vis))
-		s := st()
-		for row, i := range vis {
-			prefix := "  "
-			var st lipgloss.Style
-			if row == p.menuSel {
-				prefix, st = "> ", s.selectedRow
-			}
-			label := settingsMenuLabel(m, i)
-			if p.fileWidthEditing && settingsMenu[i] == settingsMenuFileWidth {
-				label = settingsMenuTitle(settingsMenuFileWidth) + ": " + p.fileWidthField.View(true)
-			}
-			wr[row] = winRow{text: prefix + label, style: st}
-		}
-		// Same selected-row highlight as the . action menu (winRow + selectedRow).
-		for _, line := range renderWindow(wr, winOpts{w: textW, h: len(vis), mode: p.mode, anchor: p.menuSel, hscroll: p.hscroll}) {
-			b.WriteString(line + "\n")
-		}
 		// Wrap the hint so [esc] close survives on a narrow popup.
 		hint := []string{i18n.T("type to filter"), i18n.T("[↑/↓] select"), i18n.T("[enter] open/toggle"), i18n.T("[esc] close")}
 		if p.fileWidthEditing {
 			hint = []string{i18n.T("[0-9/-] edit  [enter] save  [esc] cancel"), i18n.T("(-1 = unlimited, min 20)")}
 		}
-		b.WriteString("\n" + strings.Join(wrapParts(hint, textW, "  "), "\n"))
+		hintLines := wrapParts(hint, textW, "  ")
+		// Headings and the blank lines between groups are drawn, never
+		// selected: anchor is the line the cursor's option landed on.
+		var wr []winRow
+		s, titleW, anchor, group := st(), settingsTitleWidth(), 0, ""
+		for row, i := range vis {
+			if g := settingsGroupAt[i]; g != group {
+				if group != "" {
+					wr = append(wr, winRow{})
+				}
+				group = g
+				wr = append(wr, winRow{text: settingsGroupTitle(g), style: s.titleStyle})
+			}
+			prefix := "  "
+			var style lipgloss.Style
+			if row == p.menuSel {
+				prefix, style, anchor = "> ", s.selectedRow, len(wr)
+			}
+			value := settingsMenuValue(m, i)
+			if p.fileWidthEditing && settingsMenu[i] == settingsMenuFileWidth {
+				value = p.fileWidthField.View(true)
+			}
+			wr = append(wr, winRow{text: prefix + settingsRow(titleW, i, value), style: style})
+		}
+		// Border and padding, title, blank, blank, hint, popupBox's own line:
+		// what is left is the list's, which scrolls with the cursor.
+		capRows := max(3, termH-8-len(hintLines))
+		if len(wr) > capRows {
+			header += fmt.Sprintf("  %d/%d", p.menuSel+1, len(vis)) // there is more than the window shows
+		}
+		b.WriteString(header + "\n\n")
+		if len(vis) == 0 {
+			b.WriteString("  " + i18n.T("(no match)") + "\n")
+		}
+		o := winOpts{w: textW, mode: p.mode, anchor: anchor, hscroll: p.hscroll}
+		o.h = wrapContentLines(wr, o, capRows)
+		for _, line := range renderWindow(wr, o) {
+			b.WriteString(line + "\n")
+		}
+		b.WriteString("\n" + strings.Join(hintLines, "\n"))
 	} else {
 		b.WriteString(i18n.T("Set up agent skills") + "\n\n")
 		if len(p.dets) == 0 {

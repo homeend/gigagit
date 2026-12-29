@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -15,12 +16,12 @@ import (
 // terminal too narrow still gets a box that fits, its rows cut.
 func TestSettingsMenuFitsItsRows(t *testing.T) {
 	m := loadedModel(t)
-	m.width, m.height = 200, 50
+	m.width, m.height = 200, 60
 	m, _ = m.openSettings()
 	p := layerOf[*settingsPopup](m)
 	box := ansi.Strip(p.box(m))
 	for i := range settingsMenu {
-		if row := settingsMenuLabel(m, i); !strings.Contains(box, row) {
+		if row := settingsRow(settingsTitleWidth(), i, settingsMenuValue(m, i)); !strings.Contains(box, row) {
 			t.Errorf("cut: %q", row)
 		}
 	}
@@ -45,5 +46,71 @@ func TestAgentPickerFitsItsRows(t *testing.T) {
 	p.picker, p.dets, p.checked = true, []agentinit.Detection{d}, []bool{false}
 	if row := agentPickerRow("[ ]", d); !strings.Contains(ansi.Strip(p.box(m)), row) {
 		t.Errorf("cut: %q", row)
+	}
+}
+
+// Every option is in exactly one group, "…" marks exactly those that leave the
+// menu, and no heading is ever the cursor's.
+func TestSettingsGroups(t *testing.T) {
+	seen := map[string]bool{}
+	for i, e := range settingsMenu {
+		if seen[e] {
+			t.Errorf("%q is listed twice", e)
+		}
+		seen[e] = true
+		if got := strings.HasSuffix(settingsRowTitle(e), "…"); got != settingsOpensWindow[e] {
+			t.Errorf("%q: … = %v", e, got)
+		}
+		if settingsGroupAt[i] == "" {
+			t.Errorf("%q has no group", e)
+		}
+	}
+	m := loadedModel(t)
+	m.width, m.height = 200, 60
+	m, _ = m.openSettings()
+	p := layerOf[*settingsPopup](m)
+	box := ansi.Strip(p.box(m))
+	at := -1
+	for _, g := range settingsGroups {
+		i := strings.Index(box, "║  "+g.name+" ")
+		if i <= at {
+			t.Errorf("heading %q missing or out of order", g.name)
+		}
+		at = i
+	}
+	if !strings.Contains(box, "> Theme ") {
+		t.Errorf("the cursor starts on the first option:\n%s", box)
+	}
+}
+
+// A group's name keeps the whole group; the cursor goes to the option that
+// matches by itself.
+func TestSettingsFilterByGroup(t *testing.T) {
+	_, p := settingsType(t, "log")
+	vis := visibleEntries(p)
+	if len(vis) != 3 || vis[p.menuSel] != settingsMenuOpLog {
+		t.Fatalf("visible %v, cursor %d", vis, p.menuSel)
+	}
+}
+
+// A terminal too short scrolls the list: the box fits and the cursor's row and
+// the footer stay in view.
+func TestSettingsMenuScrolls(t *testing.T) {
+	m := loadedModel(t)
+	m.width, m.height = 120, 24
+	m, _ = m.openSettings()
+	p := layerOf[*settingsPopup](m)
+	for i := range settingsMenu {
+		p.menuSel = i
+		box := ansi.Strip(p.box(m))
+		if pos := fmt.Sprintf("%d/%d", i+1, len(settingsMenu)); !strings.Contains(box, pos) {
+			t.Fatalf("no position %s", pos)
+		}
+		if h := lipgloss.Height(box); h > 24 {
+			t.Fatalf("the box is %d rows high", h)
+		}
+		if !strings.Contains(box, "> "+settingsRowTitle(settingsMenu[i])) || !strings.Contains(box, "[esc]") {
+			t.Fatalf("row %q or the footer is out of view:\n%s", settingsMenu[i], box)
+		}
 	}
 }
