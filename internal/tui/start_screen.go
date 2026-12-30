@@ -384,9 +384,33 @@ func startLine(text string) string {
 	return strings.ReplaceAll(sanitizeForDisplay(text), "\n", " ")
 }
 
+// The start windows' text sizes. A list window keeps its size whatever it
+// lists, so walking from folder to folder does not make it jump.
+const (
+	startMenuW = 40
+	startPageW = 110
+	startListH = 16
+)
+
+// View draws the current page as a window in the middle of the screen, in the
+// frame every gg popup has.
 func (s startScreen) View() string {
 	bg, fg := st().frame()
-	w := max(1, s.w-2) // one column free on each side
+	frame := st().modalStyle
+	tight := s.w < 50 || s.h < 18
+	if tight {
+		frame = frame.Padding(0, 1)
+	}
+	w := startPageW
+	if s.page == startMenu {
+		w = startMenuW
+	}
+	margin := 4
+	if tight {
+		margin = 0
+	}
+	w = max(1, min(w, s.w-frame.GetHorizontalFrameSize()-margin))
+	h := s.h - frame.GetVerticalFrameSize()
 	var title, empty string
 	var rows, hints []string
 	sel := s.list.sel
@@ -415,7 +439,7 @@ func (s startScreen) View() string {
 	}
 
 	foot := wrapParts(hints, w, "  ")
-	if keep := max(1, s.h-3); len(foot) > keep { // the last one is the way out
+	if keep := max(1, h-2); len(foot) > keep { // the last one is the way out
 		foot = foot[len(foot)-keep:]
 	}
 	var status []string
@@ -423,7 +447,7 @@ func (s startScreen) View() string {
 		status = []string{i18n.T("loading…")}
 	} else if s.errText != "" {
 		status = wrapWords(startLine(s.errText), w)
-		if room := max(1, s.h-3-len(foot)); len(status) > room {
+		if room := max(1, h-2-len(foot)); len(status) > room {
 			status = status[:room]
 		}
 		for i := range status {
@@ -432,13 +456,15 @@ func (s startScreen) View() string {
 	}
 	// Blank lines go first when the terminal is short.
 	gap := []string{""}
-	if s.h < len(foot)+len(status)+8 {
+	if h < len(foot)+len(status)+8 {
 		gap = nil
+	} else if len(status) == 0 && s.page != startMenu {
+		status = []string{""} // its place is kept: a message moves nothing
 	}
 	if len(status) > 0 {
 		status = append(status, gap...)
 	}
-	room := max(1, s.h-1-2*len(gap)-len(status)-len(foot))
+	room := max(1, h-1-2*len(gap)-len(status)-len(foot))
 
 	var body []string
 	switch {
@@ -454,18 +480,24 @@ func (s startScreen) View() string {
 				wr[i] = winRow{text: "> " + r, style: st().selectedRow}
 			}
 		}
-		body = renderWindow(wr, winOpts{w: w, h: min(room, len(rows)), anchor: sel})
+		body = renderWindow(wr, winOpts{w: w, h: min(room, len(rows), startListH), anchor: sel})
+	}
+	if s.page == startRecent || s.page == startExplore {
+		for len(body) < min(room, startListH) {
+			body = append(body, "")
+		}
 	}
 
-	lines := append([]string{title}, gap...)
+	lines := append([]string{st().titleStyle.Render(truncate(title, w))}, gap...)
 	lines = append(lines, body...)
 	lines = append(lines, gap...)
 	lines = append(lines, status...)
 	lines = append(lines, foot...)
 	for i, l := range lines {
-		lines[i] = " " + truncate(l, w)
+		lines[i] = truncate(l, w)
 	}
-	return paintFrame(strings.Join(lines, "\n"), s.w, s.h, bg, fg)
+	box := frame.Width(w + frame.GetHorizontalPadding()).Render(strings.Join(lines, "\n"))
+	return paintFrame(overlayCenter("", box, s.w, s.h), s.w, s.h, bg, fg)
 }
 
 // recentRows is the table of known repositories: name, path, age.

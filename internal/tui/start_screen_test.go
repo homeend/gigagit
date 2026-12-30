@@ -273,6 +273,58 @@ func TestStartNarrowWide(t *testing.T) {
 	}
 }
 
+// startBox is where the window's frame stands on the screen.
+func startBox(t *testing.T, out string) (left, top, right, bottom int) {
+	t.Helper()
+	top = -1
+	for y, l := range strings.Split(out, "\n") {
+		if i := strings.Index(l, "╔"); i >= 0 {
+			left, top, right = i, y, lipgloss.Width(strings.TrimRight(l, " "))-1
+		}
+		if strings.Contains(l, "╝") {
+			bottom = y
+		}
+	}
+	if top < 0 || bottom <= top {
+		t.Fatalf("no window frame:\n%s", out)
+	}
+	return left, top, right, bottom
+}
+
+func TestStartWindowCentredAndStill(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	mkdirs(t, base, "aaa/x", "bbb", "ccc")
+	const w, h = 100, 40
+	at := func(keys ...string) [4]int {
+		u, _ := startWith(t, base).Update(tea.WindowSizeMsg{Width: w, Height: h})
+		s, _ := startDrive(t, u.(startScreen), keys...)
+		out := startText(s)
+		l, tp, r, b := startBox(t, out)
+		if d := l - (w - 1 - r); d < -1 || d > 1 {
+			t.Errorf("%v: not centred across: %d left, %d right\n%s", keys, l, w-1-r, out)
+		}
+		if d := tp - (h - 1 - b); d < -1 || d > 1 {
+			t.Errorf("%v: not centred down: %d above, %d below\n%s", keys, tp, h-1-b, out)
+		}
+		return [4]int{l, tp, r, b}
+	}
+	at()
+	list := at("down", "down", "enter")
+	for _, keys := range [][]string{
+		{"enter"}, // the empty recent list
+		{"down", "down", "enter", "down", "enter"},
+		{"down", "down", "enter", "/", "z"},
+	} {
+		if got := at(keys...); got != list {
+			t.Errorf("%v: the window moved: %v, was %v", keys, got, list)
+		}
+	}
+	if ok, bad := at("down", "enter"), at("down", "enter", "nope", "enter"); ok != bad {
+		t.Errorf("an error moved the path window: %v, was %v", bad, ok)
+	}
+}
+
 // A CJK character takes two columns: the path field must neither spill nor be
 // cut through its colour codes.
 func TestStartPathWideCharacters(t *testing.T) {

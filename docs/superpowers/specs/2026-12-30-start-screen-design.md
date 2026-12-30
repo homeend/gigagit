@@ -24,6 +24,11 @@ that the folder is no repository (user ruling), and the recent list is never on
 this first screen (user ruling): each choice opens a screen of its own. On those,
 esc returns to the menu, with the cursor on the choice it came from.
 
+Every screen is a window in the middle of the terminal, in the frame gg's popups
+have (user ruling, 2026-12-30; the sketches here show the contents only). A list
+window keeps its size from folder to folder, and a message moves nothing. On a
+small terminal the window fills it.
+
 **Open recent**
 
 ```

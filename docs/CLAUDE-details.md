@@ -8854,3 +8854,6 @@ nowhere, and relative `--record` / `--cwd-file` paths are made absolute first.
   launch inside a repository runs no extra git.
 - `startParent` works on text, not `filepath`: "" is the Windows drives list.
 - Only the global config applies (theme, language). Keyboard only.
+- `View` draws each page as a centred window in the popup frame; list windows have
+  a fixed height and a kept status line, so nothing jumps. Under 50×18 the padding
+  goes and the window fills the terminal.
