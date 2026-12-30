@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## A start screen outside a repository
+
+### Added
+- **`gg` in a folder that is no git repository opens a menu** instead of
+  stopping with an error: **Open recent** (every repository gg remembers),
+  **Open a path**, **Explore folders** (a basic folder browser from the current
+  folder; repositories are marked and enter opens them) and **Quit**. With the
+  shell wrapper, the shell is in the chosen repository afterwards.
+- Subcommands, `gg web`, `gg --workspace` and runs without a terminal keep the
+  error message.
+
 ## Settings in groups
 
 ### Changed

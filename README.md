@@ -35,6 +35,11 @@ go build ./cmd/gg            # produces ./gg
 
 ### TUI
 
+Run `gg` inside a repository. Anywhere else it opens a small menu: **Open
+recent** lists the repositories gg remembers, **Open a path** takes a typed one
+(`~` works), **Explore folders** browses from the current folder (`←` up, `.`
+hidden folders, `/` filter; enter on a folder marked "git repository" opens it).
+
 Run `gg` with no arguments to open the interactive UI.
 
 The footer is contextual: it lists only the keys that apply to the focused

@@ -60,7 +60,7 @@ func main() {
 	// still records under `gg --record` and still cd's the shell on exit under
 	// the `gg shell-init` wrapper after a worktree switch.
 	cli.LaunchTUI = func(checkout string, at model.Link) int {
-		return launchTUI(checkout, at, recordPath, cwdFile, false, "", "")
+		return launchTUI(checkout, at, recordPath, cwdFile, false, "", "", "")
 	}
 	// The TUI's own web page: the same server `gg web` runs, hosted in the
 	// TUI process so the browser and the terminal share agent sessions.
@@ -142,8 +142,22 @@ func main() {
 		fmt.Fprintln(os.Stderr, "commands: status commit pull push switch checkout branch stash undo merge rebase fast-forward cherry-pick revert reset discard add unstage log diff show compare preview shelf bookmark prefix worktree remote tag note session agent link links open versions migrate review apply unlock config repo init skill batch mcp web shell-init inspect version (run `gg` with no arguments for the TUI)")
 		os.Exit(2)
 	}
-	// No subcommand: launch the TUI in the current directory.
-	os.Exit(launchTUI(".", model.Link{}, recordPath, cwdFile, webOn, webAddr, wsName))
+	// No subcommand: launch the TUI in the current directory, or — when that is
+	// in no repository — in the one picked on the start screen.
+	dir, quit, err := startFolder(wsName)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "gg:", err)
+		os.Exit(1)
+	}
+	if quit {
+		return
+	}
+	if dir != "" && recordPath != "" { // named from here, before launchTUI enters dir
+		if abs, err := filepath.Abs(recordPath); err == nil {
+			recordPath = abs
+		}
+	}
+	os.Exit(launchTUI(dir, model.Link{}, recordPath, cwdFile, webOn, webAddr, wsName, dir))
 }
 
 // parseWebArgs reads the flags of `gg web`.
@@ -192,8 +206,10 @@ func runWeb(dir, addr string, open bool, startAt *steer.Command, workspace strin
 // panic dump, the friendly preflight, the always-on error log, and tui.Run
 // positioned at `at` (the zero Link = nowhere in particular). It is shared by
 // the no-subcommand path and by `gg open`'s launcher seam, so a checkout
-// reached either way gets the same startup.
-func launchTUI(dir string, at model.Link, recordPath, cwdFile string, webOn bool, webAddr, wsName string) int {
+// reached either way gets the same startup. shellDir is where the wrapping
+// shell goes afterwards when the session itself switched nowhere ("" = it
+// stays put): the repository picked on the start screen.
+func launchTUI(dir string, at model.Link, recordPath, cwdFile string, webOn bool, webAddr, wsName, shellDir string) int {
 	if dir != "" && dir != "." {
 		if err := os.Chdir(dir); err != nil {
 			fmt.Fprintln(os.Stderr, "gg:", err)
@@ -256,8 +272,12 @@ func launchTUI(dir string, at model.Link, recordPath, cwdFile string, webOn bool
 		fmt.Fprintln(os.Stderr, friendlyGitError(err))
 		return 1
 	}
-	// Only write the cwd file when the user actually switched worktrees, so a
-	// gg-wrapped shell stays put otherwise.
+	// Only write the cwd file when the user actually switched worktrees (or
+	// picked the repository at the start), so a gg-wrapped shell stays put
+	// otherwise.
+	if cwd == "" {
+		cwd = shellDir
+	}
 	if cwdFile != "" && cwd != "" {
 		_ = os.WriteFile(cwdFile, []byte(cwd), 0o644)
 	}
