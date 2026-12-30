@@ -122,6 +122,10 @@ func (s *FileStore) Hold(wait time.Duration) (release func(), ok bool) {
 	return release, err == nil
 }
 
+// Stat is the history file's state, to tell whether it was replaced since the
+// last look.
+func (s *FileStore) Stat() (fs.FileInfo, error) { return os.Stat(s.path()) }
+
 // Load reads without the lock: a rename makes every read whole, and on
 // Windows filelock waits out the moment the two meet.
 func (s *FileStore) Load() ([]Launch, []Conversation, error) {

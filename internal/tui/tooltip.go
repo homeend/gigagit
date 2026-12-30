@@ -32,10 +32,11 @@ func (m Model) tooltip() (lines []string, x, y int, ok bool) {
 	if m.filesPreview != nil {
 		return nil, 0, 0, false
 	}
-	// An agent console docked in the Commits column (or maximised) hides the
-	// Commits panel the same way; the hidden commit row's reveal would land as a
-	// strip across the terminal.
-	if m.console != nil {
+	// An agent console docked in the Commits column hides the Commits panel the
+	// same way; the hidden commit row's reveal would land as a strip across the
+	// terminal. The left panels stay on screen beside it and reveal as ever (a
+	// session's row is read there with its console open), unless it is maximised.
+	if m.console != nil && (m.focus == panelCommits || m.console.maximized) {
 		return nil, 0, 0, false
 	}
 	// The stash list owns the right column the same way, hiding the Commits

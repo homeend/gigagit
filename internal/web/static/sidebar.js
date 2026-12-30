@@ -92,6 +92,7 @@ function worktreeSessionRows(sessions, path, now) {
       glyph: s.state === "exited" ? "○" : "●",
       label: s.label,
       name: s.name || "",
+      topic: s.topic || "",
       meta: s.state === "exited" ? "exited (" + s.exit_code + ")" : activityLabel(s, now) || "running " + sessAge(s.started, now),
       task: !!s.task,
       attn: activityAttn(s),
@@ -151,6 +152,13 @@ function sessionTitleFit(title, name, room, elide) {
   if (labelRoom < 3) return elide(tag, room);
   return elide(title.slice(0, title.length - tag.length - 1), labelRoom) + " " + tag;
 }
+// topicFit: what a session is about, in the columns its label and state leave;
+// it is cut at its end, and left out when only a few letters would show.
+function topicFit(topic, room) {
+  const r = Array.from(topic);
+  if (r.length <= room) return topic;
+  return room < 4 ? "" : r.slice(0, room - 1).join("") + "…";
+}
 // --- end sidebar model ---
 
 // sessionSubRows: the sub-rows of the sessions in one worktree — under its
@@ -162,10 +170,12 @@ function sessionSubRows(path, cols, inBranches = false) {
   return worktreeSessionRows(state.sessions || [], path, Date.now())
     .map((r) => {
       const room = cols - 6 - Array.from(r.meta).length;
+      const label = room > 4 ? sessionTitleFit(r.label, r.name, room, elideNameMiddle) : r.label;
+      const topic = topicFit(r.topic, room - Array.from(label).length - 1);
       return (
-        `<li class="wsess${r.task ? " task" : ""}${r.attn ? " attn" : ""}${inBranches ? landedClass(state.landing, "sid", r.id) : ""}" data-sid="${esc(r.id)}" title="${esc(r.label + " — " + r.meta)}">` +
-        `└ <span class="glyph ${r.glyph === "●" ? "run" : "ex"}">${r.glyph}</span> ${esc(room > 4 ? sessionTitleFit(r.label, r.name, room, elideNameMiddle) : r.label)}` +
-        `<span class="wpath">${esc(r.meta)}</span></li>`
+        `<li class="wsess${r.task ? " task" : ""}${r.attn ? " attn" : ""}${inBranches ? landedClass(state.landing, "sid", r.id) : ""}" data-sid="${esc(r.id)}" title="${esc(r.label + " — " + r.meta + (r.topic ? " — " + r.topic : ""))}">` +
+        `└ <span class="glyph ${r.glyph === "●" ? "run" : "ex"}">${r.glyph}</span> ${esc(label)}` +
+        `<span class="wpath">${esc(r.meta)}</span>${topic ? `<span class="wtopic">${esc(topic)}</span>` : ""}</li>`
       );
     })
     .join("");
