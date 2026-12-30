@@ -2,6 +2,7 @@ package tui
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/homeend/gigagit/internal/domain"
 	"github.com/homeend/gigagit/internal/gitwatch"
 	"github.com/homeend/gigagit/internal/model"
+	"github.com/homeend/gigagit/internal/repoid"
 	"github.com/homeend/gigagit/internal/workspace"
 )
 
@@ -181,5 +183,31 @@ func TestWebRelinkRequest(t *testing.T) {
 	}
 	if ws := f.lastWS(); ws == nil || !model.SamePath(ws.Members[1].Path, moved) || ws.Members[1].Missing {
 		t.Fatalf("the page was told %+v", ws)
+	}
+}
+
+// Two reconnects end while something runs: both are followed and answered.
+func TestRelinksWaitInLine(t *testing.T) {
+	m, _, _ := servedWorkspace(t, true)
+	m = withWorkspacesFile(t, m, nil)
+	m.running = true
+	var replies []chan webWorkspaceReply
+	for _, n := range []string{"one", "two"} {
+		old, moved := filepath.Join(t.TempDir(), n), filepath.Join(t.TempDir(), n+"-renamed")
+		rep := domain.RelinkReport{Move: repoid.Move{OldMain: old, NewMain: moved, OldCommon: old + "/.git", NewCommon: moved + "/.git"}}
+		c := make(chan webWorkspaceReply, 1)
+		replies = append(replies, c)
+		u, _ := m.Update(relinkDoneMsg{report: rep, reply: c})
+		m = u.(Model)
+		if len(c) != 0 {
+			t.Fatal("answered while an operation runs")
+		}
+	}
+	m.running = false
+	m.Update(noticeBlinkMsg{})
+	for i, c := range replies {
+		if len(c) != 1 {
+			t.Errorf("reconnect %d was never answered", i)
+		}
 	}
 }

@@ -167,3 +167,22 @@ func TestEnsureNeverRecreatesTheRepository(t *testing.T) {
 		t.Fatalf("created %v", left)
 	}
 }
+
+// The repository moved INTO its old folder: what is there already is not
+// moved a second time, on the first run or on another.
+func TestMovePathIntoItself(t *testing.T) {
+	t.Parallel()
+	m := Move{OldMain: "/w/app", NewMain: "/w/app/main", OldCommon: "/w/app/.git", NewCommon: "/w/app/main/.git"}
+	for in, want := range map[string]string{
+		"/w/app": "/w/app/main", "/w/app/sub": "/w/app/main/sub", "/w/app/.git": "/w/app/main/.git",
+		"/w/app/main": "", "/w/app/main/sub": "", "/w/app/main/.git": "",
+	} {
+		if got, ok := m.Path(in); ok != (want != "") || (ok && filepath.ToSlash(got) != want) {
+			t.Errorf("%q = %q %v, want %q", in, got, ok, want)
+		}
+	}
+	back := Move{OldMain: m.NewMain, NewMain: m.OldMain, OldCommon: m.NewCommon, NewCommon: m.OldCommon}
+	if got, ok := back.Path("/w/app/main/sub"); !ok || filepath.ToSlash(got) != "/w/app/sub" {
+		t.Errorf("back = %q %v", got, ok)
+	}
+}

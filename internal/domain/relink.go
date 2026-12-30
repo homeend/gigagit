@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/homeend/gigagit/internal/agentinit"
@@ -49,6 +48,7 @@ const (
 	RelinkConfigShared   RelinkReason = "config-shared"   // another repository uses the old file too: copied
 	RelinkUnreadable     RelinkReason = "unreadable"      // it could not be read or written
 	RelinkNewerGG        RelinkReason = "newer-gg"        // a newer gg wrote it
+	RelinkDocsShared     RelinkReason = "docs-shared"     // another repository keeps its documents in the same folder
 	RelinkSubmodules     RelinkReason = "submodules"      // what was saved for them as repositories of their own
 	RelinkWorktreeRepair RelinkReason = "worktree-repair" // git could not repair a worktree's link
 )
@@ -382,9 +382,10 @@ const presenceWindow = 5 * time.Second
 // name, so a presence that is plainly another one's does not count.
 func openElsewhere(mv repoid.Move) bool {
 	root := filepath.Dir(config.SessionSteerDir(mv.OldCommon, mv.OldMain))
+	inboxes, _ := os.ReadDir(root) // no Glob: a folder name may hold [ and Windows has no escape for it
 	for _, name := range []string{"tui.json", "web.json"} {
-		files, _ := filepath.Glob(filepath.Join(globEscape(root), "*", name))
-		for _, f := range files {
+		for _, inbox := range inboxes {
+			f := filepath.Join(root, inbox.Name(), name)
 			st, err := os.Stat(f)
 			if err != nil || time.Since(st.ModTime()) > presenceWindow {
 				continue
@@ -404,14 +405,6 @@ func openElsewhere(mv repoid.Move) bool {
 		}
 	}
 	return false
-}
-
-// globEscape makes a folder's own name safe in a pattern.
-func globEscape(p string) string {
-	if filepath.Separator == '\\' {
-		return p // no escape on Windows, whose folder names hold no * or ?
-	}
-	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`).Replace(p)
 }
 
 func (r *relinker) stores() {
@@ -519,6 +512,7 @@ const sessionDocsFolder = "docs"
 // is at the new path already stands.
 func (r *relinker) documents() {
 	r.progress("documents")
+	shared := r.configShared()
 	back := repoid.Move{OldMain: r.mv.NewMain, NewMain: r.mv.OldMain, OldCommon: r.mv.NewCommon, NewCommon: r.mv.OldCommon}
 	for _, now := range r.wts {
 		was := now
@@ -529,6 +523,12 @@ func (r *relinker) documents() {
 		to := filepath.Join(config.SessionSteerDir(r.mv.NewCommon, now), sessionDocsFolder)
 		files, err := os.ReadDir(from)
 		if err != nil || from == to {
+			continue
+		}
+		if shared { // nothing in a document says which of the two it is about
+			if len(files) > 0 {
+				r.rep.Left = append(r.rep.Left, RelinkLeft{What: "documents", Path: from, Reason: RelinkDocsShared})
+			}
 			continue
 		}
 		if err := os.MkdirAll(to, 0o755); err != nil {

@@ -263,3 +263,20 @@ func TestMissingFlipIsAMemberChange(t *testing.T) {
 		t.Fatal("returning is no change")
 	}
 }
+
+// The data moved but the page could not follow (an operation started): that
+// is no failure, and what stayed behind is still told.
+func TestRelinkMovedButNotShown(t *testing.T) {
+	srv, o, _, _, b, moved := relinkFixture(t)
+	if err := os.WriteFile(moved+"/.gitmodules", nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	srv.svc.Store(domain.Open(moved)) // b is the one on the page
+	srv.opMu.Lock()
+	srv.cur = &opRun{}
+	srv.opMu.Unlock()
+	reply, err := o.relink(t.Context(), b, moved)
+	if err != nil || len(reply.Left) != 1 || !strings.Contains(reply.Status, "is now") || !strings.Contains(reply.Status, errOpBusy.Error()) {
+		t.Fatalf("reply %+v, err %v", reply, err)
+	}
+}

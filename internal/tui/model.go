@@ -116,13 +116,13 @@ type Model struct {
 	wsCfg           config.Config // the process-wide config source: the workspace's settings repository, else the repo's own
 	viewed          model.CheckoutKey
 	home            model.CheckoutKey
-	viewKick        bool         // switchView ran; the Update tail launches viewKickCmd once
-	away            *awayState   // the missing repositories' warnings (relink_notice.go)
-	relinkMoved     *relinkMoved // a reconnect waiting for the operation that runs to end (relink_apply.go)
-	awayKick        *repoView    // a switch found its folder gone: the Update tail checks and marks it
-	memberWatchKick bool         // a member went to sleep or loaded; the Update tail starts the member watchers it lacks (member_watch.go)
-	learned         *repoView    // learnWorktree added an entry to this member's list; the Update tail reads its lists again
-	memberFirstLive bool         // a member is on screen for the first time; the Update tail reads its whole repository
+	viewKick        bool          // switchView ran; the Update tail launches viewKickCmd once
+	away            *awayState    // the missing repositories' warnings (relink_notice.go)
+	relinkMoved     []relinkMoved // reconnects waiting for the operation that runs to end (relink_apply.go)
+	awayKick        *repoView     // a switch found its folder gone: the Update tail checks and marks it
+	memberWatchKick bool          // a member went to sleep or loaded; the Update tail starts the member watchers it lacks (member_watch.go)
+	learned         *repoView     // learnWorktree added an entry to this member's list; the Update tail reads its lists again
+	memberFirstLive bool          // a member is on screen for the first time; the Update tail reads its whole repository
 	// walkGroupSeq numbers the window groups alt+q's plain stop creates
 	// (windowState.group); monotonic for the process.
 	walkGroupSeq int
@@ -717,10 +717,11 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		next = next.takeQueuedReturn() // a held return goes once the surface or the op clears (worktree_view.go)
 	}
 	// Before the page is told what is open: it hears of the move whole.
-	if rep := next.relinkMoved; rep != nil && next.switchRefusalBy(true) == "" {
+	for len(next.relinkMoved) > 0 && next.switchRefusalBy(true) == "" {
 		var follow tea.Cmd
-		next.relinkMoved = nil
-		next, follow = next.applyRelinked(*rep)
+		first := next.relinkMoved[0]
+		next.relinkMoved = next.relinkMoved[1:]
+		next, follow = next.applyRelinked(first)
 		cmd = tea.Batch(cmd, follow)
 	}
 	next.pushWebWorkspace()

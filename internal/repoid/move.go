@@ -19,6 +19,11 @@ type Move struct {
 // neighbour whose name only starts alike is left alone, and answers in the
 // slash style p was written in.
 func (m Move) Path(p string) (string, bool) {
+	if _, inside := under(m.NewMain, m.OldMain, m.OldMain); inside {
+		if _, there := under(p, m.NewMain, m.NewMain); there {
+			return "", false // moved INTO its old folder: p is there already
+		}
+	}
 	if to, ok := under(p, m.OldCommon, m.NewCommon); ok {
 		return to, true
 	}

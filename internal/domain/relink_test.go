@@ -211,9 +211,14 @@ func TestRelinkSharedConfigName(t *testing.T) {
 		}
 	}
 	writeText(t, config.PrivateRepoPath(old), "# both\n")
+	doc := filepath.Join(config.SessionSteerDir(filepath.Join(other, ".git"), other), steer.DocsInbox, "abc.md")
+	writeText(t, doc, "whose?\n") // the two share this folder as well
 	to := renamed(t, old, "new")
-	if rep := relink(t, old, to); !rep.has(RelinkConfigShared) {
+	if rep := relink(t, old, to); !rep.has(RelinkConfigShared) || !rep.has(RelinkDocsShared) {
 		t.Fatalf("left = %+v", rep.Left)
+	}
+	if !pathExists(doc) {
+		t.Error("the other repository's document was taken")
 	}
 	for _, p := range []string{to, other} {
 		if b, _ := os.ReadFile(config.PrivateRepoPath(p)); string(b) != "# both\n" {

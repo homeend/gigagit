@@ -386,7 +386,8 @@ func (o *workspaceOwner) relink(ctx context.Context, oldMain, newMain string) (d
 	}
 	if shown {
 		if err := o.adopt(ctx, root); err != nil {
-			return reply, err
+			// The data has moved all the same: said, never a failure.
+			reply.Status += ", but the page could not switch to it: " + err.Error()
 		}
 	}
 	return reply, nil
@@ -437,6 +438,8 @@ func relinkLeftLines(left []domain.RelinkLeft) []string {
 			out = append(out, "Another repository uses the same private config, so it was copied. The old one stays at "+l.Path+".")
 		case domain.RelinkNewerGG:
 			out = append(out, l.Path+" was written by a newer gg and was left as it is.")
+		case domain.RelinkDocsShared:
+			out = append(out, "Another repository may own the session documents in "+l.Path+", so they were left there.")
 		case domain.RelinkSubmodules:
 			out = append(out, "If you opened its submodules as repositories of their own, what gg saved for those stays under the old path.")
 		case domain.RelinkWorktreeRepair:
