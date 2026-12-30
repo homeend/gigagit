@@ -97,6 +97,9 @@ func recordedID(main string) string {
 	if err != nil {
 		return ""
 	}
-	r, _ := repoid.ByPath(rs, main)
+	r, ok := repoid.ByPath(rs, main)
+	if !ok { // another gg has reconnected it already
+		r, _ = repoid.ByFormer(rs, main)
+	}
 	return r.ID
 }

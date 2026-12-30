@@ -140,6 +140,8 @@ func relinkLeftLines(left []domain.RelinkLeft) []string {
 			out = append(out, i18n.T("%s was written by a newer gg and was left as it is.", l.Path))
 		case domain.RelinkDocsShared:
 			out = append(out, i18n.T("Another repository may own the session documents in %s, so they were left there.", l.Path))
+		case domain.RelinkDocsInUse:
+			out = append(out, i18n.T("Another running gg shows the session documents in %s, so they were left there. Reconnect the repository in that gg too and they follow.", l.Path))
 		case domain.RelinkSubmodules:
 			out = append(out, i18n.T("If you opened its submodules as repositories of their own, what gg saved for those stays under the old path."))
 		case domain.RelinkWorktreeRepair:

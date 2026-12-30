@@ -396,8 +396,6 @@ func (o *workspaceOwner) relink(ctx context.Context, oldMain, newMain string) (d
 // relinkWords is a refusal in the TUI's words.
 func relinkWords(err error) error {
 	switch {
-	case errors.Is(err, domain.ErrRelinkOpenElsewhere):
-		return errors.New("Another running gg has this repository open and would keep writing under its old path. Close it first, then try again.")
 	case errors.Is(err, domain.ErrRelinkOldPathTaken):
 		return errors.New("Another repository is at the old path now, so what is saved there may belong to either. gg does not move it.")
 	case errors.Is(err, domain.ErrRelinkBusy):
@@ -440,6 +438,8 @@ func relinkLeftLines(left []domain.RelinkLeft) []string {
 			out = append(out, l.Path+" was written by a newer gg and was left as it is.")
 		case domain.RelinkDocsShared:
 			out = append(out, "Another repository may own the session documents in "+l.Path+", so they were left there.")
+		case domain.RelinkDocsInUse:
+			out = append(out, "Another running gg shows the session documents in "+l.Path+", so they were left there. Reconnect the repository in that gg too and they follow.")
 		case domain.RelinkSubmodules:
 			out = append(out, "If you opened its submodules as repositories of their own, what gg saved for those stays under the old path.")
 		case domain.RelinkWorktreeRepair:

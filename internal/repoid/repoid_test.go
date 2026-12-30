@@ -2,6 +2,7 @@ package repoid
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -78,7 +79,7 @@ func TestRegistry(t *testing.T) {
 	if rs, err := Load(p); len(rs) != 0 || err != nil {
 		t.Fatalf("missing file = %v, %v", rs, err)
 	}
-	for _, r := range []Record{{"1", "/a/x", "/a/x/.git"}, {"2", "/a/y", "/a/y/.git"}, {"1", "/a/z", "/a/z/.git"}} {
+	for _, r := range []Record{{ID: "1", Path: "/a/x", Common: "/a/x/.git"}, {ID: "2", Path: "/a/y", Common: "/a/y/.git"}, {ID: "1", Path: "/a/z", Common: "/a/z/.git"}} {
 		if err := Put(p, r); err != nil {
 			t.Fatal(err)
 		}
@@ -184,5 +185,47 @@ func TestMovePathIntoItself(t *testing.T) {
 	back := Move{OldMain: m.NewMain, NewMain: m.OldMain, OldCommon: m.NewCommon, NewCommon: m.OldCommon}
 	if got, ok := back.Path("/w/app/main/sub"); !ok || filepath.ToSlash(got) != "/w/app/sub" {
 		t.Errorf("back = %q %v", got, ok)
+	}
+}
+
+// A repository is known by the paths it was at before, until it is there
+// again; ByPath only means where it is now.
+func TestFormerPaths(t *testing.T) {
+	t.Parallel()
+	p := filepath.Join(t.TempDir(), "repo-ids.toml")
+	put := func(r Record) []Record {
+		t.Helper()
+		if err := Put(p, r); err != nil {
+			t.Fatal(err)
+		}
+		rs, err := Load(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rs
+	}
+	put(Record{ID: "1", Path: "/a/one"})
+	put(Record{ID: "1", Path: "/a/two"})
+	rs := put(Record{ID: "1", Path: "/a/three", Former: []string{"/b/hand-picked"}})
+	for _, was := range []string{"/a/one", "/a/two", "/b/hand-picked"} {
+		if r, ok := ByFormer(rs, was); !ok || r.Path != "/a/three" {
+			t.Errorf("ByFormer(%s) = %+v %v", was, r, ok)
+		}
+		if _, ok := ByPath(rs, was); ok {
+			t.Errorf("ByPath(%s) finds a former path", was)
+		}
+	}
+	rs = put(Record{ID: "1", Path: "/a/one"})
+	if _, ok := ByFormer(rs, "/a/one"); ok {
+		t.Error("where it is now counts as a former path")
+	}
+	for i := range 2 * maxFormer {
+		rs = put(Record{ID: "1", Path: fmt.Sprintf("/m/%d", i)})
+	}
+	if n := len(rs[0].Former); n != maxFormer {
+		t.Errorf("%d former paths kept", n)
+	}
+	if _, ok := ByFormer(rs, fmt.Sprintf("/m/%d", 2*maxFormer-2)); !ok {
+		t.Error("the latest one was dropped")
 	}
 }

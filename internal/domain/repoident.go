@@ -84,7 +84,7 @@ func ensureRepoID(registry, main, common string) RepoIdent {
 	here := repoid.Record{ID: id, Path: main, Common: common}
 	was, ok := repoid.ByID(rs, id)
 	switch {
-	case err == nil && ok && was == here:
+	case err == nil && ok && was.Path == here.Path && was.Common == here.Common:
 		return RepoIdent{ID: id}
 	case err == nil && ok && !sameFolder(was.Path, main):
 		switch at, there := repoIDAt(was.Path); {
