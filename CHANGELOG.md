@@ -30,6 +30,34 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
 - A missing repository is marked and warned about within seconds, also when it
   is the one on screen and when gg is idle.
 
+## A start screen outside a repository
+
+### Added
+- **`gg` in a folder that is no git repository opens a menu** instead of
+  stopping with an error: **Open recent** (every repository gg remembers),
+  **Open a path**, **Explore folders** (a basic folder browser from the current
+  folder; repositories are marked and enter opens them) and **Quit**. With the
+  shell wrapper, the shell is in the chosen repository afterwards.
+- Subcommands, `gg web`, `gg --workspace` and runs without a terminal keep the
+  error message.
+
+## Session rows say what the session is about
+
+### Added
+- **An agent session's row in Branches and Worktrees ends with its title**, the
+  one the `alt+r` window shows, in the TUI and gg web. The state stays in front
+  of it; where the title does not fit, the selected row's tooltip (gg web: the
+  row's tooltip) shows it whole. Terminals have none, nor do sessions started
+  with the session history switched off.
+
+### Changed
+- The `alt+r` window leaves an empty line between its days (or repositories, in
+  the other view), and in the TUI its list starts at the left edge.
+
+### Fixed
+- A cut row in the left panels shows its tooltip while an agent console is open
+  beside them.
+
 ## Settings in groups
 
 ### Changed

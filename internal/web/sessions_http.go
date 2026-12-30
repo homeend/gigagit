@@ -28,6 +28,7 @@ type sessionWire struct {
 	ID         string                  `json:"id"`
 	Label      string                  `json:"label"` // the title: label + [name]
 	Name       string                  `json:"name,omitempty"`
+	Topic      string                  `json:"topic,omitempty"` // what it is about: its title in the history (domain.SessionTopic)
 	Agent      string                  `json:"agent"`
 	Repo       string                  `json:"repo"`
 	Worktree   string                  `json:"worktree"`
@@ -96,6 +97,7 @@ type taskWire struct {
 func sessionsWire(list []domain.SessionInfo, tasks []domain.TaskInfo) []sessionWire {
 	out := sessionsWireWith(list, tasks, domain.SessionActivityOf, domain.SessionReportOf)
 	for i := range out {
+		out[i].Topic = domain.SessionTopic(domain.SessionID(out[i].ID))
 		out[i].HasBrief, out[i].HasReport = domain.AgentTourKinds(domain.FullSessionID(domain.SessionID(out[i].ID)))
 	}
 	return out

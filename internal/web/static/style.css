@@ -2073,6 +2073,7 @@ body.lm-scroll .vline.vcur .vno { background: var(--sel); }
 #worktrees-list li.wsess .glyph.ex { color: var(--dim); }
 #worktrees-list li.wsess.task .glyph.run { color: #f2a65a; }
 #worktrees-list li.wsess:hover { background: var(--sel); }
+#worktrees-list li .wtopic, #branches-list li .wtopic { padding-left: 6px; }
 /* A session that needs the user (a question, a stall) wears one colour everywhere. */
 :root { --act-attn: #f2a65a; }
 #worktrees-list li.wsess.attn .wpath, #branches-list li.wsess.attn .wpath { color: var(--act-attn); }
@@ -2577,6 +2578,7 @@ li.ws-head:hover { background: var(--sel); }
 #sesslog-list { flex: 1; min-height: 0; overflow: auto; font: 12px/1.6 ui-monospace, Menlo, Consolas, monospace; user-select: none; }
 #sesslog-list > div { padding-right: 12px; }
 #sesslog-list .slhead { font-weight: 600; }
+#sesslog-list .slgroup { margin-top: 1.6em; } /* one empty line between the main groups */
 #sesslog-list .slbranch, #sesslog-list .slrow { display: flex; gap: 1.5ch; white-space: nowrap; }
 #sesslog-list .slpath { color: var(--dim); }
 #sesslog-list .slrow { cursor: pointer; }

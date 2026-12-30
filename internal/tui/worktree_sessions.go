@@ -53,6 +53,21 @@ func (m Model) worktreeEntries() []wtEntry {
 // two-column marker.
 func sessionRowText(info domain.SessionInfo) string { return "  " + sessionRowBody(info) }
 
+// sessionTopicText is what follows a session row's state: what the session is
+// about, when the history knows it. It comes last and whole: a narrow panel
+// cuts it, never the state, and the cut row's tooltip shows all of it. The
+// lists add it in Row, never to the text a / filter matches: a title that
+// arrives in the background would bring rows in or out under the cursor.
+func sessionTopicText(id domain.SessionID) string {
+	if id == "" {
+		return ""
+	}
+	if topic := sanitizeLine(domain.SessionTopic(id)); topic != "" {
+		return "  " + topic
+	}
+	return ""
+}
+
 // sessionRowBody is a session sub-row without its indent: "└ ● label  running
 // 12s" / "└ ○ label  exited (0)". The Branches tab indents it to its gutter.
 func sessionRowBody(info domain.SessionInfo) string {
