@@ -4870,7 +4870,9 @@ every frame, so the `StateWatcher` keeps each session's title in memory
 on a goroutine and wakes the subscribers. The file is the source, not the window
 title: a hook in another process writes the first prompt there. An ended session
 has no launch any more and keeps its last title; a launch that shows a new
-conversation (`/clear`) empties it. `UseSessionManager` brings its own watcher:
+conversation (`/clear`) empties it. The lists add the title in `Row`,
+never to the `Haystack`: one that arrives in the background would bring rows
+in or out of a `/` filter and move the cursor onto another branch. `UseSessionManager` brings its own watcher:
 a test installs `UseSessionStates` after it. The empty lines between the main
 groups of the window are drawn, never lines of `SessionLogTree`.
 
