@@ -357,38 +357,99 @@ func TestOpenConsoleOverPinShowsFullAndRestoresPin(t *testing.T) {
 	}
 }
 
-// Enter on a plain branch row jumps the Commits cursor to the branch's tip.
-// While a console is docked it covers the Commits column, so taking that
-// column's focus would hand the keyboard to the agent window — only a session
-// sub-row may do that.
-func TestBranchEnterLeavesDockedConsoleUnfocused(t *testing.T) {
+// branchUnderConsole is a model with a docked, unbound console over the
+// Commits column and the Branches cursor on a branch row.
+func branchUnderConsole(t *testing.T) (Model, *domain.AgentSession) {
+	t.Helper()
 	m := loadedModel(t)
 	m.width, m.height = 120, 40
-	if len(m.branches) == 0 || len(m.commits) < 1 {
-		t.Fatalf("fixture: %d branches, %d commits", len(m.branches), len(m.commits))
-	}
 	s := startTestSession(t, m, `sleep 5`)
 	m, _ = m.openConsole(s.Info().ID)
 	mm, _ := m.Update(ctrlBracket()) // step out: docked, unfocused
 	m = mm.(Model)
 	m = m.activateTab(panelBranches)
 	m.sel[panelBranches] = 0
-	if _, ok := m.selectedSession(); ok {
-		t.Fatal("fixture: the cursor must sit on a branch row, not a session sub-row")
+	if _, ok := m.selectedBranch(); !ok {
+		t.Fatal("fixture: the cursor must sit on a branch row")
 	}
-	m.sel[panelCommits] = -1 // prove the jump still moves the cursor
-	for range 2 {            // a second enter must not reach the console either
-		mm, _ = m.Update(keyMsg("enter"))
-		m = mm.(Model)
-		if m.focus != panelBranches {
-			t.Fatalf("focus = %v, want panelBranches", m.focus)
-		}
-		if m.console == nil || m.console.focused {
-			t.Fatalf("console = %+v, want docked and unfocused", m.console)
+	return m, s
+}
+
+// Enter on a branch row (and its . menu twin) shows the Commits list on the
+// branch's tip: a docked console covering the list is hidden, its session
+// runs on. Enter on the session's own row brings it back.
+func TestBranchEnterHidesDockedConsole(t *testing.T) {
+	for _, how := range []string{"enter", "menu"} {
+		t.Run(how, func(t *testing.T) {
+			m, s := branchUnderConsole(t)
+			b, _ := m.selectedBranch()
+			m.sel[panelCommits] = -1 // prove the jump moves the cursor
+			if how == "enter" {
+				mm, _ := m.Update(keyMsg("enter"))
+				m = mm.(Model)
+			} else {
+				m = runActionRow(t, m, "commits-goto-tip")
+			}
+			if m.console != nil {
+				t.Fatalf("console = %+v, want hidden", m.console)
+			}
+			if s.Info().State != domain.SessionRunning {
+				t.Fatal("the session must keep running")
+			}
+			c, ok := m.commitAtUnified(m.commitSelUnified())
+			if m.focus != panelCommits || !ok || !commitIsHash(c, b.Hash) {
+				t.Fatalf("focus=%v commit=%q, want Commits on %q", m.focus, c.Hash, b.Hash)
+			}
+			m = m.activateTab(panelBranches).selectSessionRow(s.Info().ID)
+			mm, _ := m.Update(keyMsg("enter"))
+			m = mm.(Model)
+			if m.console == nil || m.console.id != s.Info().ID || !m.console.focused {
+				t.Fatalf("console = %+v, want the session's, bound", m.console)
+			}
+		})
+	}
+}
+
+// A tip outside the loaded commits is searched for in view: the console is
+// hidden when the search starts, not only once it lands.
+func TestBranchEnterOnUnloadedTipHidesConsole(t *testing.T) {
+	m, _ := branchUnderConsole(t)
+	b, _ := m.selectedBranch()
+	for i := range m.branches {
+		if m.branches[i].Name == b.Name {
+			m.branches[i].Hash = "feedfacefeed"
 		}
 	}
-	if m.sel[panelCommits] < 0 {
-		t.Fatal("the Commits cursor must still move to the branch tip")
+	mm, _ := m.Update(keyMsg("enter"))
+	m = mm.(Model)
+	if m.console != nil {
+		t.Fatalf("console = %+v, want hidden", m.console)
+	}
+	if m.eager.query != "feedfacefeed" {
+		t.Fatalf("eager = %+v, want a search for the tip", m.eager)
+	}
+}
+
+// A full-screen view the console was shown over must not come back on top of
+// the Commits list the user asked for: it is put aside, for alt+q.
+func TestBranchEnterPutsAsideTheViewUnderTheConsole(t *testing.T) {
+	m := loadedModel(t)
+	m.width, m.height = 120, 40
+	s := startTestSession(t, m, `sleep 5`)
+	h := newHistoryView(navContext{path: "a.txt"})
+	m = m.pushLayer(h)
+	m, _ = m.openConsole(s.Info().ID)
+	m = m.unbindToSessionRow() // alt+b: docks it, the Branches tab has the keys
+	m.sel[panelBranches] = 0
+	mm, _ := m.Update(keyMsg("enter"))
+	m = mm.(Model)
+	if m.console != nil || m.topLayer() != nil || m.focus != panelCommits {
+		t.Fatalf("console=%v top=%T focus=%v, want the bare Commits list", m.console != nil, m.topLayer(), m.focus)
+	}
+	mm, _ = m.Update(keyMsg("alt+q"))
+	m = mm.(Model)
+	if m.topLayer() != layer(h) {
+		t.Fatalf("top = %T, want the history view back on alt+q", m.topLayer())
 	}
 }
 

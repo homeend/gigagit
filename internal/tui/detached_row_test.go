@@ -442,6 +442,22 @@ func TestDetachedRowEnterJumpsToItsHead(t *testing.T) {
 	}
 }
 
+// enter on a detached worktree's row shows the Commits list too: a docked
+// console covering it is hidden.
+func TestDetachedRowEnterHidesConsole(t *testing.T) {
+	m, wt := detachedRealModel(t)
+	m.width, m.height = 120, 40
+	s := startTestSession(t, m, `sleep 5`)
+	m, _ = m.openConsole(s.Info().ID)
+	m = m.unbindConsole().activateTab(panelBranches)
+	m.sel[panelBranches] = detachedRowAt(m, wt)
+	nm, _ := m.Update(keyType(tea.KeyEnter))
+	m = nm.(Model)
+	if m.console != nil || m.focus != panelCommits {
+		t.Fatalf("console=%v focus=%v, want the Commits list", m.console != nil, m.focus)
+	}
+}
+
 func TestDetachedRowSwitchGoesToWorktree(t *testing.T) {
 	t.Parallel()
 	for _, k := range []tea.KeyMsg{key("s"), {Type: tea.KeyCtrlS}} {

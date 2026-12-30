@@ -5123,7 +5123,9 @@ func (m Model) focusCommitsPanel() Model {
 	}
 	// A docked agent console covers that column too, but it is a peer of the
 	// feed, not a view of it: focusing panelCommits would hand the keyboard to
-	// the agent window, which only a session row's enter may do. Focus stays
+	// the agent window, which only a session row's enter may do. A caller the
+	// user asked for the feed (a Branches row's enter, a solo) hides the
+	// console before it gets here; for any other (an agent's navigate) focus stays
 	// put; the caller has already moved the cursor, so the feed shows the
 	// landed-on row once the console closes.
 	if m.console != nil {

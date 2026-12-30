@@ -135,11 +135,12 @@ func (m Model) detachedShowCommits(w model.Worktree) (tea.Model, tea.Cmd) {
 	// no branch) are not in it at any depth — a deep search would page the
 	// whole history to say "not found". The status holds for a commit past
 	// the loaded page too.
+	m, parked := m.uncoverCommits()
 	if nm, _, ok := m.gotoLoadedCommit(w.Head); ok {
-		return nm, nil
+		return nm, parked
 	}
 	m.statusMsg = i18n.T("that commit is not in this Commits list: s goes to its worktree, where it shows")
-	return m, nil
+	return m, parked
 }
 
 // detachedRowActions are the row's own . menu rows beside the footer's.
