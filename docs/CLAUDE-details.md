@@ -8844,3 +8844,29 @@ group's name keeps the group, and `selectFirstMatch` puts the cursor on the
 first option matching by itself. The box is as wide as its longest row
 (`listWidth`, filter-independent); too short a terminal scrolls the list and
 shows the position (`4/25`). gg web's page has the same groups in its order.
+
+## Start screen (spec 2026-12-30-start-screen-design)
+
+`gg` outside a repository. `cmd/gg/start.go` `pickStart` decides: a terminal on
+both ends, no `--workspace`, and `domain.OutsideRepository(err)` — git's "not a
+git repository (or any …" only; a broken linked worktree ("not a git repository:
+<path>") keeps git's message. `tui.RunStart` (`start_screen.go`,
+`start_explore.go`) is a Bubble Tea program of its own, before and apart from the
+main `Model`, which assumes a repository throughout. It returns a folder that
+`launchTUI` enters; `shellDir` puts it in the cwd file when the session switched
+nowhere, and relative `--record` / `--cwd-file` paths are made absolute first.
+
+- Every request is tagged with `gen`; esc, a page change and an edit of the path
+  raise it, so a late answer changes nothing.
+- `probeStart` checks folders, drives and recents in parallel under `startProbeWait`: a
+  dead mount costs its mark, not the list. `enterCmd` looks at `.git` again, so an
+  unmarked repository still opens.
+- Keys typed while a folder loads (`exAhead`) are played to the folder that comes.
+- Repository checks go through `domain.RepoRoot` (`LC_ALL=C`): the error's wording
+  is read, and git translates it. `launchTUI` returns `exitNoRepo` first, so a
+  launch inside a repository runs no extra git.
+- `startParent` works on text, not `filepath`: "" is the Windows drives list.
+- Only the global config applies (theme, language). Keyboard only.
+- `View` draws each page as a centred window in the popup frame; list windows have
+  a fixed height and a kept status line, so nothing jumps. Under 50×18 the padding
+  goes and the window fills the terminal.
