@@ -38,6 +38,7 @@ func TestSessionTopicTooltip(t *testing.T) {
 	const topic = "Workspace repository rename detection"
 	w.SetTopic(id, topic)
 	for _, p := range []panel{panelBranches, panelWorktrees} {
+		m = m.activateTab(p)
 		m.focus = p
 		found := false
 		for i := range m.displayIndices(p) {
