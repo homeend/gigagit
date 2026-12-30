@@ -253,7 +253,7 @@ func (l branchList) branch(i int) model.Branch {
 }
 
 func (l branchList) Len() int         { return len(l.ents) }
-func (l branchList) Row(i int) string { return l.rows[i] }
+func (l branchList) Row(i int) string { return l.rows[i] + sessionTopicText(l.ents[i].sess) }
 func (l branchList) Name(i int) string {
 	if l.ents[i].heading {
 		return l.rows[i]
@@ -356,7 +356,7 @@ func (l worktreeList) worktree(i int) model.Worktree {
 }
 
 func (l worktreeList) Len() int         { return len(l.ents) }
-func (l worktreeList) Row(i int) string { return l.rows[i] }
+func (l worktreeList) Row(i int) string { return l.rows[i] + sessionTopicText(l.ents[i].sess) }
 func (l worktreeList) Name(i int) string {
 	if l.ents[i].heading {
 		return l.rows[i]

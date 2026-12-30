@@ -5,10 +5,10 @@ local  branch main                                                              
 │                    ║  Agent sessions ─ by repository · all repositories                                             ║                    │
 │                    ║  > yolo                                                                                        ║                    │
 │                    ║                                                                                                ║                    │
-│                    ║    [local]                                                                                     ║                    │
-│                    ║      Yesterday                                                                                 ║                    │
-│                    ║        main  {{root}}____________________________/local                                        ║                    │
-│                    ║  >       └ ○ Claude (yolo)  Rename the config keys                                yolo  22:00  ║                    │
+│                    ║  [local]                                                                                       ║                    │
+│                    ║    Yesterday                                                                                   ║                    │
+│                    ║      main  {{root}}____________________________/local                                          ║                    │
+│                    ║  >     └ ○ Claude (yolo)  Rename the config keys                                  yolo  22:00  ║                    │
 │                    ║                                                                                                ║                    │
 ╰────────────────────║                                                                                                ║                    │
 ╭────────────────────║                                                                                                ║                    │

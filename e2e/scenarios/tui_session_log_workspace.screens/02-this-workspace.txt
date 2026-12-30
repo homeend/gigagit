@@ -5,15 +5,15 @@ local  branch main                                                              
 │ > *: main (/tmp/gg-║  Agent sessions ─ by repository · this workspace                                               ║                    │
 │   [b]              ║  >                                                                                             ║                    │
 │   *  main (/tmp/gg-║                                                                                                ║                    │
-│                    ║    [b]                                                                                         ║                    │
-│                    ║      Today                                                                                     ║                    │
-│                    ║        main  {{root}}______________________________________/b                                  ║                    │
-│                    ║  >       └ ○ Claude  Work in b                                                          00:00  ║                    │
-│                    ║    [local]                                                                                     ║                    │
-╰────────────────────║      Today                                                                                     ║                    │
-╭────────────────────║        main  {{root}}______________________________________/local                              ║                    │
-│ [Files 0] Tags 0   ║          └ ○ Claude  Work in local                                                      00:00  ║                    │
-│   (none)           ║                                                                                                ║                    │
+│                    ║  [b]                                                                                           ║                    │
+│                    ║    Today                                                                                       ║                    │
+│                    ║      main  {{root}}______________________________________/b                                    ║                    │
+│                    ║  >     └ ○ Claude  Work in b                                                            00:00  ║                    │
+│                    ║                                                                                                ║                    │
+╰────────────────────║  [local]                                                                                       ║                    │
+╭────────────────────║    Today                                                                                       ║                    │
+│ [Files 0] Tags 0   ║      main  {{root}}______________________________________/local                                ║                    │
+│   (none)           ║        └ ○ Claude  Work in local                                                        00:00  ║                    │
 │                    ║                                                                                                ║                    │
 │                    ║                                                                                                ║                    │
 │                    ║                                                                                                ║                    │

@@ -4863,6 +4863,19 @@ once for a row of kills (they may come from the UI thread), and kills anyway
 without it. Still left to the stale rule: an agent that kills its own hook, a gg that is itself killed, and a hook
 started after the first signal that the later SIGKILL meets.
 
+**Titles on the rows** (`domain/session_topics.go`, spec
+2026-12-30-session-titles): the session rows of Branches and Worktrees are drawn
+every frame, so the `StateWatcher` keeps each session's title in memory
+(`SessionTopic`). Every `observe` stats the history file; a changed one is read
+on a goroutine and wakes the subscribers. The file is the source, not the window
+title: a hook in another process writes the first prompt there. An ended session
+has no launch any more and keeps its last title; a launch that shows a new
+conversation (`/clear`) empties it. The lists add the title in `Row`,
+never to the `Haystack`: one that arrives in the background would bring rows
+in or out of a `/` filter and move the cursor onto another branch. `UseSessionManager` brings its own watcher:
+a test installs `UseSessionStates` after it. The empty lines between the main
+groups of the window are drawn, never lines of `SessionLogTree`.
+
 **Typed agents** (`sessionlog_typed.go`): a terminal's watcher polls
 `termprocs`, matches the program to a gg agent and finds the conversation in the
 agent's own files. A Codex started with Start agent whose settings hold the user's own

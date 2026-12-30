@@ -5,10 +5,10 @@ local  branch main                                                              
 │                    ║  Agent sessions ─ by repository · all repositories                                             ║                    │
 │                    ║  > tidy                                                                                        ║                    │
 │                    ║                                                                                                ║                    │
-│                    ║    [other]                                                                                     ║                    │
-│                    ║      2025-12-30                                                                                ║                    │
-│                    ║        main  (worktree removed)                                                                ║                    │
-│                    ║  >       └ ○ Junie  Tidy the build script                                               22:00  ║                    │
+│                    ║  [other]                                                                                       ║                    │
+│                    ║    2025-12-30                                                                                  ║                    │
+│                    ║      main  (worktree removed)                                                                  ║                    │
+│                    ║  >     └ ○ Junie  Tidy the build script                                                 22:00  ║                    │
 │                    ║                                                                                                ║                    │
 ╰────────────────────║                                                                                                ║                    │
 ╭────────────────────║                                                                                                ║                    │

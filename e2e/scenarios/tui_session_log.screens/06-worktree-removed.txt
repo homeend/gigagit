@@ -5,10 +5,10 @@ local  branch main                                                              
 │                    ║  Agent sessions ─ by repository · all repositories                                             ║                    │
 │                    ║  > notes                                                                                       ║                    │
 │                    ║                                                                                                ║                    │
-│                    ║    [local]                                                                                     ║                    │
-│                    ║      2025-12-31                                                                                ║                    │
-│                    ║        feat/notes  (worktree removed)                                                          ║                    │
-│                    ║  >       └ ○ Claude  Draft the release notes                                            22:00  ║                    │
+│                    ║  [local]                                                                                       ║                    │
+│                    ║    2025-12-31                                                                                  ║                    │
+│                    ║      feat/notes  (worktree removed)                                                            ║                    │
+│                    ║  >     └ ○ Claude  Draft the release notes                                              22:00  ║                    │
 │                    ║                                                                                                ║                    │
 ╰────────────────────║                                                                                                ║                    │
 ╭────────────────────║                                                                                                ║                    │

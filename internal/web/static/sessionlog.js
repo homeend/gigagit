@@ -145,7 +145,7 @@ function lineHTML(l, i) {
   }
   if (l.kind === "branch")
     return `<div class="slbranch"${pad}><span>${esc(l.text)}</span><span class="slpath" title="${esc(l.path)}">${l.gone ? "(worktree removed)" : esc(elidePath(l.path, 70))}</span></div>`;
-  return `<div class="slhead"${pad}>${l.kind === "repo" ? "[" + esc(l.text) + "]" : esc(l.text)}</div>`;
+  return `<div class="slhead${l.depth === 0 && i > 0 ? " slgroup" : ""}"${pad}>${l.kind === "repo" ? "[" + esc(l.text) + "]" : esc(l.text)}</div>`;
 }
 
 function render() {

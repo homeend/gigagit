@@ -5,25 +5,25 @@ local  branch main                                                              
 │                    ║  Agent sessions ─ by day · all repositories                                                    ║                    │
 │                    ║  >                                                                                             ║                    │
 │                    ║                                                                                                ║                    │
-│                    ║    Today                                                                                       ║                    │
-│                    ║      [local]                                                                                   ║                    │
-│                    ║        main  {{root}}____________________________/local                                        ║                    │
-│                    ║  >       └ ○ Claude  Fix the login redirect                                             00:00  ║                    │
-│                    ║    Yesterday                                                                                   ║                    │
-╰────────────────────║      [local]                                                                                   ║                    │
-╭────────────────────║        main  {{root}}____________________________/local                                        ║                    │
-│ [Files 0] Tags 0   ║          └ ○ Claude (yolo)  Rename the config keys                                yolo  22:00  ║                    │
-│   (none)           ║    2025-12-31                                                                                  ║                    │
-│                    ║      [local]                                                                                   ║                    │
-│                    ║        feat/notes  (worktree removed)                                                          ║                    │
-│                    ║          └ ○ Claude  Draft the release notes                                            22:00  ║                    │
-│                    ║    2025-12-30                                                                                  ║                    │
-│                    ║      [other]                                                                                   ║                    │
-│                    ║        main  (worktree removed)                                                                ║                    │
-│                    ║          └ ○ Junie  Tidy the build script                                               22:00  ║                    │
+│                    ║  Today                                                                                         ║                    │
+│                    ║    [local]                                                                                     ║                    │
+│                    ║      main  {{root}}____________________________/local                                          ║                    │
+│                    ║  >     └ ○ Claude  Fix the login redirect                                               00:00  ║                    │
 │                    ║                                                                                                ║                    │
-╰────────────────────║                                                                                                ║                    │
-╭────────────────────║                                                                                                ║                    │
+╰────────────────────║  Yesterday                                                                                     ║                    │
+╭────────────────────║    [local]                                                                                     ║                    │
+│ [Files 0] Tags 0   ║      main  {{root}}____________________________/local                                          ║                    │
+│   (none)           ║        └ ○ Claude (yolo)  Rename the config keys                                  yolo  22:00  ║                    │
+│                    ║                                                                                                ║                    │
+│                    ║  2025-12-31                                                                                    ║                    │
+│                    ║    [local]                                                                                     ║                    │
+│                    ║      feat/notes  (worktree removed)                                                            ║                    │
+│                    ║        └ ○ Claude  Draft the release notes                                              22:00  ║                    │
+│                    ║                                                                                                ║                    │
+│                    ║  2025-12-30                                                                                    ║                    │
+│                    ║    [other]                                                                                     ║                    │
+╰────────────────────║      main  (worktree removed)                                                                  ║                    │
+╭────────────────────║        └ ○ Junie  Tidy the build script                                                 22:00  ║                    │
 │ [Staged 0] Reflog 1║                                                                                                ║                    │
 │   (none)           ║                                                                                                ║                    │
 │                    ║                                                                                                ║                    │
