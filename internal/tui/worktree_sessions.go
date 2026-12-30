@@ -54,8 +54,19 @@ func (m Model) worktreeEntries() []wtEntry {
 func sessionRowText(info domain.SessionInfo) string { return "  " + sessionRowBody(info) }
 
 // sessionRowBody is a session sub-row without its indent: "└ ● label  running
-// 12s" / "└ ○ label  exited (0)". The Branches tab indents it to its gutter.
+// 12s" / "└ ○ label  exited (0)", then what the session is about when the
+// history knows it. That comes last and whole: a narrow panel cuts it, never
+// the state, and the cut row's tooltip shows all of it. The Branches tab
+// indents the row to its gutter.
 func sessionRowBody(info domain.SessionInfo) string {
+	row := sessionRowState(info)
+	if topic := sanitizeLine(domain.SessionTopic(info.ID)); topic != "" {
+		row += "  " + topic
+	}
+	return row
+}
+
+func sessionRowState(info domain.SessionInfo) string {
 	if info.State == domain.SessionExited {
 		return "└ ○ " + info.Title() + "  " + i18n.T("exited (%d)", info.ExitCode)
 	}

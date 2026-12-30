@@ -5,21 +5,21 @@ local  branch main                                                              
 │                    ║  Agent sessions ─ by repository · all repositories                                             ║                    │
 │                    ║  >                                                                                             ║                    │
 │                    ║                                                                                                ║                    │
-│                    ║    [local]                                                                                     ║                    │
-│                    ║      Today                                                                                     ║                    │
-│                    ║        main  {{root}}____________________________/local                                        ║                    │
-│                    ║  >       └ ○ Claude  Fix the login redirect                                             00:00  ║                    │
-│                    ║      Yesterday                                                                                 ║                    │
-╰────────────────────║        main  {{root}}____________________________/local                                        ║                    │
-╭────────────────────║          └ ○ Claude (yolo)  Rename the config keys                                yolo  22:00  ║                    │
-│ [Files 0] Tags 0   ║      2025-12-31                                                                                ║                    │
-│   (none)           ║        feat/notes  (worktree removed)                                                          ║                    │
-│                    ║          └ ○ Claude  Draft the release notes                                            22:00  ║                    │
-│                    ║    [other]                                                                                     ║                    │
-│                    ║      2025-12-30                                                                                ║                    │
-│                    ║        main  (worktree removed)                                                                ║                    │
-│                    ║          └ ○ Junie  Tidy the build script                                               22:00  ║                    │
+│                    ║  [local]                                                                                       ║                    │
+│                    ║    Today                                                                                       ║                    │
+│                    ║      main  {{root}}____________________________/local                                          ║                    │
+│                    ║  >     └ ○ Claude  Fix the login redirect                                               00:00  ║                    │
+│                    ║    Yesterday                                                                                   ║                    │
+╰────────────────────║      main  {{root}}____________________________/local                                          ║                    │
+╭────────────────────║        └ ○ Claude (yolo)  Rename the config keys                                  yolo  22:00  ║                    │
+│ [Files 0] Tags 0   ║    2025-12-31                                                                                  ║                    │
+│   (none)           ║      feat/notes  (worktree removed)                                                            ║                    │
+│                    ║        └ ○ Claude  Draft the release notes                                              22:00  ║                    │
 │                    ║                                                                                                ║                    │
+│                    ║  [other]                                                                                       ║                    │
+│                    ║    2025-12-30                                                                                  ║                    │
+│                    ║      main  (worktree removed)                                                                  ║                    │
+│                    ║        └ ○ Junie  Tidy the build script                                                 22:00  ║                    │
 │                    ║                                                                                                ║                    │
 │                    ║                                                                                                ║                    │
 ╰────────────────────║                                                                                                ║                    │

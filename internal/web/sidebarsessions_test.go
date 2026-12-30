@@ -10,13 +10,13 @@ func TestWorktreeSessionRowsJS(t *testing.T) {
 	out := runPureJS(t, "sidebar.js", "// --- sidebar model (pure; guarded against Go) ---", "// --- end sidebar model ---", activitySection(t)+`
 const now = Date.now();
 const sess = [
-  { id: "s1", label: "claude", worktree: "/x/gg", state: "running", started: new Date(now - 125000).toISOString() },
+  { id: "s1", label: "claude", worktree: "/x/gg", state: "running", topic: "Fix the login", started: new Date(now - 125000).toISOString() },
   { id: "s2", label: "codex", worktree: "/x/other", state: "running", started: new Date(now).toISOString() },
   { id: "s3", label: "Claude · commit message — main @ abc", worktree: "/x/gg", state: "exited", exit_code: 2, started: new Date(now).toISOString(), task: "t1" },
 ];
 console.log(JSON.stringify(worktreeSessionRows(sess, "/x/gg", now)));
 `)
-	want := `[{"id":"s1","glyph":"●","label":"claude","name":"","meta":"running 2m","task":false,"attn":false},{"id":"s3","glyph":"○","label":"Claude · commit message — main @ abc","name":"","meta":"exited (2)","task":true,"attn":false}]`
+	want := `[{"id":"s1","glyph":"●","label":"claude","name":"","topic":"Fix the login","meta":"running 2m","task":false,"attn":false},{"id":"s3","glyph":"○","label":"Claude · commit message — main @ abc","name":"","topic":"","meta":"exited (2)","task":true,"attn":false}]`
 	if out != want {
 		t.Fatalf("got  %s\nwant %s", out, want)
 	}
@@ -42,9 +42,22 @@ console.log(r.join("|"));
 	}
 }
 
+// What a session is about takes the room that is left, and gives way first.
+func TestTopicFitJS(t *testing.T) {
+	t.Parallel()
+	out := runPureJS(t, "sidebar.js", "// --- sidebar model (pure; guarded against Go) ---", "// --- end sidebar model ---", activitySection(t)+`
+console.log([topicFit("Fix it", 6), topicFit("Fix the login", 8), topicFit("Fix the login", 3), topicFit("Fix", 3), topicFit("", -4), topicFit("a", -4)].join("|"));
+`)
+	if want := "Fix it|Fix the…|" + "|Fix||"; out != want {
+		t.Fatalf("got  %s\nwant %s", out, want)
+	}
+}
+
 var sidebarSessionWiring = []struct{ file, want, why string }{
 	{"sidebar.js", `class="wsess`, "session sub-rows render under their worktree"},
 	{"sidebar.js", "sessionTitleFit(r.label, r.name, room, elideNameMiddle)", "a narrow sub-row keeps the session's name"},
+	{"sidebar.js", `<span class="wtopic">${esc(topic)}</span>`, "the row says what the session is about, escaped"},
+	{"sessionlog.js", `l.depth === 0 && i > 0 ? " slgroup"`, "the main groups of alt+r stand apart"},
 	{"sidebar.js", "openConsole(", "a click on a sub-row opens the console"},
 	{"sidebar.js", "takeSessions", "the sessions event refreshes the rows"},
 	{"live.js", "takeSessions(", "live.js forwards the sessions list to the sidebar"},

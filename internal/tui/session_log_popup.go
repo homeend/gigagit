@@ -374,17 +374,20 @@ func (p *sessionLogPopup) render(m Model, below string) string {
 	case len(p.lines) == 0:
 		body = []string{i18n.T("(no match)")}
 	default:
-		rows := make([]winRow, len(p.lines))
+		rows, anchor := make([]winRow, 0, len(p.lines)), 0
 		for i, l := range p.lines {
-			indent := 2 * l.Depth
-			text, style := p.lineText(l, max(cw-2-indent, 10))
-			lead := "  "
-			if i == p.sel {
-				lead, style = "> ", st().selectedRow
+			if l.Depth == 0 && i > 0 {
+				rows = append(rows, winRow{}) // the main groups stand apart
 			}
-			rows[i] = winRow{text: lead + strings.Repeat(" ", indent) + text, style: style}
+			lead := strings.Repeat(" ", 2*l.Depth)
+			text, style := p.lineText(l, max(cw-len(lead), 10))
+			if i == p.sel {
+				// A session is always indented: the cursor stands in its indent.
+				lead, style, anchor = "> "+lead[2:], st().selectedRow, len(rows)
+			}
+			rows = append(rows, winRow{text: lead + text, style: style})
 		}
-		body = renderWindow(rows, winOpts{w: cw, h: rowsH, anchor: p.sel})
+		body = renderWindow(rows, winOpts{w: cw, h: rowsH, anchor: anchor})
 	}
 	for len(body) < rowsH {
 		body = append(body, "")

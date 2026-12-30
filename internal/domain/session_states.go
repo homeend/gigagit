@@ -238,6 +238,8 @@ type StateWatcher struct {
 	notices  []ActivityNotice
 	seq      uint64
 
+	topics topicLog // what each session is about (session_topics.go)
+
 	stop chan struct{}
 	wg   sync.WaitGroup
 }
@@ -353,7 +355,9 @@ func (w *StateWatcher) observe(now time.Time) (recheck time.Duration) {
 	}
 	var reads []read
 	live, silent := map[SessionID]bool{}, map[SessionID]bool{}
-	for _, info := range w.src.List() {
+	list := w.src.List()
+	w.readTopics(list)
+	for _, info := range list {
 		if info.State != agentsession.Running {
 			continue
 		}

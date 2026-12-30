@@ -68,6 +68,15 @@ type Launch struct {
 	NoResume string    `toml:"no_resume"` // set: the launch itself is the row
 }
 
+// Key names the row the launch shows now; no row has it while the
+// conversation is not known.
+func (l Launch) Key() string {
+	if l.NoResume != "" {
+		return key(l.Agent, "", l.ID)
+	}
+	return key(l.Agent, l.Conv, l.ID)
+}
+
 // Conversation is one row of the history.
 type Conversation struct {
 	Agent   string `toml:"agent"`
