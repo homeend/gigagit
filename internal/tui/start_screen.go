@@ -28,6 +28,21 @@ type StartOptions struct{ Dir, StatePath string }
 // program of its own: the main Model assumes a repository throughout, so it
 // starts only once there is one (spec 2026-12-30-start-screen-design).
 func RunStart(opts StartOptions) (string, error) {
+	applyStartConfig()
+	var final tea.Model
+	err := autowrapOff(os.Stdout, func() error {
+		var rerr error
+		final, rerr = tea.NewProgram(newStartScreen(opts), tea.WithAltScreen()).Run()
+		return rerr
+	})
+	if s, ok := final.(startScreen); ok && err == nil {
+		return s.chosen, nil
+	}
+	return "", err
+}
+
+// applyStartConfig puts on the global config's theme and language.
+func applyStartConfig() {
 	cfg, err := config.Load(config.DefaultGlobalPath(), "")
 	if err != nil {
 		cfg = config.Defaults() // the main screen reports a broken config
@@ -38,16 +53,6 @@ func RunStart(opts StartOptions) (string, error) {
 	if err := i18n.SetLanguage(cfg.UI.Language, config.LangDir()); err != nil {
 		_ = i18n.SetLanguage("", "")
 	}
-	var final tea.Model
-	err = autowrapOff(os.Stdout, func() error {
-		var rerr error
-		final, rerr = tea.NewProgram(newStartScreen(opts), tea.WithAltScreen()).Run()
-		return rerr
-	})
-	if s, ok := final.(startScreen); ok && err == nil {
-		return s.chosen, nil
-	}
-	return "", err
 }
 
 type startPage int
@@ -79,6 +84,9 @@ type startScreen struct {
 	exPath   string // the folder on screen; "" = the Windows drives list
 	exDirs   []startDir
 	exHidden bool // list dot folders too
+	// exAhead holds the keys typed while a folder loads: they are meant for
+	// the folder that is coming, and are played to it.
+	exAhead []tea.KeyMsg
 }
 
 func newStartScreen(opts StartOptions) startScreen {
@@ -178,7 +186,15 @@ func (s startScreen) request() startScreen {
 // folder gg was started in, or start with ~.
 func (s startScreen) resolveCmd(path string) tea.Cmd {
 	gen, dir := s.gen, expandHome(path)
-	if !filepath.IsAbs(dir) {
+	switch {
+	case filepath.IsAbs(dir) || dir == "":
+	case filepath.VolumeName(dir) != "" || os.IsPathSeparator(dir[0]):
+		// Windows' half-absolute forms, `D:` and `\work`: they go by the
+		// current drive or that drive's current folder, not by opts.Dir.
+		if abs, err := filepath.Abs(dir); err == nil {
+			dir = abs
+		}
+	default:
 		dir = filepath.Join(s.opts.Dir, dir)
 	}
 	return func() tea.Msg { return resolveStart(gen, path, dir) }
@@ -190,7 +206,7 @@ func resolveStart(gen int, path, dir string) startResolvedMsg {
 		msg.err = errNoFolder
 		return msg
 	}
-	msg.top, msg.err = domain.OpenTUI(dir).TopLevel(context.Background())
+	msg.top, msg.err = domain.RepoRoot(context.Background(), dir)
 	return msg
 }
 
@@ -218,15 +234,19 @@ func (s startScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.gen != s.gen {
 			return s, nil
 		}
-		s.busy = false
+		s.busy, s.exAhead = false, nil
 		if msg.err != nil {
 			s.errText = startErrText(msg.path, msg.err)
 			return s, nil
 		}
 		s.chosen = msg.top
 		return s, tea.Quit
+	case startRecentMsg:
+		if msg.gen == s.gen {
+			s.busy, s.recent = false, msg.entries
+		}
 	case startDirsMsg:
-		return s.applyDirs(msg), nil
+		return s.applyDirs(msg)
 	case tea.KeyMsg:
 		if msg.Type == tea.KeyCtrlC {
 			return s, tea.Quit
@@ -248,7 +268,7 @@ func (s startScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // toMenu goes back, dropping whatever the page was waiting for.
 func (s startScreen) toMenu() startScreen {
 	s.gen++
-	s.page, s.busy, s.errText = startMenu, false, ""
+	s.page, s.busy, s.errText, s.exAhead = startMenu, false, "", nil
 	return s
 }
 
@@ -271,7 +291,9 @@ func (s startScreen) menuKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	s.list, s.errText = startList{}, ""
 	switch s.menuSel {
 	case 0:
-		s.page, s.recent = startRecent, repos.Load(s.opts.StatePath)
+		s.page, s.recent = startRecent, nil
+		s = s.request()
+		return s, s.recentCmd()
 	case 1:
 		s.page, s.input = startPath, newTextField("")
 	case 2:
@@ -282,6 +304,32 @@ func (s startScreen) menuKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return s, tea.Quit
 	}
 	return s, nil
+}
+
+// startRecentMsg answers recentCmd.
+type startRecentMsg struct {
+	gen     int
+	entries []repos.Entry
+}
+
+// recentCmd reads the known repositories, without those whose folder is gone.
+// One that does not answer in time (a dead network mount) stays in the list.
+func (s startScreen) recentCmd() tea.Cmd {
+	gen, statePath := s.gen, s.opts.StatePath
+	return func() tea.Msg {
+		all := repos.LoadAll(statePath)
+		gone := probeStart(len(all), startProbeWait, func(i int) bool {
+			_, err := os.Stat(all[i].Path)
+			return err != nil
+		})
+		msg := startRecentMsg{gen: gen}
+		for i, e := range all {
+			if !gone[i] {
+				msg.entries = append(msg.entries, e)
+			}
+		}
+		return msg
+	}
 }
 
 func (s startScreen) recentVisible() []repos.Entry {

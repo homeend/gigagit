@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -209,5 +210,51 @@ func TestStartExploreFitsTerminal(t *testing.T) {
 		if !strings.Contains(out, "> folder-299/") || !strings.Contains(out, "[esc] back") {
 			t.Fatalf("%v: cursor row or footer missing:\n%s", sz, out)
 		}
+	}
+}
+
+// Keys typed while a folder loads are for the folder that is coming.
+func TestStartExploreTypeAhead(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	mkdirs(t, base, "sub/jam/deep", "sub/other")
+	s, _ := exploreAt(t, base, "down")
+	s, cmd := startPress(s, "enter")
+	for _, k := range []string{"/", "j", "a", "enter", "enter", "down"} {
+		s, _ = startPress(s, k)
+	}
+	for cmd != nil {
+		var u tea.Model
+		u, cmd = s.Update(cmd())
+		s = u.(startScreen)
+	}
+	if out := startText(s); s.exPath != filepath.Join(base, "sub", "jam") || !strings.Contains(out, "> deep/") {
+		t.Fatalf("exPath %q:\n%s", s.exPath, out)
+	}
+}
+
+func TestStartExploreEmptyGitFolder(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	mkdirs(t, base, "odd/.git", "odd/inner")
+	s, quit := exploreAt(t, base, "down", "enter")
+	wantNoChoice(t, s, quit, startExplore)
+	if s.exPath != filepath.Join(base, "odd") {
+		t.Fatalf("a .git that is no repository barred the way in:\n%s", startText(s))
+	}
+}
+
+func TestProbeStartGivesUp(t *testing.T) {
+	t.Parallel()
+	hang := make(chan struct{})
+	defer close(hang)
+	got := probeStart(3, 300*time.Millisecond, func(i int) bool {
+		if i == 1 {
+			<-hang
+		}
+		return true
+	})
+	if !slices.Equal(got, []bool{true, false, true}) {
+		t.Fatalf("got %v", got)
 	}
 }

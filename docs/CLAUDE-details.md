@@ -8841,12 +8841,16 @@ git repository (or any …" only; a broken linked worktree ("not a git repositor
 `start_explore.go`) is a Bubble Tea program of its own, before and apart from the
 main `Model`, which assumes a repository throughout. It returns a folder that
 `launchTUI` enters; `shellDir` puts it in the cwd file when the session switched
-nowhere, and a relative `--record` path is made absolute first.
+nowhere, and relative `--record` / `--cwd-file` paths are made absolute first.
 
 - Every request is tagged with `gen`; esc, a page change and an edit of the path
   raise it, so a late answer changes nothing.
-- `readStartDirs` probes `.git` and links in parallel under `startProbeWait`: a
+- `probeStart` checks folders, drives and recents in parallel under `startProbeWait`: a
   dead mount costs its mark, not the list. `enterCmd` looks at `.git` again, so an
   unmarked repository still opens.
+- Keys typed while a folder loads (`exAhead`) are played to the folder that comes.
+- Repository checks go through `domain.RepoRoot` (`LC_ALL=C`): the error's wording
+  is read, and git translates it. `launchTUI` returns `exitNoRepo` first, so a
+  launch inside a repository runs no extra git.
 - `startParent` works on text, not `filepath`: "" is the Windows drives list.
 - Only the global config applies (theme, language). Keyboard only.

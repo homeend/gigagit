@@ -11,6 +11,8 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/homeend/gigagit/internal/config"
+	"github.com/homeend/gigagit/internal/i18n"
 	"github.com/homeend/gigagit/internal/repos"
 )
 
@@ -268,6 +270,63 @@ func TestStartNarrowWide(t *testing.T) {
 			u, _ := s.Update(sz)
 			checkStartFits(t, startText(u.(startScreen)), sz.Width, sz.Height)
 		}
+	}
+}
+
+// A CJK character takes two columns: the path field must neither spill nor be
+// cut through its colour codes.
+func TestStartPathWideCharacters(t *testing.T) {
+	t.Parallel()
+	for _, typed := range []string{"~/ドキュメント/x", strings.Repeat("資料/", 40) + "終"} {
+		s, _ := startDrive(t, startWith(t, t.TempDir()), "down", "enter", typed)
+		u, _ := s.Update(tea.WindowSizeMsg{Width: 41, Height: 20})
+		out := startText(u.(startScreen))
+		checkStartFits(t, out, 41, 20)
+		if strings.Contains(out, "…") || !strings.Contains(out, typed[len(typed)-1:]) {
+			t.Fatalf("the field is cut:\n%s", out)
+		}
+	}
+}
+
+func TestStartPathHome(t *testing.T) {
+	repo, _ := newRepoDir(t)
+	t.Setenv("HOME", filepath.Dir(repo))
+	t.Setenv("USERPROFILE", filepath.Dir(repo))
+	s, quit := startDrive(t, startWith(t, t.TempDir()), "down", "enter", "~/"+filepath.Base(repo), "enter")
+	wantChosen(t, s, quit, startTop(t, repo))
+}
+
+// The registry is read by a command: a folder on a dead mount must not hold
+// the keys, ctrl+c among them.
+func TestStartRecentLoadsOffThread(t *testing.T) {
+	t.Parallel()
+	repo, _ := newRepoDir(t)
+	s, cmd := startPress(startWith(t, t.TempDir(), repo), "enter")
+	if cmd == nil || len(s.recent) != 0 || strings.Contains(startText(s), "No known") {
+		t.Fatalf("want a pending read:\n%s", startText(s))
+	}
+	s, _ = startDrive(t, s, "esc")
+	u, _ := s.Update(cmd())
+	if s = u.(startScreen); s.page != startMenu || len(s.recent) != 0 {
+		t.Fatal("a late list must change nothing")
+	}
+}
+
+func TestApplyStartConfig(t *testing.T) {
+	prev := activeTheme()
+	defer func() { setTheme(prev); _ = i18n.SetLanguage("", "") }()
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	path := config.DefaultGlobalPath()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("[ui]\ntheme = \"light\"\nlanguage = \"ru\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	applyStartConfig()
+	if out := startText(startWith(t, dir)); activeTheme().Name != "light" || !strings.Contains(out, "Обзор папок") {
+		t.Fatalf("theme %q:\n%s", activeTheme().Name, out)
 	}
 }
 

@@ -63,30 +63,31 @@ func (f textfield) styledLinesCursor(focused bool, width int) ([]string, int) {
 	for li, ln := range logical {
 		runes := []rune(ln)
 		n := len(runes)
-		// Display chunks: enough width-wide slices to cover the line (at least
-		// one, so an empty line still shows the slot), plus one extra when the
-		// cursor sits exactly at a full-width line end (it belongs at the start
-		// of a fresh chunk, not overflowing the last one by a cell).
-		chunks := n / width
-		if chunks == 0 || n%width != 0 {
-			chunks++
-		}
-		if li == curLine && curCol == n && n > 0 && n%width == 0 {
-			chunks++
-		}
-		for ci := 0; ci < chunks; ci++ {
-			start := ci * width
-			var chunk []rune
-			if start < n {
-				end := start + width
-				if end > n {
-					end = n
-				}
-				chunk = append(chunk, runes[start:end]...)
+		// Display chunks: as many width-wide slices as cover the line (at
+		// least one, so an empty line still shows the slot), cut by COLUMNS —
+		// a CJK character takes two — plus one extra when the cursor sits
+		// exactly at a full-width line end (it belongs at the start of a
+		// fresh chunk, not overflowing the last one by a cell).
+		starts, col := []int{0}, 0
+		for i, r := range runes {
+			w := 1 // a tab is drawn as one space
+			if r != '\t' {
+				w = lipgloss.Width(string(r))
 			}
-			if pad := width - len(chunk); pad > 0 {
-				chunk = append(chunk, []rune(strings.Repeat(" ", pad))...)
+			if col+w > width && i > starts[len(starts)-1] {
+				starts, col = append(starts, i), 0
 			}
+			col += w
+		}
+		if li == curLine && curCol == n && col >= width {
+			starts, col = append(starts, n), 0
+		}
+		for ci, start := range starts {
+			end := n
+			if ci+1 < len(starts) {
+				end = starts[ci+1]
+			}
+			chunk := append([]rune(nil), runes[start:end]...)
 			// A tab is drawn as one space: the chunking counts one cell per
 			// rune, and a raw tab (lipgloss widens it to four) pushed every
 			// row of a pasted stack trace past the popup's edge. The value
@@ -96,7 +97,11 @@ func (f textfield) styledLinesCursor(focused bool, width int) ([]string, int) {
 					chunk[i] = ' '
 				}
 			}
-			if li == curLine && curCol >= start && curCol < start+width {
+			if pad := width - lipgloss.Width(string(chunk)); pad > 0 {
+				chunk = append(chunk, []rune(strings.Repeat(" ", pad))...)
+			}
+			last := ci == len(starts)-1
+			if li == curLine && curCol >= start && (curCol < end || last) && curCol-start < len(chunk) {
 				cc := curCol - start
 				cursorIdx = len(out)
 				out = append(out, s.field.Render(string(chunk[:cc]))+

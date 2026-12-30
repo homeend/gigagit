@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/homeend/gigagit/internal/domain"
 	"github.com/homeend/gigagit/internal/i18n"
 )
 
@@ -25,6 +27,41 @@ type startDir struct {
 // startProbeWait bounds the look into each folder: one on a dead network
 // mount must cost its own mark, not the whole list.
 const startProbeWait = 2 * time.Second
+
+// probeStart runs probe for 0…n-1 side by side and returns what answered
+// within wait; the rest is the zero value.
+func probeStart[T any](n int, wait time.Duration, probe func(int) T) []T {
+	type answer struct {
+		i int
+		v T
+	}
+	ch := make(chan answer, n) // never blocks a probe that outlives the wait
+	slots := make(chan struct{}, 32)
+	stop := make(chan struct{})
+	defer close(stop)
+	for i := range n {
+		go func() {
+			select {
+			case slots <- struct{}{}:
+			case <-stop:
+				return
+			}
+			defer func() { <-slots }()
+			ch <- answer{i, probe(i)}
+		}()
+	}
+	out := make([]T, n)
+	deadline := time.After(wait)
+	for range n {
+		select {
+		case a := <-ch:
+			out[a.i] = a.v
+		case <-deadline:
+			return out
+		}
+	}
+	return out
+}
 
 func hasGitEntry(dir string) bool {
 	_, err := os.Lstat(filepath.Join(dir, ".git"))
@@ -49,48 +86,20 @@ func readStartDirs(dir string) ([]startDir, error) {
 			link = append(link, isLink)
 		}
 	}
-	type verdict struct {
-		i         int
-		dir, repo bool
-	}
-	ch := make(chan verdict, len(cand)) // never blocks a probe that outlives the wait
-	slots := make(chan struct{}, 32)
-	stop := make(chan struct{})
-	defer close(stop)
-	for i, c := range cand {
-		go func() {
-			select {
-			case slots <- struct{}{}:
-			case <-stop:
-				return
-			}
-			defer func() { <-slots }()
-			v := verdict{i: i, dir: true}
-			if link[i] {
-				fi, err := os.Stat(c.path)
-				v.dir = err == nil && fi.IsDir()
-			}
-			v.repo = v.dir && hasGitEntry(c.path)
-			ch <- v
-		}()
-	}
-	isDir := make([]bool, len(cand))
-	for i := range cand {
-		isDir[i] = !link[i] // a link nobody answered for is left out
-	}
-	deadline := time.After(startProbeWait)
-collect:
-	for range cand {
-		select {
-		case v := <-ch:
-			isDir[v.i], cand[v.i].repo = v.dir, v.repo
-		case <-deadline:
-			break collect
+	type verdict struct{ answered, dir, repo bool }
+	got := probeStart(len(cand), startProbeWait, func(i int) verdict {
+		v := verdict{answered: true, dir: true}
+		if link[i] {
+			fi, err := os.Stat(cand[i].path)
+			v.dir = err == nil && fi.IsDir()
 		}
-	}
-	out := cand[:0]
+		v.repo = v.dir && hasGitEntry(cand[i].path)
+		return v
+	})
+	var out []startDir
 	for i, c := range cand {
-		if isDir[i] {
+		c.repo = got[i].repo
+		if got[i].dir || (!got[i].answered && !link[i]) { // a silent link is left out
 			out = append(out, c)
 		}
 	}
@@ -131,13 +140,17 @@ func startParent(goos, dir string) (parent string, ok bool) {
 	return d, true
 }
 
-// startDrives lists the Windows drives there are.
+// startDrives lists the Windows drives that answer.
 func startDrives() []startDir {
+	root := func(i int) string { return string(rune('A'+i)) + `:\` }
+	there := probeStart(26, startProbeWait, func(i int) bool {
+		_, err := os.Stat(root(i))
+		return err == nil
+	})
 	var out []startDir
-	for c := 'A'; c <= 'Z'; c++ {
-		root := string(c) + `:\`
-		if _, err := os.Stat(root); err == nil {
-			out = append(out, startDir{name: root, path: root})
+	for i, ok := range there {
+		if ok {
+			out = append(out, startDir{name: root(i), path: root(i)})
 		}
 	}
 	return out
@@ -170,22 +183,27 @@ func listStart(gen int, dir, cursor string) startDirsMsg {
 
 // enterCmd goes into a folder, or opens it when it is a repository. It looks
 // again instead of trusting the row's mark, which a slow probe may have missed.
+// A .git that makes no repository (an empty folder) does not bar the way in.
 func (s startScreen) enterCmd(dir string) tea.Cmd {
 	gen := s.gen
 	return func() tea.Msg {
 		if hasGitEntry(dir) {
-			return resolveStart(gen, dir, dir)
+			if msg := resolveStart(gen, dir, dir); !domain.OutsideRepository(msg.err) {
+				return msg
+			}
 		}
 		return listStart(gen, dir, "")
 	}
 }
 
-// applyDirs shows a listing. A failed one leaves the page where it was.
-func (s startScreen) applyDirs(msg startDirsMsg) startScreen {
+// applyDirs shows a listing, then plays the keys typed while it loaded. A
+// failed one leaves the page where it was and drops them.
+func (s startScreen) applyDirs(msg startDirsMsg) (tea.Model, tea.Cmd) {
 	if msg.gen != s.gen {
-		return s
+		return s, nil
 	}
-	s.busy = false
+	ahead := s.exAhead
+	s.busy, s.exAhead = false, nil
 	if msg.err != nil {
 		reason := msg.err
 		var pe *fs.PathError
@@ -193,10 +211,19 @@ func (s startScreen) applyDirs(msg startDirsMsg) startScreen {
 			reason = pe.Err
 		}
 		s.errText = i18n.T("cannot open folder: %s", msg.path+" ("+reason.Error()+")")
-		return s
+		return s, nil
 	}
 	s.exPath, s.exDirs, s.list = msg.path, msg.dirs, startList{}
-	return s.cursorOn(msg.cursor)
+	s = s.cursorOn(msg.cursor)
+	for i, k := range ahead {
+		u, cmd := s.exploreKey(k)
+		s = u.(startScreen)
+		if cmd != nil { // it went on to another folder: the rest is for that one
+			s.exAhead = ahead[i+1:]
+			return s, cmd
+		}
+	}
+	return s, nil
 }
 
 // cursorOn puts the cursor on the folder at path, if it is listed.
@@ -225,6 +252,13 @@ func (s startScreen) exVisible() []startDir {
 }
 
 func (s startScreen) exploreKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if s.busy {
+		if msg.Type == tea.KeyEsc {
+			return s.toMenu(), nil
+		}
+		s.exAhead = append(slices.Clip(s.exAhead), msg)
+		return s, nil
+	}
 	vis := s.exVisible()
 	if s.list.handleKey(msg, len(vis)) {
 		return s, nil

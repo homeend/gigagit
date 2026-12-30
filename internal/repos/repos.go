@@ -106,7 +106,20 @@ func Load(statePath string) []Entry {
 	if statePath == "" {
 		return nil
 	}
-	reg := prune(read(statePath))
+	return newestFirst(prune(read(statePath)))
+}
+
+// LoadAll is Load with the entries whose folder is gone still in it: it
+// touches no repository, so one on a dead network mount cannot hang it. The
+// caller checks the folders its own way.
+func LoadAll(statePath string) []Entry {
+	if statePath == "" {
+		return nil
+	}
+	return newestFirst(read(statePath))
+}
+
+func newestFirst(reg registry) []Entry {
 	sort.SliceStable(reg.Repos, func(a, b int) bool {
 		return reg.Repos[a].LastOpened.After(reg.Repos[b].LastOpened)
 	})
