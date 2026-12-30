@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## Enter on a branch shows its commits, whatever is on the right
+
+### Changed
+- **`enter` on a branch row opens the Commits list** on the branch's tip even
+  when an agent or terminal is shown there: that window is hidden, its session
+  keeps running, and `enter` on the session's row shows it again. Before, the
+  cursor moved in a list nobody could see. The same goes for a double click,
+  the `.` menu's *Go to tip in commits*, and the row of a worktree on a
+  detached HEAD.
+
 ## A renamed repository is reconnected while another gg shows it
 
 ### Fixed

@@ -312,6 +312,7 @@ func (m Model) commitViewModeRow() (actionRow, bool) {
 // commitGotoTipRow offers "Go to tip in commits" on the Branches panel: move the
 // Commits cursor to the selected branch's tip commit (matched by tip HASH, so it
 // works regardless of how %D decorated the row) and focus the Commits panel.
+// A docked console covering that panel is hidden first (uncoverCommits).
 // A tip that isn't loaded falls back to the ctrl+f eager deep-search.
 // Gated only on Branches focus + a selected branch (no opsIdle — navigation).
 func (m Model) commitGotoTipRow() (actionRow, bool) {
@@ -326,10 +327,30 @@ func (m Model) commitGotoTipRow() (actionRow, bool) {
 		id:    "commits-goto-tip",
 		label: i18n.T("Go to tip in commits"),
 		run: func(m Model) (tea.Model, tea.Cmd) {
+			m, parked := m.uncoverCommits()
 			nm, cmd := m.gotoCommitByHash(b.Hash)
-			return nm, cmd
+			if parked == nil {
+				return nm, cmd
+			}
+			return nm, tea.Batch(parked, cmd)
 		},
 	}, true
+}
+
+// uncoverCommits shows the Commits list for a Branches row's enter: a docked
+// console covering it is hidden (the session runs on; its own row, or the
+// walks, bring it back). A full-screen view the console was shown over would
+// come back on top of the list, so it is put aside as alt+q's plain stop
+// does, and alt+q brings it back.
+func (m Model) uncoverCommits() (Model, tea.Cmd) {
+	if m.console == nil {
+		return m, nil
+	}
+	m = m.dropConsole().reconcileFullscreenFocus()
+	if m.topLayer() == nil {
+		return m, nil
+	}
+	return m.parkCycle()
 }
 
 // gotoLoadedCommit moves the Commits cursor to the LOADED row matching hash
