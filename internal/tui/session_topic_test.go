@@ -47,6 +47,16 @@ func TestSessionTopicTooltip(t *testing.T) {
 		if !ok || !strings.Contains(strings.Join(lines, ""), topic) {
 			t.Errorf("panel %v: tooltip %v %q", p, ok, lines)
 		}
+		// With its console open beside the panels, the usual way to be on the row.
+		m.console = &consoleState{id: id}
+		if lines, _, _, ok := m.tooltip(); !ok || !strings.Contains(strings.Join(lines, ""), topic) || !strings.Contains(m.View(), topic) {
+			t.Errorf("panel %v, console open: tooltip %v %q", p, ok, lines)
+		}
+		m.console.maximized = true
+		if _, _, _, ok := m.tooltip(); ok {
+			t.Errorf("panel %v: a tooltip over a maximised console", p)
+		}
+		m.console = nil
 		// A title comes by itself: it must not decide which rows a filter shows.
 		l := m.listFor(p)
 		i := m.displayIndices(p)[m.sel[p]]

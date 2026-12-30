@@ -19,6 +19,10 @@ No tagged release has been cut yet; everything lives under **Unreleased**.
 - The `alt+r` window leaves an empty line between its days (or repositories, in
   the other view), and in the TUI its list starts at the left edge.
 
+### Fixed
+- A cut row in the left panels shows its tooltip while an agent console is open
+  beside them.
+
 ## Settings in groups
 
 ### Changed
