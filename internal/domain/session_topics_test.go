@@ -61,14 +61,18 @@ func TestSessionTopicFollowsTheHistory(t *testing.T) {
 	apply("l1", agenthist.Event{Title: "Second", At: actT0})
 	expect("second conversation", "Second")
 
-	// The launch leaves with its session; the ended row keeps its topic until
-	// it is removed.
+	// Pi takes its conversation back as it quits (Left); a title written just
+	// before the end is read after it.
+	apply("l1", agenthist.Event{Title: "Last words", Left: true, At: actT0})
+	expect("left", "")
+	// The launch leaves with its session; the ended row has its last title
+	// until it is removed.
 	f.infos[0].State = agentsession.Exited
 	if err := store.DropLaunches(func(agenthist.Launch) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
 	look()
-	expect("ended", "Second")
+	expect("ended", "Last words")
 	f.infos = nil
 	look()
 	expect("removed", "")

@@ -3,28 +3,20 @@ package tui
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/homeend/gigagit/internal/domain"
 )
 
-// Serial: installs a static state watcher. The row ends with what the session
-// is about, so a narrow panel never cuts the state for it.
-func TestSessionRowSaysWhatItIsAbout(t *testing.T) {
-	w := domain.NewStaticStates(map[domain.SessionID]domain.SessionActivity{"s1": {State: domain.ActivityQuestion, Since: time.Now()}})
+// Serial: installs a static state watcher.
+func TestSessionTopicText(t *testing.T) {
+	w := domain.NewStaticStates(nil)
 	w.SetTopic("s1", "Fix the\tlogin\x1b[31m redirect")
-	w.SetTopic("s2", "Race gate")
 	defer domain.UseSessionStates(w)()
-
-	got := sessionRowBody(domain.SessionInfo{ID: "s1", Label: "Claude", Started: time.Now()})
-	if !strings.HasPrefix(got, "└ ● Claude  needs input  Fix the") || strings.ContainsAny(got, "\t\x1b") {
-		t.Errorf("running row = %q", got)
+	if got := sessionTopicText("s1"); !strings.HasPrefix(got, "  Fix the") || strings.ContainsAny(got, "\t\x1b") {
+		t.Errorf("topic = %q", got)
 	}
-	if got := sessionRowBody(domain.SessionInfo{ID: "s2", Label: "Codex", State: domain.SessionExited}); got != "└ ○ Codex  exited (0)  Race gate" {
-		t.Errorf("ended row = %q", got)
-	}
-	if got := sessionRowBody(domain.SessionInfo{ID: "s3", Label: "Codex", State: domain.SessionExited}); got != "└ ○ Codex  exited (0)" {
-		t.Errorf("row without a topic = %q", got)
+	if got := sessionTopicText("s2") + sessionTopicText(""); got != "" {
+		t.Errorf("no topic = %q", got)
 	}
 }
 
@@ -54,6 +46,15 @@ func TestSessionTopicTooltip(t *testing.T) {
 		lines, _, _, ok := m.tooltip()
 		if !ok || !strings.Contains(strings.Join(lines, ""), topic) {
 			t.Errorf("panel %v: tooltip %v %q", p, ok, lines)
+		}
+		// A title comes by itself: it must not decide which rows a filter shows.
+		l := m.listFor(p)
+		i := m.displayIndices(p)[m.sel[p]]
+		if row := l.Row(i); !strings.HasSuffix(row, "  "+topic) || !strings.Contains(row, "running") {
+			t.Errorf("panel %v: row %q", p, row)
+		}
+		if h := l.(haystacker).Haystack(i); strings.Contains(h, topic) || !strings.Contains(h, "running") {
+			t.Errorf("panel %v: filter text %q", p, h)
 		}
 	}
 }

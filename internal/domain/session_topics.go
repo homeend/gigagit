@@ -18,7 +18,8 @@ import (
 type topicLog struct {
 	mu      sync.Mutex
 	m       map[SessionID]string
-	seen    fs.FileInfo // the file as last read; nil = never
+	conv    map[SessionID]string // the history row (its key) each session showed last
+	seen    fs.FileInfo          // the file as last read; nil = never
 	reading bool
 }
 
@@ -42,12 +43,32 @@ func (t *topicLog) set(id SessionID, topic string) bool {
 	return true
 }
 
+// convOf is the row a session shows: now, when its launch names one, else the
+// last one it showed.
+func (t *topicLog) convOf(id SessionID, now string) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if now == "" {
+		return t.conv[id]
+	}
+	if t.conv == nil {
+		t.conv = map[SessionID]string{}
+	}
+	t.conv[id] = now
+	return now
+}
+
 func (t *topicLog) keep(listed map[SessionID]bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	for id := range t.m {
 		if !listed[id] {
 			delete(t.m, id)
+		}
+	}
+	for id := range t.conv {
+		if !listed[id] {
+			delete(t.conv, id)
 		}
 	}
 }
@@ -91,7 +112,7 @@ func (w *StateWatcher) readTopics(list []agentsession.Info) {
 	listed, agents := map[SessionID]bool{}, map[SessionID]bool{}
 	for _, info := range list {
 		listed[info.ID] = true
-		if !info.Terminal && info.State == agentsession.Running {
+		if !info.Terminal {
 			agents[info.ID] = true
 		}
 	}
@@ -123,11 +144,25 @@ func (w *StateWatcher) readTopics(list []agentsession.Info) {
 		for _, c := range convs {
 			titles[c.Key()] = c.Title
 		}
-		changed := false
+		shows := map[SessionID]string{}
 		for _, l := range launches {
-			// An ended session's launch is gone: its row keeps the last topic.
 			if id := localID(l.Session); agents[id] {
-				changed = w.topics.set(id, titles[l.Key()]) || changed
+				shows[id] = l.Key()
+			}
+		}
+		changed := false
+		for id := range agents {
+			key, runs := shows[id]
+			title, listed := titles[key]
+			if listed {
+				w.topics.convOf(id, key)
+			} else if !runs {
+				// Its launch left with it, but its last title may be younger
+				// than the last look: the row it showed has it.
+				title, listed = titles[w.topics.convOf(id, "")]
+			}
+			if listed || runs {
+				changed = w.topics.set(id, title) || changed
 			}
 		}
 		w.topics.done(seen)
