@@ -290,7 +290,7 @@ func TestSessionsWaitFollowsTheCurrentManager(t *testing.T) {
 func TestFullscreenLeftPanelHidesDockedConsole(t *testing.T) {
 	m := loadedModel(t)
 	m.width, m.height = 120, 40
-	s := startTestSession(t, m, `printf 'HELLO-CONSOLE'; sleep 5`)
+	s := startTestSession(t, m, `printf '\n\n\n\n\n\nHELLO-CONSOLE'; sleep 5`) // below the selected row: its tooltip lies over the console
 	m, _ = m.openConsole(s.Info().ID)
 	waitScreen(t, s, "HELLO-CONSOLE")
 	m = press(t, m, m.stepOutKey()) // keyboard back to gg
