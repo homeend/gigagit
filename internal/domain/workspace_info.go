@@ -28,7 +28,7 @@ type WorkspaceMember struct {
 
 // WorkspaceRequest is what the page asks of the owner.
 type WorkspaceRequest struct {
-	Kind string   // "open", "leave", "edit", "launch"
+	Kind string   // "open", "leave", "edit", "launch", "relink" (Args: the old and the new main path)
 	Edit string   // Kind "edit": "new", "rename", "delete", "add", "remove", "move", "settings"
 	Name string   // the workspace; "" on launch = open the repository alone
 	Args []string // the edit's arguments
@@ -40,6 +40,7 @@ type WorkspaceRequest struct {
 type WorkspaceReply struct {
 	DropSessions []SessionInfo
 	Status       string
+	Left         []RelinkLeft // Kind "relink": what stayed at the old path
 }
 
 // WorkspaceQuestion is the pending launch question: this repository is a member

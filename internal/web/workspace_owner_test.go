@@ -27,7 +27,7 @@ func ownerFixture(t *testing.T) (srv *Server, o *workspaceOwner, a, b string) {
 		t.Fatal(err)
 	}
 	o = newWorkspaceOwner(srv)
-	t.Cleanup(o.close)
+	t.Cleanup(func() { o.close(); o.opening.Wait() })
 	return srv, o, a, b
 }
 
@@ -50,7 +50,7 @@ func TestOwnerLaunchQuestionOnlyForMember(t *testing.T) {
 	other.reposPath = srv.reposPath
 	t.Cleanup(other.Close)
 	oo := newWorkspaceOwner(other)
-	t.Cleanup(oo.close)
+	t.Cleanup(func() { oo.close(); oo.opening.Wait() })
 	if err := oo.start(t.Context(), ""); err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestOwnerFetchesOneAtATime(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := newWorkspaceOwner(srv)
-	t.Cleanup(o.close)
+	t.Cleanup(func() { o.close(); o.opening.Wait() })
 	var fetched []string
 	o.fetch = func(_ context.Context, svc *domain.Service) error {
 		fetched = append(fetched, svc.Root())

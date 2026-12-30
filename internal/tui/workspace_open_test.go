@@ -23,6 +23,9 @@ func settleWorkspace(t *testing.T, m Model, cmd tea.Cmd) Model {
 		if msg == nil {
 			continue
 		}
+		if _, blink := msg.(noticeBlinkMsg); blink {
+			continue // it re-arms itself while a warning is unread
+		}
 		nm, next := m.Update(msg)
 		m = nm.(Model)
 		queue = append(queue, drainTimed(next)...)

@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## A renamed repository is reconnected, not lost
+
+### Added
+- gg gives every repository it opens an ID (`.git/gg/repo-id`, never
+  committed) and remembers where it last saw it. When the folder is renamed or
+  moved, by you or by an agent, gg can find it again.
+- **Find the renamed repository** (`.` on a missing repository's heading in a
+  workspace, or its warning under `!`; right-click the heading or the bell in
+  gg web): gg looks in the folders beside the old path and in the repositories
+  it knows for the ID, shows what it found and what is saved, and asks.
+  Reconnecting moves everything kept under the old path to the new one: notes,
+  bookmarks, shelves, saved comparisons, agent sessions, prefixes, profiles,
+  text templates, the private config, the workspaces and the recent list.
+  Nothing is moved unasked.
+- **Choose its folder…** does the same for a folder you type, for a repository
+  moved further away or one that never got an ID.
+- A repository opened at a new path says so under `!` and offers to reconnect
+  what was saved at the old one. A copy of a repository is told apart from a
+  renamed one and gets an ID of its own.
+
+### Changed
+- A missing repository is marked and warned about within seconds, also when it
+  is the one on screen and when gg is idle.
+
 ## A start screen outside a repository
 
 ### Added

@@ -1404,6 +1404,12 @@ Inside a workspace:
 - `R` lists the workspaces first (the open one ●) and marks the member
   repositories; a repository outside the workspace leaves it. The palette's
   **Leave workspace** keeps the repository on screen alone.
+- a member whose folder was renamed or moved shows as `(missing)`, with a
+  warning under `!`. `.` on its heading (right-click in gg web) offers **Find
+  the renamed repository**: gg looks beside the old path for the repository
+  carrying the same ID (`.git/gg/repo-id`), asks, and moves its notes,
+  bookmarks, shelves, private config and everything else gg kept under the old
+  path to the new one. **Choose its folder…** takes a path you type.
 - the theme and the other process-wide settings come from the settings
   repository (the one you opened gg in, unless chosen with `s`); each
   member keeps its own templates, tools, filters and refresh settings.

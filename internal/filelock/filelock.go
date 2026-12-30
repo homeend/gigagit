@@ -51,6 +51,14 @@ func AcquireWithin(path string, wait time.Duration) (release func(), err error) 
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
+	return acquire(path, wait)
+}
+
+// AcquireExisting is Acquire for a lock in a directory that must be there:
+// it creates none.
+func AcquireExisting(path string) (release func(), err error) { return acquire(path, Wait) }
+
+func acquire(path string, wait time.Duration) (release func(), err error) {
 	// The retry budget uses the REAL clock, never a Now seam: a test that
 	// freezes Now for expiry must not spin here forever on a held lock.
 	deadline := time.Now().Add(wait)

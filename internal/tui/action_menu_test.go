@@ -264,6 +264,7 @@ func TestActionMenuLabelCoverage(t *testing.T) {
 		"open-overview":       true, // branchOverviewRows' open-overview (the . menu row)
 		"delete-marked":       true, // branchMarksMenu (the whole . menu then)
 		"preview-review-hint": true, // previewReviewRow (the . menu row)
+		"find-repo":           true, // missingRepoMenu (the whole . menu then)
 	}
 	for _, b := range contextBindings() {
 		if b.id == "" || b.scope == scopeGlobal {

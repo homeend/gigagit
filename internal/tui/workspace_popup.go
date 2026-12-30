@@ -354,6 +354,13 @@ func (m Model) applyWorkspaceEdit(e workspace.Entry) (Model, tea.Cmd) {
 // first remaining member; the last one leaves the workspace), the order
 // and the settings repository follow.
 func (m Model) reopenWorkspace(e workspace.Entry) (Model, tea.Cmd) {
+	return m.reopenWorkspaceMoved(e, "", "")
+}
+
+// reopenWorkspaceMoved is reopenWorkspace after a member's folder was
+// renamed to moved: that member starts afresh there, and when it was on
+// screen it stays so, at worktree ("" = its default).
+func (m Model) reopenWorkspaceMoved(e workspace.Entry, moved, worktree string) (Model, tea.Cmd) {
 	e = workspace.NormalizeEntry(e)
 	byKey := map[model.CheckoutKey]*repoView{}
 	for _, r := range m.ws.members {
@@ -361,9 +368,11 @@ func (m Model) reopenWorkspace(e workspace.Entry) (Model, tea.Cmd) {
 	}
 	var cmds []tea.Cmd
 	members := make([]*repoView, 0, len(e.Repos))
+	var target *repoView // where the view goes when the member on screen is dropped
 	for _, path := range e.Repos {
 		key := model.KeyOf(path)
-		if r, ok := byKey[key]; ok {
+		movedHere := moved != "" && key == model.KeyOf(moved)
+		if r, ok := byKey[key]; ok && !movedHere {
 			members = append(members, r)
 			delete(byKey, key)
 			continue
@@ -371,6 +380,9 @@ func (m Model) reopenWorkspace(e workspace.Entry) (Model, tea.Cmd) {
 		r := newRepoView(path, domain.OpenTUIMemberRooted(path, m.homeSvc())) // its load says whether the path exists (openWorkspace's rule)
 		cmds = append(cmds, memberLoadCmd(r))
 		members = append(members, r)
+		if movedHere {
+			target, r.lastViewed = r, worktree
+		}
 	}
 	live := m.liveRepo()
 	if _, gone := byKey[live.key]; gone {
@@ -378,18 +390,20 @@ func (m Model) reopenWorkspace(e workspace.Entry) (Model, tea.Cmd) {
 			nm, cmd := m.leaveWorkspace()
 			return nm, cmd
 		}
-		var target *repoView
-		for _, r := range members {
-			if !r.missing && r.svc != nil {
-				target = r
-				break
+		if target == nil {
+			worktree = ""
+			for _, r := range members {
+				if !r.missing && r.svc != nil {
+					target = r
+					break
+				}
 			}
 		}
 		if target == nil {
 			nm, cmd := m.leaveWorkspace()
 			return nm, cmd
 		}
-		nm, ok := m.switchRepoUnderPopup(target, "")
+		nm, ok := m.switchRepoUnderPopup(target, worktree)
 		if !ok {
 			return nm, nil // refused (an operation runs): the edit stays on disk, the slots as they are
 		}

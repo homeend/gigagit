@@ -220,6 +220,7 @@ func (m Model) rebuildNotices() Model {
 	if n := steerAskNotice(m.steerAsk, m.repoHealth.GitCommonDir); n != nil {
 		next = append(next, *n)
 	}
+	next = append(next, missingRepoNotices(m)...)
 	for _, n := range pausedWorktreeNotices(m) {
 		if !m.noticeSessionDismissed[n.id] {
 			next = append(next, n)
@@ -255,6 +256,9 @@ func (m Model) rebuildHealthNotices() []notice {
 	// Stale locks first: they block every subsequent operation, so they
 	// outrank any advisory below them in the list.
 	if n := staleLockNotice(m.repoHealth, clock.Now()); n != nil && !dismissed[n.id] && !m.noticeSessionDismissed[n.id] {
+		next = append(next, *n)
+	}
+	if n := movedFromNotice(m.repoHealth); n != nil && !dismissed[n.id] && !m.noticeSessionDismissed[n.id] {
 		next = append(next, *n)
 	}
 	if n := commitGraphNotice(m.repoHealth); n != nil && !dismissed[n.id] && !m.noticeSessionDismissed[n.id] {

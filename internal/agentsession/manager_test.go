@@ -233,3 +233,26 @@ func TestKillsRunUnderTheGuard(t *testing.T) {
 		t.Errorf("guard ran %q", got)
 	}
 }
+
+func TestMoveDirs(t *testing.T) {
+	m := NewManager()
+	m.sessions["a"] = &Session{info: Info{ID: "a", Dir: "/w/old/sub", Repo: "old"}}
+	m.sessions["b"] = &Session{info: Info{ID: "b", Dir: "/w/other", Repo: "old"}}
+	wake, cancel := m.Subscribe()
+	defer cancel()
+	m.MoveDirs(func(p string) (string, bool) {
+		if p == "/w/old/sub" {
+			return "/w/new/sub", true
+		}
+		return p, false
+	}, "old", "new")
+	a, b := m.sessions["a"].Info(), m.sessions["b"].Info()
+	if a.Dir != "/w/new/sub" || a.Repo != "new" || b.Dir != "/w/other" || b.Repo != "old" {
+		t.Fatalf("a = %+v, b = %+v", a, b)
+	}
+	select {
+	case <-wake:
+	default:
+		t.Fatal("nobody was told")
+	}
+}

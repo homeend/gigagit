@@ -116,10 +116,13 @@ type Model struct {
 	wsCfg           config.Config // the process-wide config source: the workspace's settings repository, else the repo's own
 	viewed          model.CheckoutKey
 	home            model.CheckoutKey
-	viewKick        bool      // switchView ran; the Update tail launches viewKickCmd once
-	memberWatchKick bool      // a member went to sleep or loaded; the Update tail starts the member watchers it lacks (member_watch.go)
-	learned         *repoView // learnWorktree added an entry to this member's list; the Update tail reads its lists again
-	memberFirstLive bool      // a member is on screen for the first time; the Update tail reads its whole repository
+	viewKick        bool          // switchView ran; the Update tail launches viewKickCmd once
+	away            *awayState    // the missing repositories' warnings (relink_notice.go)
+	relinkMoved     []relinkMoved // reconnects waiting for the operation that runs to end (relink_apply.go)
+	awayKick        *repoView     // a switch found its folder gone: the Update tail checks and marks it
+	memberWatchKick bool          // a member went to sleep or loaded; the Update tail starts the member watchers it lacks (member_watch.go)
+	learned         *repoView     // learnWorktree added an entry to this member's list; the Update tail reads its lists again
+	memberFirstLive bool          // a member is on screen for the first time; the Update tail reads its whole repository
 	// walkGroupSeq numbers the window groups alt+q's plain stop creates
 	// (windowState.group); monotonic for the process.
 	walkGroupSeq int
@@ -554,6 +557,7 @@ func New(svc *domain.Service) Model {
 		promptStore:            defaultPromptStore(),
 		toolNoted:              map[string]bool{},
 		noticeSessionDismissed: map[string]bool{},
+		away:                   newAwayState(),
 		attention:              map[attentionKey][]steerMark{},
 		filterMemo:             &commitFilterMemo{},
 		branchFilterSlot:       map[panel]int{},
@@ -607,6 +611,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		mm, paused := mm.syncPausedNotices()
 		if paused != nil {
 			cmd = tea.Batch(cmd, paused)
+		}
+		mm, missing := mm.applyAway()
+		if missing != nil {
+			cmd = tea.Batch(cmd, missing)
 		}
 		mm, draw := mm.syncDiagrams()
 		if draw != nil {
@@ -708,6 +716,14 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if next.pendingReturnView != "" {
 		next = next.takeQueuedReturn() // a held return goes once the surface or the op clears (worktree_view.go)
 	}
+	// Before the page is told what is open: it hears of the move whole.
+	for len(next.relinkMoved) > 0 && next.switchRefusalBy(true) == "" {
+		var follow tea.Cmd
+		first := next.relinkMoved[0]
+		next.relinkMoved = next.relinkMoved[1:]
+		next, follow = next.applyRelinked(first)
+		cmd = tea.Batch(cmd, follow)
+	}
 	next.pushWebWorkspace()
 	if next.viewKick && !next.webActive { // blocked: the page does its own reads, the flag waits for activation
 		next.viewKick = false
@@ -715,6 +731,15 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		next.srcInflight[srcNotes] = true
 		next.srcInflight[srcFeed] = true
 		cmd = tea.Batch(cmd, next.viewKickCmd())
+	}
+	if da, ok := msg.(dataAvailableMsg); ok && da.err != nil && !next.webActive {
+		if r := next.liveRepo(); r != nil && !r.gone {
+			cmd = tea.Batch(cmd, next.awayCheckCmd(r)) // did the read fail because the repository went?
+		}
+	}
+	if r := next.awayKick; r != nil {
+		next.awayKick = nil
+		cmd = tea.Batch(cmd, next.awayCheckCmd(r))
 	}
 	if next.memberWatchKick {
 		next.memberWatchKick = false
@@ -1115,6 +1140,17 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.applyDriftReport(msg.branch, domain.DriftReport{}, true)
 		}
 		return m.applyDriftReport(msg.branch, msg.report, msg.paused)
+	case awayCheckedMsg:
+		return m.onAwayChecked(msg)
+	case relinkFoundMsg:
+		return m.onRelinkFound(msg)
+	case relinkCheckedMsg:
+		return m.onRelinkChecked(msg)
+	case relinkDoneMsg:
+		return m.onRelinkDone(msg)
+	case relinkAcceptFailedMsg:
+		m.statusMsg = i18n.T("could not record the repository's new path: %s", msg.err.Error())
+		return m, nil
 	case memberLoadedMsg:
 		return m.applyMemberLoad(msg)
 	case wsPathResolvedMsg:
@@ -2902,6 +2938,9 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// shows that member first, then acts there (workspace_tabs.go).
 		if m.groupedPanel(m.focus) && m.topLayer() == nil && !m.filterTyping &&
 			(m.memberSwitchKey(msg.String()) || m.focus == panelBranches && branchMarkKey(msg.String())) {
+			if _, missing := m.missingAtCursor(); missing && msg.String() == "enter" {
+				return m.clickHeading(m.focus, m.sel[m.focus])
+			}
 			nm, stop := m.switchForCursorRow(msg.String())
 			if stop {
 				return nm, nil
@@ -3957,6 +3996,9 @@ func (m Model) dispatch(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m, docCmd = m.openFilesTick(time.Now())
 			cmd = tea.Batch(cmd, prcCmd, docCmd)
 		}
+		var awayCmd tea.Cmd
+		m, awayCmd = m.awayTick(time.Now())
+		cmd = tea.Batch(cmd, awayCmd)
 		m = m.maybeWriteSnapshot()
 		m.touchSteerPresence()
 		m = m.tendKeptInboxes()

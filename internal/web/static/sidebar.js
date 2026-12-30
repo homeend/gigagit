@@ -552,7 +552,7 @@ async function adoptMember(path) {
   if (gone(read)) {
     read = await getJSON("/api/workspace/member?path=" + encodeURIComponent(path)).catch(() => read);
     loadMember(path);
-    if (gone(read)) return opLine(m.label + " is missing: " + path);
+    if (gone(read)) return opLine(m.label + " (missing) — right-click its heading for options");
   }
   doReroot(defaultWorktreeOf(m, read.worktrees));
 }
@@ -1264,6 +1264,11 @@ $("branches-list").addEventListener("click", (e) => {
 
 $("branches-list").addEventListener("contextmenu", (e) => {
   const li = e.target.closest("li");
+  if (li && li.classList.contains("ws-head") && li.classList.contains("missing")) {
+    e.preventDefault();
+    const [x, y, path] = [e.clientX, e.clientY, li.dataset.member];
+    return void import("./relink.js").then((r) => r.missingMemberMenu(path, state.ws.name, x, y));
+  }
   if (state.bmarks.length >= 2) {
     e.preventDefault();
     return showMarkedMenu(e.clientX, e.clientY);
@@ -1618,6 +1623,11 @@ function showWorktreeMenu(w, x, y) {
 $("worktrees-list").addEventListener("contextmenu", (e) => {
   const li = e.target.closest("li");
   if (!li) return;
+  if (li && li.classList.contains("ws-head") && li.classList.contains("missing")) {
+    e.preventDefault();
+    const [x, y, path] = [e.clientX, e.clientY, li.dataset.member];
+    return void import("./relink.js").then((r) => r.missingMemberMenu(path, state.ws.name, x, y));
+  }
   if (sessionRowMenu(li, e)) return;
   if (!li.dataset.p) return;
   e.preventDefault();

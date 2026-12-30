@@ -52,7 +52,7 @@ var (
 
 // dismissable says whether POST /api/notifications/dismiss may persist id.
 func dismissable(id string) bool {
-	return dismissableNotices[id] || featureNoticeID.MatchString(id) || toolNoticeID.MatchString(id)
+	return isAwayNotice(id) || dismissableNotices[id] || featureNoticeID.MatchString(id) || toolNoticeID.MatchString(id)
 }
 
 // minNoticeLockAge: a lock younger than this is a git running right now —

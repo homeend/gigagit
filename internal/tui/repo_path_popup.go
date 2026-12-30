@@ -28,7 +28,9 @@ type repoPathPopup struct {
 	onResolved func(Model, string) (Model, tea.Cmd)
 	// bare: a bare repository's directory is accepted too (a workspace
 	// member identity); by default only a working tree resolves.
-	bare bool
+	bare  bool
+	title string // "" = Open repo
+	note  string // a line above the field
 }
 
 func (m Model) openRepoPathPopup() (Model, tea.Cmd) {
@@ -123,11 +125,25 @@ func (p *repoPathPopup) render(m Model, below string) string {
 func (p *repoPathPopup) box(m Model) string {
 	w, _ := m.overlayDims()
 	var b strings.Builder
-	b.WriteString(i18n.T("Open repo") + "\n\n")
+	title := p.title
+	if title == "" {
+		title = i18n.T("Open repo")
+	}
+	b.WriteString(title + "\n\n")
+	if p.note != "" {
+		for _, seg := range wrapWords(p.note, popupContentWidth(w)) {
+			b.WriteString(seg + "\n")
+		}
+		b.WriteString("\n")
+	}
 	b.WriteString(viewField(i18n.T("path: "), p.input, true, popupContentWidth(w)) + "\n")
 	if p.err != "" {
 		b.WriteString("\n" + st().errorText.Render(p.err) + "\n")
 	}
-	b.WriteString("\n" + i18n.T("[enter] open  [esc] cancel"))
+	hint := i18n.T("[enter] open  [esc] cancel")
+	if p.title != "" {
+		hint = i18n.T("[enter] choose  [esc] cancel")
+	}
+	b.WriteString("\n" + hint)
 	return st().modalStyle.Width(popupResolveWidth(w, p.maximized, popupInnerWidth(w))).Render(b.String()) + "\n"
 }

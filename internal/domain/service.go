@@ -42,6 +42,7 @@ type Service struct {
 	workdir string // fallback gate key when common-dir resolution fails
 
 	mu           sync.Mutex
+	ident        RepoIdent        // EnsureRepoID's settled answer
 	gate         *repogate.Gate   // resolved lazily on first Execute or query
 	flight       flightGroup      // coalesces concurrent calls sharing a key
 	factory      cache.Factory    // vends the diff (and future) caches

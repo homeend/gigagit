@@ -1,12 +1,17 @@
 package tui
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/homeend/gigagit/internal/domain"
 	"github.com/homeend/gigagit/internal/gitwatch"
 	"github.com/homeend/gigagit/internal/model"
+	"github.com/homeend/gigagit/internal/repoid"
+	"github.com/homeend/gigagit/internal/workspace"
 )
 
 // servedWorkspace is a loaded two-member workspace with a fake host serving.
@@ -145,4 +150,64 @@ func (f *fakeWebHost) lastWS() *domain.WorkspaceInfo {
 		return nil
 	}
 	return f.workspaces[len(f.workspaces)-1]
+}
+
+// The page asks for a reconnect: the terminal runs it, follows, and only
+// then answers; its own window stays shut.
+func TestWebRelinkRequest(t *testing.T) {
+	m, b, f := servedWorkspace(t, true)
+	m = withWorkspacesFile(t, m, nil)
+	home, old := m.homeRepo().mainPath, b.mainPath
+	if _, err := workspace.Update(m.workspacesPath(), func([]workspace.Entry) []workspace.Entry {
+		return []workspace.Entry{{Name: "shop", Repos: []string{home, old}}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	moved := old + "-renamed"
+	if err := os.Rename(old, moved); err != nil {
+		t.Fatal(err)
+	}
+	reply := make(chan webWorkspaceReply, 1)
+	nm, cmd := m.relinkForWeb(webWorkspaceRequestMsg{req: domain.WorkspaceRequest{Kind: "relink", Args: []string{old, moved}}, reply: reply})
+	if len(reply) != 0 {
+		t.Fatal("answered before anything happened")
+	}
+	u, _ := nm.Update(cmd())
+	m = u.(Model)
+	r := <-reply
+	if r.err != nil || !strings.Contains(r.reply.Status, "is now") {
+		t.Fatalf("reply %+v", r)
+	}
+	if m.topLayer() != nil || len(m.ws.members) != 2 || !model.SamePath(m.ws.members[1].mainPath, moved) {
+		t.Fatalf("top %T, members %d", m.topLayer(), len(m.ws.members))
+	}
+	if ws := f.lastWS(); ws == nil || !model.SamePath(ws.Members[1].Path, moved) || ws.Members[1].Missing {
+		t.Fatalf("the page was told %+v", ws)
+	}
+}
+
+// Two reconnects end while something runs: both are followed and answered.
+func TestRelinksWaitInLine(t *testing.T) {
+	m, _, _ := servedWorkspace(t, true)
+	m = withWorkspacesFile(t, m, nil)
+	m.running = true
+	var replies []chan webWorkspaceReply
+	for _, n := range []string{"one", "two"} {
+		old, moved := filepath.Join(t.TempDir(), n), filepath.Join(t.TempDir(), n+"-renamed")
+		rep := domain.RelinkReport{Move: repoid.Move{OldMain: old, NewMain: moved, OldCommon: old + "/.git", NewCommon: moved + "/.git"}}
+		c := make(chan webWorkspaceReply, 1)
+		replies = append(replies, c)
+		u, _ := m.Update(relinkDoneMsg{report: rep, reply: c})
+		m = u.(Model)
+		if len(c) != 0 {
+			t.Fatal("answered while an operation runs")
+		}
+	}
+	m.running = false
+	m.Update(noticeBlinkMsg{})
+	for i, c := range replies {
+		if len(c) != 1 {
+			t.Errorf("reconnect %d was never answered", i)
+		}
+	}
 }

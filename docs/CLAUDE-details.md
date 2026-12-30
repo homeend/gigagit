@@ -8222,6 +8222,34 @@ whose path is `state.worktrees[0]` (`ownerOf`), not to the pushed `Live`: identi
 can arrive before the switch lands. A blocked terminal keeps fetching sleeping
 members and establishing identity; everything else waits for activation.
 
+### A renamed repository (`internal/domain/relink*.go`, `internal/repoid`, 2026-12-30)
+
+Spec `docs/superpowers/specs/2026-12-29-repo-relink-design.md`.
+
+- **Identity.** `Service.EnsureRepoID` mints `.git/gg/repo-id` and records
+  ID → main path in `repo-ids.toml`. The same ID at another path while the old
+  one is gone = `MovedFrom`; while the old one still holds it = a copy, which
+  gets a new ID; another repository at the old path = `Taken` (nothing moves).
+  Minting never creates the git dir: a rename in that moment would bring the
+  old folder back empty, and hide that it went.
+- **Finding** (`FindMovedRepo`) reads the old path's siblings and the known
+  repositories, bounded, and never runs unasked. `CheckRelinkTarget` = one
+  folder the user names. `Certain` (same ID) and not `ParentGone` is the only
+  case whose default answer is Reconnect.
+- **Moving** (`RelinkRepository`) reads git first, then takes the gates, then
+  each store in turn; the registry's path moves LAST, so an interrupted run is
+  offered again. `Left` = what stayed and why.
+- **Noticing.** No file event reports a renamed folder: `awayTick` (TUI
+  heartbeat) and `awayLoop` (gg web) stat the held folders every 5 s. The
+  notice ids and the dismissal key (`domain.RepoMissingNoticeID`,
+  `RepoMissingKey`) are shared by both frontends.
+- **TUI.** `relink_popup.go` asks, `relink_apply.go` follows from the Update
+  tail once nothing runs: sessions re-pointed, the workspace reopened at the
+  new path, before the page is told.
+- **gg web.** `/api/relink/find|check|run|accept`; `run` takes only a folder
+  `find` or `check` answered for that old path. Under a terminal `run` is the
+  `relink` workspace request, answered when the terminal has followed.
+
 ### Workspaces — repository slots over worktree slots (`internal/tui/repo_view.go`, 2026-10-23)
 
 Spec `docs/superpowers/specs/2026-10-22-workspaces-design.md`, plan

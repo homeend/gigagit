@@ -37,4 +37,10 @@ type RepoHealth struct {
 	// them — the recovery path for a git that was killed mid-write (always on
 	// Windows, where cancellation cannot be graceful).
 	StaleLocks []GitLock
+	// MovedFrom is the main checkout gg knew this repository by before its
+	// folder was renamed or moved ("" = it is where it was): what gg saved for
+	// it is still kept under that path. OldPathTaken: another repository sits
+	// there now, so that data stays with it.
+	MovedFrom    string
+	OldPathTaken bool
 }

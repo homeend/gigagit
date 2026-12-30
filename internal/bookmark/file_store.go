@@ -99,7 +99,10 @@ func (fs *FileStore) Add(b model.Bookmark) (model.Bookmark, error) {
 	}
 	idx := fs.read()
 	for i := range idx.Bookmarks {
-		if idx.Bookmarks[i].ID == b.ID { // same address → idempotent replace
+		// Same address → idempotent replace. The address is asked too: a
+		// bookmark that followed its repository to a new folder kept its id.
+		if old := idx.Bookmarks[i]; old.ID == b.ID || AddressID(old) == b.ID {
+			b.ID = old.ID
 			idx.Bookmarks[i] = b
 			return b, fs.write(idx)
 		}

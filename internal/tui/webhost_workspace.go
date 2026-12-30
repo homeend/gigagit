@@ -23,7 +23,7 @@ func (m Model) workspaceInfo() *domain.WorkspaceInfo {
 	}
 	for i, r := range m.ws.members {
 		info.Members = append(info.Members, domain.WorkspaceMember{
-			Path: r.mainPath, Label: headingLabel(m.ws.members, i), Missing: r.missing,
+			Path: r.mainPath, Label: headingLabel(m.ws.members, i), Missing: r.away(),
 			LastViewed: r.lastViewed, Svc: r.svc,
 		})
 	}
@@ -194,6 +194,10 @@ func waitWebWorkspaceCmd(w *webHostState) tea.Cmd {
 // the page cannot see refuses as a switch does.
 func (m Model) onWebWorkspaceRequest(msg webWorkspaceRequestMsg) (Model, tea.Cmd) {
 	rearm := waitWebWorkspaceCmd(m.web)
+	if msg.req.Kind == "relink" { // off-thread, and answered once it is applied
+		nm, cmd := m.relinkForWeb(msg)
+		return nm, tea.Batch(cmd, rearm)
+	}
 	nm, cmd, reply, err := m.workspaceEditApply(msg.req)
 	msg.reply <- webWorkspaceReply{reply: reply, err: err}
 	return nm, tea.Batch(cmd, rearm)

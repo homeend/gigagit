@@ -240,6 +240,7 @@ func memberLoadCmd(r *repoView) tea.Cmd {
 		if cd, err := svc.GitCommonDir(ctx); err == nil {
 			msg.common = cd
 		}
+		svc.EnsureRepoID(ctx) // so that it is known again should its folder be renamed
 		wts, err := svc.Worktrees(ctx)
 		if err != nil {
 			msg.err = err
@@ -285,11 +286,13 @@ func (m Model) applyMemberLoad(msg memberLoadedMsg) (Model, tea.Cmd) {
 		if r == m.liveRepo() {
 			return m, nil // the member on screen is never marked away under the user; its reads say what failed
 		}
+		br, wt := m.rowAnchor(panelBranches), m.rowAnchor(panelWorktrees)
 		r.closeWatch()
-		r.missing, r.loaded, r.everLive, r.svc, r.feed = true, false, false, nil, nil
+		r.missing, r.gone, r.loaded, r.everLive, r.svc, r.feed = true, false, false, false, nil, nil
 		// Its rows go with it: a group that is not there lists nothing
 		// (as one missing at open), and its stops leave the ring.
 		r.branches, r.worktrees, r.lastViewed = nil, nil, ""
+		m = m.restoreRowAnchor(panelBranches, br).restoreRowAnchor(panelWorktrees, wt) // from its rows to its heading
 		var cmds []tea.Cmd
 		for key, v := range r.views {
 			delete(r.views, key)
@@ -670,7 +673,10 @@ func (m Model) closeMembersExcept(keep *repoView) (Model, tea.Cmd) {
 func (m Model) dropMember(r *repoView) (Model, tea.Cmd) {
 	r.closeWatch()
 	cmd := m.failMemberSteer(r, "the repository left the workspace") // what its slots still owe is answered, not lost
-	for _, v := range r.views {
+	for k, v := range r.views {
+		if r != m.liveRepo() && k == m.viewed {
+			continue // a reconnected repository's new slot shows the same worktree
+		}
 		m.detachDocs(v.path)
 	}
 	r.views = map[model.CheckoutKey]*worktreeView{}
