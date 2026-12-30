@@ -9,7 +9,7 @@ prints an error and exits. It should offer a way to a repository instead.
 a repository nothing changes: the normal session opens at once.
 
 ```
- gg
+ Open a repository
 
  > Open recent
    Open a path

@@ -416,7 +416,7 @@ func (s startScreen) View() string {
 	sel := s.list.sel
 	switch s.page {
 	case startMenu:
-		title, rows, sel = "gg", startMenuRows(), s.menuSel
+		title, rows, sel = i18n.T("Open a repository"), startMenuRows(), s.menuSel
 		hints = []string{i18n.T("[enter] select"), i18n.T("[q] quit")}
 	case startRecent:
 		title, rows, empty = i18n.T("Open recent"), s.recentRows(w-2), i18n.T("No known repositories yet")

@@ -102,7 +102,7 @@ func TestStartMenuRows(t *testing.T) {
 	repo, _ := newRepoDir(t)
 	out := startText(startWith(t, t.TempDir(), repo))
 	at := -1
-	for _, row := range []string{"Open recent", "Open a path", "Explore folders", "Quit"} {
+	for _, row := range []string{"Open a repository", "Open recent", "Open a path", "Explore folders", "Quit"} {
 		i := strings.Index(out, row)
 		if i <= at {
 			t.Fatalf("%q missing or out of order:\n%s", row, out)
