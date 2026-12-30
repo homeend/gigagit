@@ -85,6 +85,19 @@ func TestRelinkSleepingMember(t *testing.T) {
 	}
 }
 
+// Another gg reconnected it first: this one still shows it missing, finds it
+// all the same and follows.
+func TestRelinkAfterAnotherGG(t *testing.T) {
+	m, b, moved := relinkModel(t)
+	if _, err := domain.RelinkRepository(t.Context(), domain.RelinkRequest{OldMain: b.mainPath, NewMain: moved, ReposState: m.statePath}, nil); err != nil {
+		t.Fatal(err)
+	}
+	m = reconnect(t, onMissing(t, m), b.mainPath)
+	if nb := m.ws.members[1]; m.topLayer() != nil || len(m.ws.members) != 2 || !model.SamePath(nb.mainPath, moved) || nb.away() {
+		t.Fatalf("top %T, members %d, second %q", m.topLayer(), len(m.ws.members), nb.mainPath)
+	}
+}
+
 // Serial: installs a process-global session manager.
 func TestRelinkLiveRepoKeepsSession(t *testing.T) {
 	if runtime.GOOS == "windows" {

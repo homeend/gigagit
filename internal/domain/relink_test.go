@@ -241,25 +241,45 @@ func TestRelinkOldPathTaken(t *testing.T) {
 	}
 }
 
-func TestRelinkOpenElsewhere(t *testing.T) {
+// A second gg goes on saying it is there under the old path, though the folder
+// is gone for it as well. That is no reason to refuse: only the session
+// documents it is showing stay, and it can reconnect in its turn.
+func TestRelinkWhileAnotherGGShowsIt(t *testing.T) {
 	f := newRelinkFixture(t)
 	to := renamed(t, f.dir, "new")
-	inbox := config.SessionSteerDir(filepath.Join(f.dir, ".git"), f.outside)
-	put := func(pid int) {
-		t.Helper()
-		steer.Remove(inbox, steer.TUIPresence)
-		if err := steer.Touch(inbox, steer.TUIPresence, steer.Presence{PID: pid, Worktree: f.outside}); err != nil {
-			t.Fatal(err)
-		}
+	old, now := filepath.Join(f.dir, ".git"), filepath.Join(to, ".git")
+	inbox := config.SessionSteerDir(old, f.inside)
+	doc := filepath.Join(inbox, steer.DocsInbox, "abc.md")
+	if err := steer.Touch(inbox, steer.TUIPresence, steer.Presence{PID: os.Getpid() + 1, Worktree: f.inside}); err != nil {
+		t.Fatal(err)
 	}
-	req := RelinkRequest{OldMain: f.dir, NewMain: to}
-	put(os.Getpid() + 1)
-	if _, err := RelinkRepository(t.Context(), req, nil); !errors.Is(err, ErrRelinkOpenElsewhere) {
-		t.Fatalf("another gg: %v", err)
+	rep := relink(t, f.dir, to)
+	if rep.Counts["notes"] != 4 || len(rep.Left) != 1 || rep.Left[0].Reason != RelinkDocsInUse {
+		t.Fatalf("counts %v, left %+v", rep.Counts, rep.Left)
 	}
-	put(os.Getpid())
-	if _, err := RelinkRepository(t.Context(), req, nil); err != nil {
-		t.Fatalf("this gg: %v", err)
+	if !pathExists(doc) {
+		t.Fatal("the document the other gg shows was taken from it")
+	}
+	if id := identOf(to); id.MovedFrom != "" {
+		t.Fatalf("still offered: %+v", id)
+	}
+
+	// The other gg's turn: its inbox is its own.
+	steer.Remove(inbox, steer.TUIPresence)
+	if err := steer.Touch(inbox, steer.TUIPresence, steer.Presence{PID: os.Getpid(), Worktree: f.inside}); err != nil {
+		t.Fatal(err)
+	}
+	got := findMoved(t, "", f.dir)
+	if got.NoID || len(got.Candidates) != 1 || !got.Candidates[0].Certain || !model.SamePath(got.Candidates[0].Main, to) {
+		t.Fatalf("search in the other gg = %+v", got)
+	}
+	rep = relink(t, f.dir, to)
+	if len(rep.Left) != 0 || rep.Counts["notes"] != 0 || pathExists(doc) ||
+		!pathExists(filepath.Join(config.SessionSteerDir(now, filepath.Join(to, ".wt", "in")), steer.DocsInbox, "abc.md")) {
+		t.Fatalf("second: counts %v, left %+v", rep.Counts, rep.Left)
+	}
+	if ns := must(Open(to).NotesAt(t.Context(), model.FileAddress{State: model.StateCommitted, Commit: f.commit, Path: "f.txt"})); len(ns) != 1 {
+		t.Fatalf("%d notes after the second", len(ns))
 	}
 }
 

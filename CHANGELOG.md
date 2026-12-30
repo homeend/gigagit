@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 No tagged release has been cut yet; everything lives under **Unreleased**.
 
+## A renamed repository is reconnected while another gg shows it
+
+### Fixed
+- **Reconnecting is no longer refused because another gg is open** on the same
+  workspace or was started in the renamed folder. Session documents that gg is
+  showing stay with it; everything else moves.
+- That other gg can then find and reconnect the repository as well, instead of
+  saying it never gave it an ID.
+
 ## A renamed repository is reconnected, not lost
 
 ### Added

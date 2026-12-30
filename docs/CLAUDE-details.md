@@ -8239,6 +8239,12 @@ Spec `docs/superpowers/specs/2026-12-29-repo-relink-design.md`.
 - **Moving** (`RelinkRepository`) reads git first, then takes the gates, then
   each store in turn; the registry's path moves LAST, so an interrupted run is
   offered again. `Left` = what stayed and why.
+- **Another gg showing it** is no refusal: a gg started in the renamed folder
+  goes on refreshing its presence under the old path, and often holds the
+  user's agents, so "close it first" was wrong. `shownElsewhere` only leaves
+  the session documents in that gg's inbox (`RelinkDocsInUse`). The registry
+  keeps `former` paths, so that gg's own search finds the repository too, and
+  its reconnect picks up what was left.
 - **Noticing.** No file event reports a renamed folder: `awayTick` (TUI
   heartbeat) and `awayLoop` (gg web) stat the held folders every 5 s. The
   notice ids and the dismissal key (`domain.RepoMissingNoticeID`,

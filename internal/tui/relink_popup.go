@@ -188,8 +188,6 @@ func (p *relinkPopup) fail(err error) {
 // relinkErrText is a refusal in the user's words.
 func relinkErrText(err error) string {
 	switch {
-	case errors.Is(err, domain.ErrRelinkOpenElsewhere):
-		return i18n.T("Another running gg has this repository open and would keep writing under its old path. Close it first, then try again.")
 	case errors.Is(err, domain.ErrRelinkOldPathTaken):
 		return i18n.T("Another repository is at the old path now, so what is saved there may belong to either. gg does not move it.")
 	case errors.Is(err, domain.ErrRelinkBusy):

@@ -49,6 +49,7 @@ const (
 	RelinkUnreadable     RelinkReason = "unreadable"      // it could not be read or written
 	RelinkNewerGG        RelinkReason = "newer-gg"        // a newer gg wrote it
 	RelinkDocsShared     RelinkReason = "docs-shared"     // another repository keeps its documents in the same folder
+	RelinkDocsInUse      RelinkReason = "docs-in-use"     // another running gg shows them
 	RelinkSubmodules     RelinkReason = "submodules"      // what was saved for them as repositories of their own
 	RelinkWorktreeRepair RelinkReason = "worktree-repair" // git could not repair a worktree's link
 )
@@ -69,10 +70,9 @@ type RelinkReport struct {
 }
 
 var (
-	ErrRelinkOpenElsewhere = errors.New("another running gg has this repository open")
-	ErrRelinkOldPathTaken  = errors.New("another repository is at the old path now")
-	ErrRelinkBusy          = errors.New("an operation or another reconnect is running")
-	ErrRelinkNotRepo       = errors.New("not the main folder of a git repository")
+	ErrRelinkOldPathTaken = errors.New("another repository is at the old path now")
+	ErrRelinkBusy         = errors.New("an operation or another reconnect is running")
+	ErrRelinkNotRepo      = errors.New("not the main folder of a git repository")
 )
 
 // relinkStore is one kind of per-repository store: a folder of its own per
@@ -246,7 +246,7 @@ func RelinkRepository(ctx context.Context, req RelinkRequest, progress func(kind
 		r.rep.Left = append(r.rep.Left, RelinkLeft{What: "submodules", Path: r.mv.NewMain, Reason: RelinkSubmodules})
 	}
 	if !r.failed {
-		if err := repoid.Put(RepoIDsPath(), repoid.Record{ID: r.id, Path: r.mv.NewMain, Common: r.mv.NewCommon}); err != nil {
+		if err := repoid.Put(RepoIDsPath(), repoid.Record{ID: r.id, Path: r.mv.NewMain, Common: r.mv.NewCommon, Former: []string{r.mv.OldMain}}); err != nil {
 			r.fail("repo-ids", RepoIDsPath(), err)
 		}
 	}
@@ -367,9 +367,6 @@ func (r *relinker) check(ctx context.Context) error {
 		}
 		r.wts = append(r.wts, p)
 	}
-	if openElsewhere(r.mv) {
-		return ErrRelinkOpenElsewhere
-	}
 	return nil
 }
 
@@ -377,30 +374,21 @@ func (r *relinker) check(ctx context.Context) error {
 // gg runs. (domain does not import steer.)
 const presenceWindow = 5 * time.Second
 
-// openElsewhere reports another process showing the repository under its old
-// path: it would go on writing there. Two repositories can share the folder
-// name, so a presence that is plainly another one's does not count.
-func openElsewhere(mv repoid.Move) bool {
-	root := filepath.Dir(config.SessionSteerDir(mv.OldCommon, mv.OldMain))
-	inboxes, _ := os.ReadDir(root) // no Glob: a folder name may hold [ and Windows has no escape for it
+// shownElsewhere reports another running gg whose inbox this is: it shows the
+// session documents in it, and its agents write there. It is no reason to
+// refuse the reconnect: the folder is gone for that gg too, and its presence
+// under the old path only says that it was started there.
+func shownElsewhere(inbox string) bool {
 	for _, name := range []string{"tui.json", "web.json"} {
-		for _, inbox := range inboxes {
-			f := filepath.Join(root, inbox.Name(), name)
-			st, err := os.Stat(f)
-			if err != nil || time.Since(st.ModTime()) > presenceWindow {
-				continue
-			}
-			var p struct {
-				PID      int    `json:"pid"`
-				Worktree string `json:"worktree"`
-			}
-			data, err := filelock.ReadFile(f)
-			if err != nil || json.Unmarshal(data, &p) != nil || p.PID == os.Getpid() {
-				continue
-			}
-			if c, _ := workspace.CommonDirOf(p.Worktree); c != "" && !model.SamePath(c, mv.OldCommon) && !model.SamePath(c, mv.NewCommon) {
-				continue
-			}
+		f := filepath.Join(inbox, name)
+		st, err := os.Stat(f)
+		if err != nil || time.Since(st.ModTime()) > presenceWindow {
+			continue
+		}
+		var p struct {
+			PID int `json:"pid"`
+		}
+		if data, err := filelock.ReadFile(f); err == nil && json.Unmarshal(data, &p) == nil && p.PID != os.Getpid() {
 			return true
 		}
 	}
@@ -528,6 +516,12 @@ func (r *relinker) documents() {
 		if shared { // nothing in a document says which of the two it is about
 			if len(files) > 0 {
 				r.rep.Left = append(r.rep.Left, RelinkLeft{What: "documents", Path: from, Reason: RelinkDocsShared})
+			}
+			continue
+		}
+		if shownElsewhere(filepath.Dir(from)) {
+			if len(files) > 0 {
+				r.rep.Left = append(r.rep.Left, RelinkLeft{What: "documents", Path: from, Reason: RelinkDocsInUse})
 			}
 			continue
 		}

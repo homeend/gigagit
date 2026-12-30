@@ -192,8 +192,10 @@ Common, because the user may have worked there before reconnecting.
   and finishes the job.
 - One reconnect at a time across all running ggs. The lock is kept fresh while
   data is copied: the shared file lock counts as abandoned after 30 seconds.
-- Refused while another running gg has the repository open, since it would keep
-  writing under the old path. The message says to close it first.
+- Another running gg that shows the repository does not stop a reconnect: the
+  folder is gone for it as well. Only the session documents it is showing stay,
+  and it can find and reconnect the repository in its turn. (Changed
+  2026-12-30; it was a refusal that asked to close the other gg.)
 - If another repository now sits at the old path, saved data there may belong
   to either. gg refuses to move it and says why.
 - An unmounted drive looks missing too. Nothing changes unless the user confirms
